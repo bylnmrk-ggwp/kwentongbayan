@@ -1,12 +1,15 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { approveReel, requestChanges } from '@/app/actions';
-import { estimateSeconds, wordCount } from '@/lib/reel';
+import { ENGINES, estimateSeconds, parseStyle, wordCount, type Engine } from '@/lib/reel';
 
-// The script waiting for approval: pick the hook, edit any line, then approve it or send it back with notes.
-export function ScriptEditor({ id, hooks, script, hookIndex }: { id: string; hooks: string[]; script: string[]; hookIndex: number }) {
+// The script waiting for approval: pick the hook, edit any line, keep or change the style, then approve it or send it
+// back with notes.
+export function ScriptEditor({ id, hooks, script, hookIndex, engine }:
+  { id: string; hooks: string[]; script: string[]; hookIndex: number; engine: Engine }) {
   const [lines, setLines] = useState(script);
   const [hook, setHook] = useState(hookIndex);
+  const [style, setStyle] = useState(engine === 'auto' ? 'stick-figure' : engine);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
@@ -50,7 +53,13 @@ export function ScriptEditor({ id, hooks, script, hookIndex }: { id: string; hoo
           </div>
         ))}
         <p className="text-xs text-cream/50">Clear a line to remove it. 6 to 20 lines.</p>
-        <button type="button" disabled={pending} onClick={() => run(() => approveReel(id, lines, hook))} className="btn-gold">
+        <div>
+          <label htmlFor="style" className="label">Style of the video</label>
+          <select id="style" value={style} onChange={e => setStyle(parseStyle(e.target.value) ?? 'stick-figure')} className="field">
+            {ENGINES.filter(e => e.value !== 'auto').map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
+          </select>
+        </div>
+        <button type="button" disabled={pending} onClick={() => run(() => approveReel(id, lines, hook, style))} className="btn-gold">
           {pending ? 'Sending…' : 'Approve and make the video'}
         </button>
       </div>

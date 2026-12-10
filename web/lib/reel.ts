@@ -43,9 +43,15 @@ export const LANGUAGES: { value: Language; label: string }[] = [
   { value: 'english', label: 'English' },
 ];
 
-// The reel's heading: the story Claude chose, with the owner's prompt under it, else the owner's topic alone.
+// The reel's heading: the story the script tells, with the owner's prompt under it when that says something more,
+// else the owner's topic alone.
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 export const headline = (r: Pick<Reel, 'topic' | 'title'>) =>
-  r.title ? { title: r.title, prompt: r.topic } : { title: r.topic, prompt: null };
+  r.title ? { title: r.title, prompt: bare(r.title) === bare(r.topic) ? null : r.topic } : { title: r.topic, prompt: null };
+
+// A style the video can be made in: never 'auto', which only means Claude hasn't picked one yet.
+export const parseStyle = (value: string): Exclude<Engine, 'auto'> | null =>
+  value === 'stick-figure' || value === 'zach-d-films' ? value : null;
 
 export const parseLanguage = (value: string): Language | null => LANGUAGES.find(l => l.value === value)?.value ?? null;
 

@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline } from './reel.ts';
+import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -110,4 +110,16 @@ test('headline shows the story Claude chose with the prompt under it, else the t
   assert.deepEqual(headline({ topic: 'gumawa ka ng reel na pang-1M views', title: 'Ang Nuno sa Punso' }),
     { title: 'Ang Nuno sa Punso', prompt: 'gumawa ka ng reel na pang-1M views' });
   assert.deepEqual(headline({ topic: 'Alamat ng Pinya', title: null }), { title: 'Alamat ng Pinya', prompt: null });
+});
+
+test('headline leaves the prompt out when it only repeats the story', () => {
+  assert.deepEqual(headline({ topic: 'Alamat ng Pinya', title: 'Alamat ng Pinya' }), { title: 'Alamat ng Pinya', prompt: null });
+  assert.deepEqual(headline({ topic: '  alamat ng pinya! ', title: 'Alamat ng Pinya' }), { title: 'Alamat ng Pinya', prompt: null });
+});
+
+test('a style to make the video in is one of the real styles, never "Ikaw na ang bahala"', () => {
+  assert.equal(parseStyle('zach-d-films'), 'zach-d-films');
+  assert.equal(parseStyle('stick-figure'), 'stick-figure');
+  assert.equal(parseStyle('auto'), null);
+  assert.equal(parseStyle('3d'), null);
 });

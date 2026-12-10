@@ -15,16 +15,21 @@ export function slugFor(topic, id) {
 }
 
 const nonEmpty = s => typeof s === 'string' && s.trim() !== '';
+const oneLine = s => String(s).replace(/\s+/g, ' ').trim();
 
 // The styles a reel can be made in. A reel the owner left to Claude ("Ikaw na ang bahala") is 'auto' until its script
-// is written, and the draft then names one of these.
+// is written, and the draft then names one of these; a missing or odd one is stick figure, the skill's default (the
+// owner sees the style before approving and can change it there).
 export const ENGINES = ['stick-figure', 'zach-d-films'];
 const MAX_TITLE = 120;
+const styleOf = engine => {
+  const named = oneLine(engine ?? '').toLowerCase().replace(/ /g, '-');
+  return ENGINES.includes(named) ? named : 'stick-figure';
+};
 
 export function validateDraft(obj, { auto = false } = {}) {
   if (obj && typeof obj.error === 'string') throw new Error(`draft: ${obj.error}`);
   const { hooks, script, engine, title } = obj ?? {};
-  if (auto && !ENGINES.includes(engine)) throw new Error(`draft: pick a style: "engine" must be ${ENGINES.join(' or ')}`);
   if (title != null && typeof title !== 'string') throw new Error('draft: "title" must be text');
   if (!Array.isArray(hooks) || hooks.length !== 3) throw new Error('draft: need 3 hooks');
   hooks.forEach((h, i) => { if (!nonEmpty(h)) throw new Error(`draft: hook ${i + 1} is empty`); });
@@ -32,7 +37,7 @@ export function validateDraft(obj, { auto = false } = {}) {
   if (n < 6 || n > 20) throw new Error(`draft: need 6 to 20 script lines, got ${n}`);
   script.forEach((l, i) => { if (!nonEmpty(l)) throw new Error(`draft: script line ${i + 1} is empty`); });
   return { hooks: hooks.map(h => h.trim()), script: script.map(l => l.trim()),
-    ...(auto && { engine }), ...(nonEmpty(title) && { title: title.trim().slice(0, MAX_TITLE) }) };
+    ...(auto && { engine: styleOf(engine) }), ...(nonEmpty(title) && { title: oneLine(title).slice(0, MAX_TITLE) }) };
 }
 
 export function validatePost(obj) {
@@ -91,34 +96,40 @@ Whatever you take from it, retell it, don't copy it:
 `;
 }
 
-// What makes people watch a short to the end, for every reel.
-const HOLD = 'Hold the viewer to the end: The first line stops the scroll within 2 seconds. Open a question early that only the ending answers. Put a twist before the end. End on a line viewers want to answer in the comments (often a question to them).';
+// What makes people watch a short to the end, for every reel. The owner's notes and feedback, and the story's facts,
+// come first.
+const HOLD = "Unless the owner's notes or feedback say otherwise, hold the viewer to the end: The first line stops the scroll within 2 seconds. Open a question early that only the ending answers. Build to a turn the story really has; never invent one. End on the lesson, or a line that leads back to the hook, that viewers want to answer in the comments.";
 
 // "Ikaw na ang bahala": the owner may type only a prompt (a kind of reel, not a story) and leave the style to Claude.
-// The stories the channel already has keep Claude from choosing one again.
-function topicLines(reel, past) {
-  const story = reel.title
-    ? `\nStory: ${reel.title} (you chose it from the owner's prompt; keep it unless the feedback asks for another story)`
-    : '';
-  const had = past.length ? `\nStories the channel already has (don't choose one of these; retell one only if the owner names it):\n${past.map(s => `- ${String(s).slice(0, MAX_TITLE)}`).join('\n')}` : '';
+function topicLines(reel) {
+  const story = reel.title ? `\nStory: ${reel.title} (the story the last script told; keep it unless the feedback asks for another)` : '';
   const style = reel.engine === 'auto'
     ? 'Style: yours to choose: "stick-figure" (a bright 2D cartoon with stick people; it suits most legends, everyday stories and feelings) or "zach-d-films" (a 3D cartoon; for action, creatures and spectacle).'
     : `Style (engine): ${reel.engine}`;
   return `Topic or prompt: ${reel.topic}
-If it names a specific story, that is the story. If it only asks for a kind of reel (for example "gumawa ka ng reel na pang-1M views" or "nakakatakot na alamat"), choose one specific Filipino story yourself that fits it and that would make people stop and watch.${story}${had}
+If it names a specific story, that is the story. If it only asks for a kind of reel (for example "gumawa ka ng reel na pang-1M views" or "nakakatakot na alamat"), choose one specific Filipino story yourself that fits it and that would make people stop and watch, instead of proposing topics (skill step 2).${story}
 ${style}`;
+}
+
+// The stories the channel already has (the titles of the owner's other reels, else their topics), so Claude doesn't
+// choose one again. One line each, links left out: they are only names.
+function pastLines(past) {
+  const names = past.map(s => oneLine(String(s).replace(/https?:\/\/\S+/gi, ' ')).slice(0, MAX_TITLE)).filter(Boolean);
+  return names.length
+    ? `\nStories the channel already has (don't choose one of these; retell one only if the owner names it):\n${names.map(s => `- ${s}`).join('\n')}`
+    : '';
 }
 
 export function scriptPrompt(reel, draftPath, source = null, past = []) {
   const auto = reel.engine === 'auto';
-  const extra = `${auto ? ', "engine": "stick-figure" or "zach-d-films"' : ''}, and "title": "<the story's title, in the narration language, at most 80 characters>" only if you chose the story yourself`;
+  const extra = `${auto ? ', "engine": "stick-figure" or "zach-d-films"' : ''}, "title": "<the title of the story this script tells, in the narration language, at most 80 characters>"`;
   const revise = reel.feedback
     ? `\nThe owner sent back the last script with this feedback:\n${reel.feedback}\n\nThe last script was:\n${JSON.stringify(reel.script ?? [], null, 1)}\n\nWrite a new version that follows the feedback.\n`
     : '';
   return `You are the Kwentong Bayan worker. Read ${SKILL} and follow it for the Kwentong Bayan channel, but only its steps 2 and 3 (topic and script).
 
-${topicLines(reel, past)}
-${languageLine(reel)}
+${topicLines(reel)}
+${languageLine(reel)}${pastLines(past)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${sourceLines(source)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.

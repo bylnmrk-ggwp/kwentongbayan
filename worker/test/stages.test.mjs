@@ -319,13 +319,39 @@ test('script stage: an "Ikaw na ang bahala" reel gets the story and style Claude
   assert.doesNotMatch(claude.prompts[0], /^- gumawa ka/m, 'not its own prompt');
 });
 
-test('script stage: an "Ikaw na ang bahala" draft with no style fails the reel, which stays "auto"', async () => {
+test('script stage: an "Ikaw na ang bahala" draft with no style is made in stick figure, never left "auto"', async () => {
   const store = memoryStore([reelRow({ topic: 'gumawa ka ng reel na pang-1M views', engine: 'auto' })]);
   const claude = fakeClaude(writeDraftAt('gumawa-ka-ng-reel-na-pang-1m-views-abcdef', DRAFT));
   await runScriptStage(store.rows[0], { store, claude, root });
-  assert.equal(store.rows[0].status, 'failed');
-  assert.match(store.rows[0].error, /pick a style/);
-  assert.equal(store.rows[0].engine, 'auto');
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.equal(store.rows[0].engine, 'stick-figure');
+});
+
+test('script stage: a rewrite that tells another story renames the reel and its folder', async () => {
+  const store = memoryStore([reelRow({ topic: 'nakakatakot na alamat', title: 'Ang Nuno sa Punso', slug: 'ang-nuno-sa-punso-abcdef',
+    feedback: 'Alamat ng Pinya na lang.', script: LINES })]);
+  const claude = fakeClaude(writeDraftAt('ang-nuno-sa-punso-abcdef', { ...DRAFT, title: 'Alamat ng Pinya' }));
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.equal(store.rows[0].title, 'Alamat ng Pinya');
+  assert.equal(store.rows[0].slug, 'alamat-ng-pinya-abcdef');
+});
+
+test('script stage: a try after a failed one still names the folder after the story', async () => {
+  const store = memoryStore([reelRow({ topic: 'bahala ka na', engine: 'auto', slug: 'bahala-ka-na-abcdef' })]);
+  const claude = fakeClaude(writeDraftAt('bahala-ka-na-abcdef', { ...DRAFT, engine: 'stick-figure', title: 'Ang Tikbalang' }));
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.equal(store.rows[0].slug, 'ang-tikbalang-abcdef');
+});
+
+test("script stage: if the past stories can't be read, the script is still written", async () => {
+  const store = memoryStore([reelRow({})]), logged = [];
+  store.pastStories = async () => { throw new Error('pastStories: fetch failed'); };
+  const claude = fakeClaude(writeDraft(DRAFT));
+  await runScriptStage(store.rows[0], { store, claude, root, log: (...p) => logged.push(p.join(' ')) });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.doesNotMatch(claude.prompts[0], /already has/);
+  assert.match(logged.join('\n'), /past stories: pastStories: fetch failed/);
 });
 
 test("script stage: a reel with the owner's own style keeps it and its folder name", async () => {

@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, canDelete, cleanScript, parseLanguage, retryStatus, type Status } from '@/lib/reel';
+import { ENGINES, canDelete, cleanScript, parseLanguage, parseStyle, retryStatus, type Status } from '@/lib/reel';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> } | null;
@@ -59,16 +59,19 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
 }
 
 // Only a script that is still waiting for approval can be approved, so a double tap starts one video, not two.
-export async function approveReel(id: string, script: string[], hookIndex: number): Promise<FormState> {
+// The owner may change the style Claude picked (or their own) here, before the video is made.
+export async function approveReel(id: string, script: string[], hookIndex: number, style: string): Promise<FormState> {
   let lines: string[];
   try {
     lines = cleanScript(Array.isArray(script) ? script.map(String) : []);
   } catch (e) {
     return { error: (e as Error).message };
   }
+  const engine = parseStyle(String(style));
+  if (!engine) return { error: 'Pick a style.' };
   const supabase = await createClient();
   const { data, error } = await supabase.from('reels')
-    .update({ status: 'approved', script: lines, hook_index: Number.isInteger(hookIndex) ? hookIndex : 0, error: null })
+    .update({ status: 'approved', script: lines, hook_index: Number.isInteger(hookIndex) ? hookIndex : 0, engine, error: null })
     .eq('id', id).eq('status', 'script_ready').select('id');
   if (error) return { error: error.message };
   if (!data.length) return { error: 'This script was already sent. Reload the page.' };
