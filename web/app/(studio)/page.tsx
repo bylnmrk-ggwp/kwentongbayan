@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { STATUS_LABEL, WORKING, type Reel } from '@/lib/reel';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
+import { ThinProgress } from '@/components/RenderProgress';
 import { NewReelForm } from '@/components/NewReelForm';
 
 export default function Home() {
@@ -23,9 +24,9 @@ const badge: Record<string, string> = {
 
 async function Studio() {
   const supabase = await createClient();
-  const { data } = await supabase.from('reels').select('id,created_at,topic,engine,status,post,duration')
+  const { data } = await supabase.from('reels').select('id,created_at,topic,engine,status,post,duration,step,step_times')
     .order('created_at', { ascending: false }).limit(100);
-  const reels = (data ?? []) as Pick<Reel, 'id' | 'created_at' | 'topic' | 'engine' | 'status' | 'post' | 'duration'>[];
+  const reels = (data ?? []) as Pick<Reel, 'id' | 'created_at' | 'topic' | 'engine' | 'status' | 'post' | 'duration' | 'step' | 'step_times'>[];
   const done = reels.filter(r => r.status === 'done');
   const { data: signed } = done.length
     ? await supabase.storage.from('reels').createSignedUrls(done.map(r => `${r.id}/thumbnail.jpg`), 3600)
@@ -52,6 +53,7 @@ async function Studio() {
                   <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${badge[r.status] ?? 'bg-white/10 text-cream/70'}`}>
                     {STATUS_LABEL[r.status]}
                   </span>
+                  {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} />}
                   <p className="text-xs text-cream/45">{when.format(new Date(r.created_at))}</p>
                 </div>
               </Link>

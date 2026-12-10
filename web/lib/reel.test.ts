@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage } from './reel.ts';
+import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -54,4 +54,48 @@ test('LANGUAGES offers pure Tagalog first (the default) and English, and parseLa
   assert.equal(parseLanguage('english'), 'english');
   assert.equal(parseLanguage('taglish'), null);
   assert.equal(parseLanguage(''), null);
+});
+
+const T = Date.parse('2026-12-10T07:30:00Z'), m = 60_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+test('STEPS are the five video steps with their typical minutes, 20 in all', () => {
+  assert.deepEqual(STEPS.map(s => s.value), ['voice', 'animation', 'frames', 'post', 'upload']);
+  assert.equal(STEPS.reduce((n, s) => n + s.minutes, 0), 20);
+});
+
+test('renderProgress: a reel from a worker without steps shows the first step, 0%, no times', () => {
+  const p = renderProgress(null, null, T);
+  assert.equal(p.percent, 0);
+  assert.equal(p.minutesLeft, 20);
+  assert.deepEqual(p.steps[0], { label: 'Recording the voice', state: 'now', took: null, ago: null });
+  assert.deepEqual(p.steps.slice(1).map(s => s.state), ['next', 'next', 'next', 'next']);
+});
+
+test('renderProgress: done steps show how long they took, the current one how long ago it started', () => {
+  const p = renderProgress('animation', { voice: iso(T), animation: iso(T + 3 * m) }, T + 9 * m);
+  assert.equal(p.percent, 45);
+  assert.equal(p.minutesLeft, 11);
+  assert.deepEqual(p.steps[0], { label: 'Voice recorded', state: 'done', took: 3, ago: null });
+  assert.equal(p.steps[1].label, 'Animating the scenes');
+  assert.equal(p.steps[1].state, 'now');
+  assert.equal(p.steps[1].ago, 6);
+});
+
+test('renderProgress: a step that runs long counts at most 90% of its time', () => {
+  const p = renderProgress('voice', { voice: iso(T) }, T + 10 * m);
+  assert.equal(p.percent, 14);
+  assert.equal(p.minutesLeft, 17);
+});
+
+test('renderProgress: never 100% before the reel is done, and at least a minute left', () => {
+  const p = renderProgress('upload', { upload: iso(T) }, T + 5 * m);
+  assert.equal(p.percent, 99);
+  assert.equal(p.minutesLeft, 1);
+});
+
+test('renderProgress: a step the folder never showed is done with no time', () => {
+  const p = renderProgress('post', { voice: iso(T), animation: iso(T + 3 * m), post: iso(T + 16 * m) }, T + 16 * m);
+  assert.equal(p.steps[1].took, null);
+  assert.deepEqual([p.steps[2].state, p.steps[2].took], ['done', null]);
 });

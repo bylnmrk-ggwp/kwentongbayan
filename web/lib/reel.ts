@@ -3,6 +3,7 @@
 export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'approved' | 'rendering' | 'done' | 'failed';
 export type Engine = 'stick-figure' | 'zach-d-films';
 export type Language = 'tagalog' | 'english';
+export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
 
 export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string };
 
@@ -23,6 +24,8 @@ export type Reel = {
   post: Post | null;
   duration: number | null;
   error: string | null;
+  step: Step | null;                                   // how far the video has got, while it is being made
+  step_times: Partial<Record<Step, string>> | null;    // when each step started, stamped by the database
 };
 
 export const ENGINES: { value: Engine; label: string }[] = [
@@ -80,4 +83,45 @@ export function cleanScript(lines: string[]): string[] {
   const long = out.findIndex(l => l.length > 500);
   if (long >= 0) throw new Error(`Line ${long + 1} is too long (over 500 characters).`);
   return out;
+}
+
+// The steps of making a video, as the worker reports them (worker/lib/progress.mjs), with how long each usually takes
+// on this PC (the Pinya and Bakunawa renders): about 20 minutes in all.
+export const STEPS: { value: Step; doing: string; done: string; minutes: number }[] = [
+  { value: 'voice', doing: 'Recording the voice', done: 'Voice recorded', minutes: 3 },
+  { value: 'animation', doing: 'Animating the scenes', done: 'Scenes animated', minutes: 12 },
+  { value: 'frames', doing: 'Drawing the video', done: 'Video drawn', minutes: 3 },
+  { value: 'post', doing: 'Writing the titles and caption', done: 'Titles and caption written', minutes: 1 },
+  { value: 'upload', doing: 'Adding the logo and uploading', done: 'Uploaded', minutes: 1 },
+];
+const TOTAL = STEPS.reduce((n, s) => n + s.minutes, 0);
+
+export type Progress = {
+  percent: number;
+  minutesLeft: number;
+  steps: { label: string; state: 'done' | 'now' | 'next'; took: number | null; ago: number | null }[];
+};
+
+// The progress bar for a video being made. The current step counts toward the percent up to 90% of its usual length,
+// so the bar never claims a step is done early and stays under 100% until the reel is done. With no step yet (a
+// worker from before steps existed), it shows the first step with no times.
+export function renderProgress(step: Step | null, times: Reel['step_times'], now: number): Progress {
+  const at = Math.max(0, STEPS.findIndex(s => s.value === step));
+  const start = (i: number) => (times?.[STEPS[i]?.value] ? Date.parse(times[STEPS[i].value]!) : null);
+  const minutes = (ms: number) => Math.round(ms / 60_000);
+  const begun = start(at);
+  const elapsed = begun === null ? 0 : Math.max(0, now - begun) / 60_000;
+  const before = STEPS.slice(0, at).reduce((n, s) => n + s.minutes, 0);
+  const after = STEPS.slice(at + 1).reduce((n, s) => n + s.minutes, 0);
+  const current = STEPS[at].minutes;
+  return {
+    percent: Math.min(99, Math.round((100 * (before + Math.min(elapsed, 0.9 * current))) / TOTAL)),
+    minutesLeft: Math.max(1, Math.ceil(Math.max(0, current - elapsed) + after)),
+    steps: STEPS.map((s, i) => {
+      const from = start(i), to = start(i + 1);
+      return i < at
+        ? { label: s.done, state: 'done', took: from !== null && to !== null ? minutes(to - from) : null, ago: null }
+        : { label: s.doing, state: i === at ? 'now' : 'next', took: null, ago: i === at && begun !== null ? minutes(now - begun) : null };
+    }),
+  };
 }
