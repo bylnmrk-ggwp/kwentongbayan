@@ -1,4 +1,4 @@
-# Starts the Kwentong Bayan worker every time you log in to Windows, hidden, and restarts it if it stops.
+# Starts the Kwentong Bayan worker every time you log in to Windows, with no window, and restarts it if it stops.
 #   powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1            install (safe to run again)
 #   powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1 -Remove    uninstall
 param([switch]$Remove)
@@ -14,6 +14,20 @@ function Stop-Worker {
     Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
     Write-Host "stopped the running worker (process $id)"
   }
+  # Stopping a task is not instant: wait until it has really stopped, or its late stop can end the fresh start.
+  foreach ($i in 1..30) {
+    $busy = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 47493 -State Listen -ErrorAction SilentlyContinue
+    if (-not $busy -and (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue).State -ne 'Running') { break }
+    Start-Sleep 1
+  }
+}
+
+function Wait-Listening {
+  foreach ($i in 1..60) {
+    $held = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 47493 -State Listen -ErrorAction SilentlyContinue
+    if ($held) { return $held.OwningProcess | Select-Object -First 1 }
+    Start-Sleep 1
+  }
 }
 
 if ($Remove) {
@@ -25,8 +39,10 @@ if ($Remove) {
 if (-not (Test-Path "$PSScriptRoot\.env")) { throw "worker\.env is missing: it holds the Supabase keys the worker needs" }
 if (-not (Test-Path "$PSScriptRoot\node_modules")) { Push-Location $PSScriptRoot; npm install --silent; Pop-Location }
 
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory $PSScriptRoot `
-  -Argument "-NoProfile -WindowStyle Hidden -Command `"& '$PSScriptRoot\start.cmd'`""
+# conhost --headless gives it a console with no window at all. (Windows 11 opens a plain console program in Windows
+# Terminal, which ignores powershell -WindowStyle Hidden, so that left a window open.)
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' -WorkingDirectory $PSScriptRoot `
+  -Argument "--headless cmd.exe /c `"`"$PSScriptRoot\start.cmd`"`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
   -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
@@ -34,4 +50,7 @@ Stop-Worker    # a reinstall restarts the worker on the current code
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
   -Description 'Makes Kwentong Bayan reels queued on the website' -Force | Out-Null
 Start-ScheduledTask -TaskName $name
-Write-Host "installed and started $name (log: worker\worker.log)"
+$running = Wait-Listening
+if (-not $running) { Start-ScheduledTask -TaskName $name; $running = Wait-Listening }     # one more try
+if (-not $running) { throw "$name did not start: see worker\worker.log" }
+Write-Host "installed and started $name, process $running (log: worker\worker.log)"

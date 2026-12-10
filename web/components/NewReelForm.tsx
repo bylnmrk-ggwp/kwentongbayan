@@ -28,9 +28,9 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
           </select>
         </div>
         <div>
-          <label htmlFor="voice" className="label">Voicebox voice (optional)</label>
+          <label htmlFor="voice" className="label">Voice (optional)</label>
           <input id="voice" name="voice" maxLength={100} defaultValue={v?.voice ?? defaultVoice} className="field"
-            placeholder="Blank: your cloned voice" />
+            placeholder="Blank: the Tagalog storyteller (English: your Voicebox voice)" />
         </div>
       </div>
       <div>

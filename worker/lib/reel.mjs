@@ -40,10 +40,15 @@ export function validatePost(obj) {
 const SKILL = '.claude/skills/viral-short/SKILL.md';
 
 // The narration language the owner picked on the website. It replaces the Taglish the skill was written for.
-// Reels from before the choice existed have none and are pure Tagalog.
+// Reels from before the choice existed have none and are pure Tagalog. With the voice field left blank, a Tagalog
+// reel is read by the channel's Tagalog voice (voice/tagalog_voice_server.py, which voicebox_tts.py reaches for any
+// voxcpm:* voice) and an English one by the owner's Voicebox voice.
 const LANGUAGES = {
-  tagalog: { name: 'Tagalog', rule: 'pure Tagalog. Every word of every line is Tagalog: no English words and no Taglish.' },
-  english: { name: 'English', rule: 'English. Every line is in English.' },
+  // Tagalog words run longer and the Tagalog voice speaks at a storyteller's pace, so fewer words fill the same time.
+  tagalog: { name: 'Tagalog', rule: 'pure Tagalog. Every word of every line is Tagalog: no English words and no Taglish.', words: '70 to 90',
+    voice: "voxcpm:lalaki (the channel's Tagalog storyteller voice, served on this PC by voice/tagalog_voice_server.py; voicebox_tts.py reaches it by itself)" },
+  english: { name: 'English', rule: 'English. Every line is in English.', words: '85 to 110',
+    voice: "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael" },
 };
 const languageOf = reel => LANGUAGES[reel.language] ?? LANGUAGES.tagalog;
 const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
@@ -61,13 +66,13 @@ ${languageLine(reel)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
-Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]} with 6 to 20 sentences and 85 to 110 words in total.
+Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]} with 6 to 20 sentences and ${languageOf(reel).words} words in total.
 Stop after writing that file: do not create the reel folder, record a voiceover or render.
 ${UNATTENDED} If this topic can't become a Kwentong Bayan script, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
 }
 
 export function renderPrompt(reel, dir) {
-  const voice = reel.voice?.trim() || "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael";
+  const voice = reel.voice?.trim() || languageOf(reel).voice;
   return `You are the Kwentong Bayan worker. Read ${SKILL} and follow it for the Kwentong Bayan channel from step 4 (reel folder and voiceover) to step 7 (post kit). The owner approved the script on the website.
 
 Engine: ${reel.engine}

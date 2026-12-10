@@ -15,9 +15,9 @@ Everything runs on this computer: no API keys and no paid services. The music an
 
 Sign in with your email and password (change the password under **Account**). Then:
 
-1. **Bagong reel**: write the topic, pick the style and the voiceover language (**Tagalog lang**, the default, or **English**), add notes if you like. The script, captions, titles and caption all follow that language.
+1. **Bagong reel**: write the topic, pick the style and the voiceover language (**Tagalog lang**, the default, or **English**), add notes if you like. The script, captions, titles and caption all follow that language. Leave the voice blank for the channel's voice: Tagalog reels are read by the Tagalog storyteller voice below, English reels by your Voicebox voice.
 2. **Approve the script**: about 2 to 5 minutes later the script appears. Pick one of the 3 hooks, edit any line, then press **Approve and make the video**, or ask for a rewrite.
-3. **Download**: about 15 to 45 minutes later you get the video, the thumbnail, 3 titles, the caption and the hashtags, each with a copy button.
+3. **Download**: about 15 to 45 minutes later you get the video, the thumbnail, 3 titles, the caption and the hashtags, each with a copy button. The video carries the channel logo, see-through, at the top centre, so a copy re-uploaded by someone else still shows it is Kwentong Bayan's (`brand/kwentong-bayan-logo.png`; size and placement in `WATERMARK`, `worker/lib/media.mjs`).
 
 **Your PC must be on.** The website runs on Vercel and keeps your reels in Supabase, but the reels themselves are made on this PC (Claude Code, Voicebox, ffmpeg, Chrome). The studio shows **PC online** or **PC offline, last seen …**. Reels you queue while it's off wait and start when it's back. Keep Voicebox open too.
 
@@ -66,6 +66,15 @@ To see what it's doing, open `worker\worker.log`. Only one worker runs at a time
 5. Optional: run `setx VOICEBOX_VOICE Me` so `/viral-short` doesn't ask which voice to use.
 
 You don't have a clone yet? Voicebox's preset voices work too, for example `kokoro:am_michael`.
+
+## The Tagalog voice
+
+Tagalog reels are read by **VoxCPM2** ([openbmb/VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), Apache-2.0, free for commercial use), a voice model trained on Tagalog among 30 languages, so it sounds like a Tagalog speaker rather than an English voice reading Tagalog. It runs on this PC (`voice/`):
+
+- **The channel voice** is `voxcpm:lalaki`, a Filipino storyteller: `voice/voices/lalaki.wav` plus its words in `lalaki.txt`. Every line of every reel is cloned from that clip, so the channel always sounds like the same person. To use your own voice, record 10 to 30 seconds of yourself speaking Tagalog as `voice/voices/<name>.wav`, write its exact words in `<name>.txt`, and type `voxcpm:<name>` in the voice field.
+- **It starts by itself** at logon, with no window, next to the worker: run `powershell -ExecutionPolicy Bypass -File voice\install-startup.ps1` once (it downloads PyTorch and the model, several GB). `-Remove` uninstalls it. Its log is `voice\voice.log`.
+- **It leaves your graphics card free.** The model (about 6 GB of graphics memory) loads when a reel needs a voice and unloads after 10 minutes of quiet. The first line of a reel waits about 30 seconds for it to load.
+- It listens on `127.0.0.1:17494` with Voicebox's API, so it never clashes with Voicebox (17493). `voicebox_tts.py` sends every `voxcpm:*` voice there by itself.
 
 ## Use in Claude Code
 

@@ -15,3 +15,5 @@ __pycache__/
 node_modules/
 worker/worker.log
 .superpowers/
+voice/.venv/
+voice/voice.log
