@@ -38,6 +38,15 @@ export function validatePost(obj) {
 }
 
 const SKILL = '.claude/skills/viral-short/SKILL.md';
+
+// The narration language the owner picked on the website. It replaces the Taglish the skill was written for.
+// Reels from before the choice existed have none and are pure Tagalog.
+const LANGUAGES = {
+  tagalog: { name: 'Tagalog', rule: 'pure Tagalog. Every word of every line is Tagalog: no English words and no Taglish.' },
+  english: { name: 'English', rule: 'English. Every line is in English.' },
+};
+const languageOf = reel => LANGUAGES[reel.language] ?? LANGUAGES.tagalog;
+const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
 
 export function scriptPrompt(reel, draftPath) {
@@ -48,6 +57,7 @@ export function scriptPrompt(reel, draftPath) {
 
 Topic: ${reel.topic}
 Style (engine): ${reel.engine}
+${languageLine(reel)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
@@ -62,6 +72,7 @@ export function renderPrompt(reel, dir) {
 
 Engine: ${reel.engine}
 Voice: ${voice}
+${languageLine(reel)} The captions show the script's words; the titles and caption are in the same language.
 Owner's notes: ${reel.notes?.trim() || 'none'}
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
 
@@ -69,7 +80,7 @@ script.json must be exactly these lines, in this order, word for word:
 ${JSON.stringify(reel.script, null, 1)}
 
 Name the finished video ${dir}/${reel.slug}.mp4.
-Write ${dir}/post.md as step 7 says, and ${dir}/post.json in Taglish:
+Write ${dir}/post.md as step 7 says, and ${dir}/post.json in ${languageOf(reel).name}:
 {"titles": ["3 titles, 60 characters or fewer"], "caption": "1 to 2 lines ending in a question", "hashtags": ["#kwentongbayan", "3 to 5 in total"], "cover_time": <seconds of the most striking frame>, "thumbnail_text": "<2 to 4 words for the thumbnail>"}
 
 ${UNATTENDED} If anything blocks you (for example Voicebox is not reachable, or a render keeps failing), write the reason to ${dir}/FAILED.txt and stop.`;

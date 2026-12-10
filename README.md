@@ -15,7 +15,7 @@ Everything runs on this computer: no API keys and no paid services. The music an
 
 Sign in with your email and password (change the password under **Account**). Then:
 
-1. **Bagong reel**: write the topic, pick the style, add notes if you like.
+1. **Bagong reel**: write the topic, pick the style and the voiceover language (**Tagalog lang**, the default, or **English**), add notes if you like. The script, captions, titles and caption all follow that language.
 2. **Approve the script**: about 2 to 5 minutes later the script appears. Pick one of the 3 hooks, edit any line, then press **Approve and make the video**, or ask for a rewrite.
 3. **Download**: about 15 to 45 minutes later you get the video, the thumbnail, 3 titles, the caption and the hashtags, each with a copy button.
 

@@ -2,6 +2,7 @@
 
 export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'approved' | 'rendering' | 'done' | 'failed';
 export type Engine = 'stick-figure' | 'zach-d-films';
+export type Language = 'tagalog' | 'english';
 
 export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string };
 
@@ -10,6 +11,7 @@ export type Reel = {
   created_at: string;
   topic: string;
   engine: Engine;
+  language: Language;
   voice: string;
   notes: string;
   status: Status;
@@ -27,6 +29,14 @@ export const ENGINES: { value: Engine; label: string }[] = [
   { value: 'stick-figure', label: 'Stick figure (2D cartoon)' },
   { value: 'zach-d-films', label: '3D cartoon' },
 ];
+
+// The voiceover language, picked per reel. The worker writes the script, captions and post kit in it.
+export const LANGUAGES: { value: Language; label: string }[] = [
+  { value: 'tagalog', label: 'Tagalog lang' },
+  { value: 'english', label: 'English' },
+];
+
+export const parseLanguage = (value: string): Language | null => LANGUAGES.find(l => l.value === value)?.value ?? null;
 
 export const STATUS_LABEL: Record<Status, string> = {
   queued: 'Waiting for your PC',

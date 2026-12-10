@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState } from './reel.ts';
+import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -46,4 +46,12 @@ test('pcState: a recent heartbeat is online, even one a little ahead of this clo
   assert.deepEqual(pcState('2026-12-10T05:55:00Z', now), { online: false, ago: 300_000 });
   assert.deepEqual(pcState('1970-01-01T00:00:00Z', now), { online: false, ago: null });
   assert.deepEqual(pcState(undefined, now), { online: false, ago: null });
+});
+
+test('LANGUAGES offers pure Tagalog first (the default) and English, and parseLanguage accepts only those', () => {
+  assert.deepEqual(LANGUAGES.map(l => l.value), ['tagalog', 'english']);
+  assert.equal(parseLanguage('tagalog'), 'tagalog');
+  assert.equal(parseLanguage('english'), 'english');
+  assert.equal(parseLanguage('taglish'), null);
+  assert.equal(parseLanguage(''), null);
 });
