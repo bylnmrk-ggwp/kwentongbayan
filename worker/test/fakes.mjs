@@ -1,0 +1,38 @@
+// Stand-ins for the worker's dependencies, so the stages can be tested without Claude, ffmpeg or Supabase.
+import { copyFileSync, writeFileSync } from 'node:fs';
+
+// Same contract as supabaseStore (lib/store.mjs); its real behaviour is tested in store.integration.test.mjs.
+export function memoryStore(rows = []) {
+  const s = {
+    rows, uploads: [], beats: 0,
+    async heartbeat() { s.beats++; },
+    async claim(from, to) {
+      const r = rows.filter(r => from.includes(r.status)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+      if (!r) return null;
+      r.status = to;
+      return { ...r };
+    },
+    async update(id, fields) { Object.assign(rows.find(r => r.id === id), fields); },
+    async recover() { return 0; },
+    async upload(objectPath, localFile, contentType) { s.uploads.push({ objectPath, localFile, contentType }); },
+  };
+  return s;
+}
+
+// write(prompt) runs where Claude would, and can create the files Claude is asked for.
+export function fakeClaude(write = () => {}, { code = 0, output = '{"result":"ok"}' } = {}) {
+  const f = async prompt => { f.prompts.push(prompt); await write(prompt); return { code, output }; };
+  f.prompts = [];
+  return f;
+}
+
+export function fakeMedia({ seconds = 35.5 } = {}) {
+  const m = {
+    calls: [],
+    async compress(src, dst) { m.calls.push(['compress', src, dst]); copyFileSync(src, dst); },
+    async still(src, sec, dst) { m.calls.push(['still', src, sec, dst]); writeFileSync(dst, 'jpg'); },
+    async thumbnail(frame, text, dst) { m.calls.push(['thumbnail', frame, text, dst]); writeFileSync(dst, 'jpg'); },
+    async duration(file) { m.calls.push(['duration', file]); return seconds; },
+  };
+  return m;
+}

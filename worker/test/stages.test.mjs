@@ -1,0 +1,132 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { runScriptStage, runRenderStage, tick } from '../lib/stages.mjs';
+import { memoryStore, fakeClaude, fakeMedia } from './fakes.mjs';
+
+const ID = 'abcdef12-3456-7890-abcd-ef1234567890';
+const LINES = Array.from({ length: 8 }, (_, i) => `Pangungusap ${i + 1}.`);
+const POST = { titles: ['Bakit may mata ang pinya?', 'Ang batang si Pinang', 'Alamat ng Pinya'], caption: 'Alam mo ba ang kwento?',
+  hashtags: ['#kwentongbayan', '#alamat', '#pinoy'], cover_time: 50, thumbnail_text: 'Alamat ng Pinya' };
+let root;
+
+beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'kb-worker-')); });
+const reelRow = o => ({ id: ID, created_at: '2026-12-10T00:00:00Z', topic: 'Alamat ng Pinya', engine: 'stick-figure',
+  voice: 'Me', notes: '', status: 'scripting', slug: null, script: null, ...o });
+const writeDraft = obj => () => {
+  mkdirSync(join(root, 'reels', '_drafts'), { recursive: true });
+  writeFileSync(join(root, 'reels', '_drafts', 'alamat-ng-pinya-abcdef.json'), JSON.stringify(obj));
+};
+const writeRender = ({ post = POST, video = true, failed } = {}) => () => {
+  const dir = join(root, 'reels', 'alamat-ng-pinya-abcdef');
+  mkdirSync(dir, { recursive: true });
+  if (failed) return writeFileSync(join(dir, 'FAILED.txt'), failed);
+  if (video) writeFileSync(join(dir, 'alamat-ng-pinya-abcdef.mp4'), 'mp4');
+  writeFileSync(join(dir, 'post.md'), '# post');
+  writeFileSync(join(dir, 'post.json'), JSON.stringify(post));
+};
+
+test('script stage: a valid draft makes the script ready for approval', async () => {
+  const store = memoryStore([reelRow()]);
+  const claude = fakeClaude(writeDraft({ hooks: ['h1', 'h2', 'h3'], script: LINES }));
+  await runScriptStage(store.rows[0], { store, claude, root });
+  const r = store.rows[0];
+  assert.equal(r.status, 'script_ready');
+  assert.deepEqual(r.hooks, ['h1', 'h2', 'h3']);
+  assert.deepEqual(r.script, LINES);
+  assert.equal(r.slug, 'alamat-ng-pinya-abcdef');
+  assert.equal(r.error, null);
+  assert.ok(claude.prompts[0].includes('reels/_drafts/alamat-ng-pinya-abcdef.json'));
+});
+
+test('script stage: no draft fails the reel with the reason and the output tail', async () => {
+  const store = memoryStore([reelRow()]);
+  await runScriptStage(store.rows[0], { store, claude: fakeClaude(() => {}, { output: 'x'.repeat(3000) + 'THE END' }), root });
+  const r = store.rows[0];
+  assert.equal(r.status, 'failed');
+  assert.match(r.error, /^draft: /);
+  assert.ok(r.error.endsWith('THE END'));
+  assert.ok(r.error.length < 2300, 'keeps only the last 2000 characters of output');
+});
+
+test('script stage: a Claude error exit fails the reel', async () => {
+  const store = memoryStore([reelRow()]);
+  await runScriptStage(store.rows[0], { store, claude: fakeClaude(writeDraft({ hooks: ['a', 'b', 'c'], script: LINES }), { code: 1 }), root });
+  assert.equal(store.rows[0].status, 'failed');
+  assert.match(store.rows[0].error, /exited with code 1/);
+});
+
+test('script stage: a stale draft from an earlier run is not reused', async () => {
+  writeDraft({ hooks: ['old1', 'old2', 'old3'], script: LINES })();
+  const store = memoryStore([reelRow({ slug: 'alamat-ng-pinya-abcdef', status: 'scripting' })]);
+  await runScriptStage(store.rows[0], { store, claude: fakeClaude(), root });
+  assert.equal(store.rows[0].status, 'failed');
+});
+
+test('render stage: uploads the reel, thumbnail and post kit, then marks it done', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const media = fakeMedia({ seconds: 35.5 });
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media, root });
+  const r = store.rows[0];
+  assert.equal(r.status, 'done', r.error);
+  assert.equal(r.duration, 35.5);
+  const { cover_time, ...kit } = POST;
+  assert.deepEqual(r.post, kit);
+  assert.deepEqual(store.uploads.map(u => u.objectPath).sort(), [`${ID}/post.md`, `${ID}/reel.mp4`, `${ID}/thumbnail.jpg`]);
+  const still = media.calls.find(c => c[0] === 'still');
+  assert.ok(still[2] <= 35.5 && still[2] > 35, 'cover_time past the end is clamped into the video');
+  const thumb = media.calls.find(c => c[0] === 'thumbnail');
+  assert.equal(thumb[1], still[3]);
+  assert.equal(thumb[2], 'Alamat ng Pinya');
+});
+
+test('render stage: a broken post kit fails the reel', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender({ post: { ...POST, hashtags: [] } })), media: fakeMedia(), root });
+  assert.equal(store.rows[0].status, 'failed');
+  assert.match(store.rows[0].error, /^post: /);
+  assert.equal(store.uploads.length, 0);
+});
+
+test('render stage: a missing video fails the reel', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender({ video: false })), media: fakeMedia(), root });
+  assert.equal(store.rows[0].status, 'failed');
+  assert.match(store.rows[0].error, /alamat-ng-pinya-abcdef\.mp4/);
+});
+
+test("render stage: Claude's FAILED.txt reason reaches the owner", async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender({ failed: 'Voicebox is not open' })), media: fakeMedia(), root });
+  assert.equal(store.rows[0].status, 'failed');
+  assert.match(store.rows[0].error, /Voicebox is not open/);
+});
+
+test('render stage: a leftover folder from a failed attempt is cleared first', async () => {
+  const dir = join(root, 'reels', 'alamat-ng-pinya-abcdef');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'FAILED.txt'), 'old failure');
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media: fakeMedia(), root });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.ok(!existsSync(join(dir, 'FAILED.txt')));
+});
+
+test('tick writes a heartbeat and takes scripts before renders', async () => {
+  const store = memoryStore([
+    reelRow({ id: 'r-approved', status: 'approved', slug: 'x', script: LINES, created_at: '2026-12-09T00:00:00Z' }),
+    reelRow({ status: 'queued' }),
+  ]);
+  const did = await tick({ store, claude: fakeClaude(writeDraft({ hooks: ['a', 'b', 'c'], script: LINES })), media: fakeMedia(), root });
+  assert.equal(did, 'script');
+  assert.equal(store.beats, 1);
+  assert.equal(store.rows[0].status, 'approved');
+  assert.equal(store.rows[1].status, 'script_ready');
+});
+
+test('tick is idle when there is nothing to do', async () => {
+  const store = memoryStore([reelRow({ status: 'done' })]);
+  assert.equal(await tick({ store, claude: fakeClaude(), media: fakeMedia(), root }), 'idle');
+});
