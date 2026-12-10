@@ -295,3 +295,70 @@ test('script stage: a new link, or a kept transcript that is damaged, is listene
     assert.ok(claude.prompts[0].includes('Noong unang panahon...'), kept);
   }
 });
+
+const writeDraftAt = (slug, obj) => () => {
+  mkdirSync(join(root, 'reels', '_drafts'), { recursive: true });
+  writeFileSync(join(root, 'reels', '_drafts', `${slug}.json`), JSON.stringify(obj));
+};
+const OLD = 'ffffffff-0000-4000-8000-000000000001';
+
+test('script stage: an "Ikaw na ang bahala" reel gets the story and style Claude picked, its folder named after the story', async () => {
+  const store = memoryStore([
+    reelRow({ id: OLD, created_at: '2026-12-09T00:00:00Z', topic: 'Ang Manananggal', status: 'done' }),
+    reelRow({ topic: 'gumawa ka ng reel na pang-1M views', engine: 'auto' }),
+  ]);
+  const claude = fakeClaude(writeDraftAt('gumawa-ka-ng-reel-na-pang-1m-views-abcdef',
+    { ...DRAFT, engine: 'zach-d-films', title: 'Ang Nuno sa Punso' }));
+  await runScriptStage(store.rows[1], { store, claude, root });
+  const r = store.rows[1];
+  assert.equal(r.status, 'script_ready', r.error);
+  assert.equal(r.engine, 'zach-d-films');
+  assert.equal(r.title, 'Ang Nuno sa Punso');
+  assert.equal(r.slug, 'ang-nuno-sa-punso-abcdef');
+  assert.match(claude.prompts[0], /already has[^\n]*\n- Ang Manananggal\n/);
+  assert.doesNotMatch(claude.prompts[0], /^- gumawa ka/m, 'not its own prompt');
+});
+
+test('script stage: an "Ikaw na ang bahala" draft with no style is made in stick figure, never left "auto"', async () => {
+  const store = memoryStore([reelRow({ topic: 'gumawa ka ng reel na pang-1M views', engine: 'auto' })]);
+  const claude = fakeClaude(writeDraftAt('gumawa-ka-ng-reel-na-pang-1m-views-abcdef', DRAFT));
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.equal(store.rows[0].engine, 'stick-figure');
+});
+
+test('script stage: a rewrite that tells another story renames the reel and its folder', async () => {
+  const store = memoryStore([reelRow({ topic: 'nakakatakot na alamat', title: 'Ang Nuno sa Punso', slug: 'ang-nuno-sa-punso-abcdef',
+    feedback: 'Alamat ng Pinya na lang.', script: LINES })]);
+  const claude = fakeClaude(writeDraftAt('ang-nuno-sa-punso-abcdef', { ...DRAFT, title: 'Alamat ng Pinya' }));
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.equal(store.rows[0].title, 'Alamat ng Pinya');
+  assert.equal(store.rows[0].slug, 'alamat-ng-pinya-abcdef');
+});
+
+test('script stage: a try after a failed one still names the folder after the story', async () => {
+  const store = memoryStore([reelRow({ topic: 'bahala ka na', engine: 'auto', slug: 'bahala-ka-na-abcdef' })]);
+  const claude = fakeClaude(writeDraftAt('bahala-ka-na-abcdef', { ...DRAFT, engine: 'stick-figure', title: 'Ang Tikbalang' }));
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.equal(store.rows[0].slug, 'ang-tikbalang-abcdef');
+});
+
+test("script stage: if the past stories can't be read, the script is still written", async () => {
+  const store = memoryStore([reelRow({})]), logged = [];
+  store.pastStories = async () => { throw new Error('pastStories: fetch failed'); };
+  const claude = fakeClaude(writeDraft(DRAFT));
+  await runScriptStage(store.rows[0], { store, claude, root, log: (...p) => logged.push(p.join(' ')) });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.doesNotMatch(claude.prompts[0], /already has/);
+  assert.match(logged.join('\n'), /past stories: pastStories: fetch failed/);
+});
+
+test("script stage: a reel with the owner's own style keeps it and its folder name", async () => {
+  const store = memoryStore([reelRow({})]);
+  await runScriptStage(store.rows[0], { store, claude: fakeClaude(writeDraft({ ...DRAFT, engine: 'zach-d-films' })), root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.equal(store.rows[0].engine, 'stick-figure');
+  assert.equal(store.rows[0].slug, 'alamat-ng-pinya-abcdef');
+  assert.equal(store.rows[0].title, undefined);
+});

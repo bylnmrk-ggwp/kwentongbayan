@@ -20,6 +20,10 @@ export function memoryStore(rows = []) {
       return stuck.length;
     },
     async upload(objectPath, localFile, contentType) { s.uploads.push({ objectPath, localFile, contentType }); },
+    async pastStories(except) {
+      return rows.filter(r => r.id !== except && r.status !== 'failed').sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map(r => r.title || r.topic);
+    },
   };
   return s;
 }

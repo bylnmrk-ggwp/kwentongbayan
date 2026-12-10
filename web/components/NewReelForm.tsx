@@ -10,10 +10,14 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
     <form action={action} className="card space-y-4">
       <h2 className="font-serif text-xl font-bold text-gold">Bagong reel</h2>
       <div>
-        <label htmlFor="topic" className="label">Topic: which story?</label>
+        <label htmlFor="topic" className="label">Topic o prompt</label>
         <input id="topic" name="topic" required maxLength={300} className="field" defaultValue={v?.topic}
-          placeholder="Alamat ng Pinya: bakit maraming mata ang pinya?" aria-describedby="topic-hint" />
+          placeholder="Gumawa ka ng nakakatakot na alamat na pang-1M views" aria-describedby="topic-hint topic-link-hint" />
         <p id="topic-hint" className="mt-1.5 text-xs text-cream/50">
+          Isang tiyak na kwento (hal. “Alamat ng Pinya”), o prompt lang at si Claude na ang pipili ng kwento at istilo,
+          iba sa mga nagawa mo na. Makikita mo ang napili niya kasama ng script bago mo i-approve.
+        </p>
+        <p id="topic-link-hint" className="mt-1.5 text-xs text-cream/50">
           May video kang gustong gawan ng sariling bersyon? Isama ang link, hal. “gayahin mo ang kwentong ito https://… pero
           ibang tauhan”. Pakikinggan ito ng PC mo at isusulat muli ang kwento na may bagong tauhan at sariling linya.
           Dapat public ang video.
@@ -22,7 +26,7 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label htmlFor="engine" className="label">Style</label>
-          <select id="engine" name="engine" className="field" defaultValue={v?.engine ?? 'stick-figure'} key={v?.engine}>
+          <select id="engine" name="engine" className="field" defaultValue={v?.engine ?? 'auto'} key={v?.engine}>
             {ENGINES.map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
           </select>
         </div>

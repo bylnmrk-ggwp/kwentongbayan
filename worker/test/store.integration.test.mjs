@@ -117,3 +117,27 @@ test('recover clears the step of a reel it puts back', { skip }, async () => {
   assert.deepEqual((await admin.from('reels').select('status,step,step_times').eq('id', r.id).single()).data,
     { status: 'approved', step: null, step_times: null });
 });
+
+test("pastStories lists the owner's other reels, newest first, by the story Claude chose or the topic, without failed ones", { skip }, async () => {
+  const add = async (o, owner = user.id) => (await admin.from('reels').insert({ owner, ...o }).select().single()).data;
+  const a = await add({ topic: 'Alamat ng Pinya', status: 'done', created_at: '2026-12-01T00:00:00Z' });
+  await add({ topic: 'gumawa ka ng reel', title: 'Ang Nuno sa Punso', engine: 'stick-figure', status: 'script_ready', created_at: '2026-12-02T00:00:00Z' });
+  await add({ topic: 'Hindi natapos', status: 'failed', created_at: '2026-12-03T00:00:00Z' });
+  await add({ topic: 'Sa ibang account', status: 'done' }, stranger.id);
+  const now = await add({ topic: 'bahala ka na', engine: 'auto', status: 'scripting', created_at: '2026-12-04T00:00:00Z' });
+  const past = await store.pastStories(now.id);
+  // earlier tests in this file leave reels of their own, so look only at this test's
+  assert.deepEqual(past.filter(s => ['Ang Nuno sa Punso', 'Alamat ng Pinya'].includes(s)), ['Ang Nuno sa Punso', 'Alamat ng Pinya']);
+  assert.ok(!past.includes('bahala ka na') && !past.includes('Hindi natapos') && !past.includes('Sa ibang account'));
+  assert.ok(a);
+});
+
+test('a reel stays "auto" only until its script is written, and a chosen title is short', { skip }, async () => {
+  const r = (await admin.from('reels').insert({ owner: user.id, topic: 'bahala ka na', engine: 'auto' }).select().single()).data;
+  assert.equal(r.engine, 'auto');
+  await assert.rejects(store.update(r.id, { status: 'script_ready' }), { message: /violates check constraint/ });
+  await assert.rejects(store.update(r.id, { status: 'script_ready', engine: 'stick-figure', title: 'x'.repeat(121) }), { message: /violates check constraint/ });
+  await store.update(r.id, { status: 'script_ready', engine: 'stick-figure', title: 'Ang Nuno sa Punso' });
+  const after = (await admin.from('reels').select('engine,title,status').eq('id', r.id).single()).data;
+  assert.deepEqual(after, { engine: 'stick-figure', title: 'Ang Nuno sa Punso', status: 'script_ready' });
+});

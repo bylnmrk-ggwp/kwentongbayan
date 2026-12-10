@@ -89,12 +89,17 @@ export async function runScriptStage(reel, deps) {
     rmSync(file, { force: true });                     // never mistake an old draft for this run's
     const link = linkIn(`${reel.topic}\n${reel.notes ?? ''}`);
     const source = link ? await heardFrom(link, reel, deps) : null;
-    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source), { stage: 'script' });
+    // Only advice for Claude: a hiccup reading them doesn't stop the script.
+    const past = await deps.store.pastStories(reel.id).catch(e => { deps.log?.('past stories:', e.message); return []; });
+    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source, past), { stage: 'script' });
     output = res.output ?? '';
     if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
     if (!existsSync(file)) throw new Error(`draft: Claude did not write ${rel}`);
-    const { hooks, script } = validateDraft(readJson(file, `draft: ${rel}`));
-    await save(deps, reel.id, { status: 'script_ready', slug, hooks, script, hook_index: 0, feedback: null, error: null });
+    const { hooks, script, engine, title } = validateDraft(readJson(file, `draft: ${rel}`), { auto: reel.engine === 'auto' });
+    // The folder is named after the story the script tells. It doesn't exist yet: the video step creates it.
+    const named = title ? slugFor(title, reel.id) : slug;
+    await save(deps, reel.id, { status: 'script_ready', slug: named, hooks, script, hook_index: 0, feedback: null, error: null,
+      ...(engine && { engine }), ...(title && { title }) });
   } catch (e) {
     await save(deps, reel.id, { status: 'failed', slug, error: failure(e, output) });
   }

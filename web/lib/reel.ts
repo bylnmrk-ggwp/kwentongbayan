@@ -1,7 +1,7 @@
 // What the website knows about a reel. The columns match supabase/migrations/20261210000000_reels.sql.
 
 export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'approved' | 'rendering' | 'done' | 'failed';
-export type Engine = 'stick-figure' | 'zach-d-films';
+export type Engine = 'auto' | 'stick-figure' | 'zach-d-films';
 export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
 
@@ -10,8 +10,9 @@ export type Post = { titles: string[]; caption: string; hashtags: string[]; thum
 export type Reel = {
   id: string;
   created_at: string;
-  topic: string;
-  engine: Engine;
+  topic: string;                                       // the owner's topic, or only a prompt ("Ikaw na ang bahala")
+  title: string | null;                                // the story Claude chose when the prompt named none
+  engine: Engine;                                      // 'auto' until Claude has picked the style with the script
   language: Language;
   voice: string;
   notes: string;
@@ -28,7 +29,10 @@ export type Reel = {
   step_times: Partial<Record<Step, string>> | null;    // when each step started, stamped by the database
 };
 
+// 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
+// see with the script before you approve it.
 export const ENGINES: { value: Engine; label: string }[] = [
+  { value: 'auto', label: 'Ikaw na ang bahala (pipili si Claude)' },
   { value: 'stick-figure', label: 'Stick figure (2D cartoon)' },
   { value: 'zach-d-films', label: '3D cartoon' },
 ];
@@ -38,6 +42,16 @@ export const LANGUAGES: { value: Language; label: string }[] = [
   { value: 'tagalog', label: 'Tagalog lang' },
   { value: 'english', label: 'English' },
 ];
+
+// The reel's heading: the story the script tells, with the owner's prompt under it when that says something more,
+// else the owner's topic alone.
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const headline = (r: Pick<Reel, 'topic' | 'title'>) =>
+  r.title ? { title: r.title, prompt: bare(r.title) === bare(r.topic) ? null : r.topic } : { title: r.topic, prompt: null };
+
+// A style the video can be made in: never 'auto', which only means Claude hasn't picked one yet.
+export const parseStyle = (value: string): Exclude<Engine, 'auto'> | null =>
+  value === 'stick-figure' || value === 'zach-d-films' ? value : null;
 
 export const parseLanguage = (value: string): Language | null => LANGUAGES.find(l => l.value === value)?.value ?? null;
 

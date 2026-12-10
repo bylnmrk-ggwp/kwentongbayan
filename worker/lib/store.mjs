@@ -37,6 +37,14 @@ export function supabaseStore(db, { owner } = {}) {
       return a.length + b.length;
     },
 
+    // The stories of the owner's other reels, newest first (the one Claude chose, else the owner's topic), so Claude
+    // doesn't choose one again. Failed reels don't count: their story was never made.
+    async pastStories(except) {
+      const rows = must(await reels().select('topic,title').eq('owner', owner).neq('id', except).neq('status', 'failed')
+        .order('created_at', { ascending: false }).limit(100), 'pastStories');
+      return rows.map(r => r.title || r.topic);
+    },
+
     async upload(objectPath, localFile, contentType) {
       must(await db.storage.from('reels').upload(objectPath, readFileSync(localFile), { contentType, upsert: true }), `upload ${objectPath}`);
     },
