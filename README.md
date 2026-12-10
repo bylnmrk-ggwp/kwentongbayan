@@ -21,7 +21,7 @@ Sign in with your email and password (change the password under **Account**). Th
 
 **Your PC must be on.** The website runs on Vercel and keeps your reels in Supabase, but the reels themselves are made on this PC (Claude Code, Voicebox, ffmpeg, Chrome). The studio shows **PC online** or **PC offline, last seen …**. Reels you queue while it's off wait and start when it's back. Keep Voicebox open too.
 
-The worker that makes them starts by itself every time you log in to Windows:
+The worker that makes them starts by itself, with no window, every time you sign in to Windows (after a restart or after turning the PC on). Every 5 minutes Windows also checks it is still running and starts it again if it has stopped. The Tagalog voice below works the same way.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1           # install (done once already; safe to repeat)
