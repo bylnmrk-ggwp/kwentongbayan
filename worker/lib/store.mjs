@@ -32,8 +32,8 @@ export function supabaseStore(db, { owner } = {}) {
 
     // After a crash or a restart, work that was in progress goes back in line.
     async recover() {
-      const a = must(await reels().update({ status: 'queued' }).eq('owner', owner).eq('status', 'scripting').select('id'), 'recover');
-      const b = must(await reels().update({ status: 'approved' }).eq('owner', owner).eq('status', 'rendering').select('id'), 'recover');
+      const a = must(await reels().update({ status: 'queued', step: null }).eq('owner', owner).eq('status', 'scripting').select('id'), 'recover');
+      const b = must(await reels().update({ status: 'approved', step: null }).eq('owner', owner).eq('status', 'rendering').select('id'), 'recover');
       return a.length + b.length;
     },
 

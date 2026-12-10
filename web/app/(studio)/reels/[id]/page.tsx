@@ -5,6 +5,7 @@ import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canDelete, retryStatus, type
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
+import { RenderProgress } from '@/components/RenderProgress';
 import { ScriptEditor } from '@/components/ScriptEditor';
 import { CopyButton } from '@/components/CopyButton';
 import { ActionButton } from '@/components/ActionButton';
@@ -25,7 +26,6 @@ const WAITING: Partial<Record<Reel['status'], string>> = {
   scripting: 'Claude is checking the story and writing the script. This takes 2 to 5 minutes.',
   revise: 'Claude is rewriting the script with your notes. This takes 2 to 5 minutes.',
   approved: 'Your PC will start making the video as soon as it is free.',
-  rendering: 'Your PC is recording the voice and animating the video. This takes 15 to 45 minutes.',
 };
 
 async function ReelView({ params }: { params: Promise<{ id: string }> }) {
@@ -50,13 +50,15 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
 
       {working && (
         <div className="card space-y-3">
-          <p className="flex items-center gap-3">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent" />
-            {WAITING[reel.status]}
-          </p>
+          {reel.status === 'rendering' ? <RenderProgress step={reel.step} times={reel.step_times} /> : (
+            <p className="flex items-center gap-3">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent" />
+              {WAITING[reel.status]}
+            </p>
+          )}
           <PcStatus />
           <p className="text-xs text-cream/45">This page updates by itself.</p>
-          <AutoRefresh />
+          <AutoRefresh every={reel.status === 'rendering' ? 5_000 : 10_000} />
         </div>
       )}
 

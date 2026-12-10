@@ -31,7 +31,7 @@ const claude = async (prompt, { stage }) => {
   log(`claude: exited with code ${res.code}`);
   return res;
 };
-const deps = { store, claude, media, root };
+const deps = { store, claude, media, root, log };
 
 try {
   await singleInstance();

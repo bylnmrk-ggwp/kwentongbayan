@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt } from './reel.mjs';
+import { renderStep, later } from './progress.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 
@@ -18,6 +19,19 @@ async function save(deps, id, fields) {
       await new Promise(r => setTimeout(r, waits[i]));
     }
   }
+}
+
+// Saves the step a video has reached, for the website's progress bar: in order, one try each, errors only logged, so
+// progress never holds up or fails a render. done() waits for the saves already sent, so none lands after the result.
+function progress(deps, id) {
+  let chain = Promise.resolve(), at = null;
+  const mark = step => {
+    at = step;
+    chain = chain.then(() => deps.store.update(id, { step })).catch(e => {
+      try { deps.log?.('progress:', e?.message ?? String(e)); } catch { /* a log that can't be written must not stop the video */ }
+    });
+  };
+  return { mark, reach: step => { if (later(at, step)) mark(step); }, done: () => chain };
 }
 
 const failure = (e, output) => (output ? `${e.message}\n\n--- last output from Claude ---\n${output.slice(-2000)}` : e.message);
@@ -51,12 +65,20 @@ export async function runScriptStage(reel, deps) {
 
 export async function runRenderStage(reel, deps) {
   const { store, claude, media, root } = deps;
+  const steps = progress(deps, reel.id);
   let output = '';
   try {
     if (!reel.slug || !SLUG.test(reel.slug) || !Array.isArray(reel.script)) throw new Error('render: this reel has no approved script');
     const rel = `reels/${reel.slug}`, dir = join(root, rel);
     rmSync(dir, { recursive: true, force: true });     // a retry starts from a clean folder
-    const res = await claude(renderPrompt(reel, rel), { stage: 'render' });
+    steps.mark('voice');
+    const watch = setInterval(() => steps.reach(renderStep(dir, reel.slug)), deps.progressMs ?? 10_000);
+    let res;
+    try {
+      res = await claude(renderPrompt(reel, rel), { stage: 'render' });
+    } finally {
+      clearInterval(watch);
+    }
     output = res.output ?? '';
     const stopped = join(dir, 'FAILED.txt');
     if (existsSync(stopped)) throw new Error(`Claude stopped: ${readFileSync(stopped, 'utf8').trim()}`);
@@ -66,6 +88,7 @@ export async function runRenderStage(reel, deps) {
     if (!existsSync(postMd)) throw new Error(`render: no post kit at ${rel}/post.md`);
     const { cover_time, ...post } = validatePost(readJson(join(dir, 'post.json'), `post: ${rel}/post.json`));
 
+    steps.mark('upload');
     const seconds = await media.duration(video);
     const upload = join(dir, 'upload.mp4'), cover = join(dir, 'cover.jpg'), thumb = join(dir, 'thumbnail.jpg');
     await media.compress(video, upload);
@@ -74,9 +97,11 @@ export async function runRenderStage(reel, deps) {
     await store.upload(`${reel.id}/reel.mp4`, upload, 'video/mp4');
     await store.upload(`${reel.id}/thumbnail.jpg`, thumb, 'image/jpeg');
     await store.upload(`${reel.id}/post.md`, postMd, 'text/markdown; charset=utf-8');
-    await save(deps, reel.id, { status: 'done', duration: seconds, post, error: null });
+    await steps.done();
+    await save(deps, reel.id, { status: 'done', step: null, duration: seconds, post, error: null });
   } catch (e) {
-    await save(deps, reel.id, { status: 'failed', error: failure(e, output) });
+    await steps.done();
+    await save(deps, reel.id, { status: 'failed', step: null, error: failure(e, output) });
   }
 }
 

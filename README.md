@@ -17,7 +17,8 @@ Sign in with your email and password (change the password under **Account**). Th
 
 1. **Bagong reel**: write the topic, pick the style and the voiceover language (**Tagalog lang**, the default, or **English**), add notes if you like. The script, captions, titles and caption all follow that language. Leave the voice blank for the channel's voice: Tagalog reels are read by the Tagalog storyteller voice below, English reels by your Voicebox voice.
 2. **Approve the script**: about 2 to 5 minutes later the script appears. Pick one of the 3 hooks, edit any line, then press **Approve and make the video**, or ask for a rewrite.
-3. **Download**: about 15 to 45 minutes later you get the video, the thumbnail, 3 titles, the caption and the hashtags, each with a copy button. The video carries the channel logo, see-through, at the top centre, so a copy re-uploaded by someone else still shows it is Kwentong Bayan's (`brand/kwentong-bayan-logo.png`; size and placement in `WATERMARK`, `worker/lib/media.mjs`).
+3. **Watch it being made**: the reel page shows each step (voice, animation, drawing the video, titles, logo and upload), a progress bar and about how long is left, and moves on by itself; the reels list shows a thin bar.
+4. **Download**: about 15 to 45 minutes later you get the video, the thumbnail, 3 titles, the caption and the hashtags, each with a copy button. The video carries the channel logo, see-through, at the top centre, so a copy re-uploaded by someone else still shows it is Kwentong Bayan's (`brand/kwentong-bayan-logo.png`; size and placement in `WATERMARK`, `worker/lib/media.mjs`).
 
 **Your PC must be on.** The website runs on Vercel and keeps your reels in Supabase, but the reels themselves are made on this PC (Claude Code, Voicebox, ffmpeg, Chrome). The studio shows **PC online** or **PC offline, last seen …**. Reels you queue while it's off wait and start when it's back. Keep Voicebox open too.
 

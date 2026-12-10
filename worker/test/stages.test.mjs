@@ -135,8 +135,10 @@ test('a result that cannot be saved at first is saved on a retry', async () => {
   const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
   const update = store.update;
   let refusals = 2;
-  store.update = async (id, fields) => { if (refusals-- > 0) throw new Error('update: fetch failed'); return update(id, fields); };
+  // Only the result is refused: step saves (progress) don't retry, so they must not use up the refusals.
+  store.update = async (id, fields) => { if ('status' in fields && refusals-- > 0) throw new Error('update: fetch failed'); return update(id, fields); };
   await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media: fakeMedia(), root, retryMs: [0, 0, 0] });
+  assert.equal(refusals, -1, 'the result save was refused twice, then went through');
   assert.equal(store.rows[0].status, 'done');
 });
 
@@ -155,4 +157,69 @@ test('each stage tells the Claude runner which stage it is, so the script stage 
   store.rows[0].status = 'rendering';
   await runRenderStage(store.rows[0], { store, claude: render, media: fakeMedia(), root });
   assert.deepEqual([claude.stages[0], render.stages[0]], ['script', 'render']);
+});
+
+// Records every step the render stage saves, in order (null = cleared).
+const recordSteps = store => {
+  const steps = [], update = store.update;
+  store.update = async (id, f) => { if ('step' in f) steps.push(f.step); return update(id, f); };
+  return steps;
+};
+const pause = () => new Promise(r => setTimeout(r, 40));
+
+test('render stage: saves each step it reaches, in order, and clears it when done', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const steps = recordSteps(store);
+  const dir = join(root, 'reels', 'alamat-ng-pinya-abcdef');
+  const claude = fakeClaude(async () => {
+    mkdirSync(join(dir, 'audio'), { recursive: true }); await pause();
+    writeFileSync(join(dir, 'audio', 'lines.json'), '[]'); await pause();
+    mkdirSync(join(dir, 'seg')); await pause();
+    writeRender()(); await pause();
+  });
+  await runRenderStage(store.rows[0], { store, claude, media: fakeMedia(), root, progressMs: 5 });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.deepEqual(steps, ['voice', 'animation', 'frames', 'post', 'upload', null]);
+});
+
+test('render stage: a step that cannot be saved does not stop the video', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const update = store.update;
+  store.update = async (id, f) => { if (Object.keys(f).join() === 'step') throw new Error('fetch failed'); return update(id, f); };
+  const logged = [];
+  const claude = fakeClaude(async () => { writeRender()(); await pause(); });
+  await runRenderStage(store.rows[0], { store, claude, media: fakeMedia(), root, progressMs: 5, log: (...p) => logged.push(p.join(' ')) });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.ok(logged.length >= 2 && logged.every(l => /progress.*fetch failed/.test(l)), logged.join('\n'));
+});
+
+test('render stage: a failed render clears the step', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const steps = recordSteps(store);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender({ video: false })), media: fakeMedia(), root, progressMs: 5 });
+  assert.equal(store.rows[0].status, 'failed');
+  assert.equal(store.rows[0].step, null);
+  assert.equal(steps.at(-1), null);
+});
+
+test('render stage: the result waits for a slow step save, so no step lands after it', async () => {
+  for (const [render, status] of [[writeRender(), 'done'], [writeRender({ video: false }), 'failed']]) {
+    root = mkdtempSync(join(tmpdir(), 'kb-worker-'));
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+    const update = store.update;
+    store.update = async (id, f) => { if (f.step) await new Promise(r => setTimeout(r, 100)); return update(id, f); };
+    await runRenderStage(store.rows[0], { store, claude: fakeClaude(render), media: fakeMedia(), root, progressMs: 5 });
+    await new Promise(r => setTimeout(r, 250));     // long enough for a step save still on its way to land
+    assert.equal(store.rows[0].status, status);
+    assert.equal(store.rows[0].step, null, `no step is left on a ${status} reel`);
+  }
+});
+
+test('render stage: a log that cannot be written does not stop the video either', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const update = store.update;
+  store.update = async (id, f) => { if (Object.keys(f).join() === 'step') throw new Error('fetch failed'); return update(id, f); };
+  const log = () => { throw new Error('EBUSY: worker.log'); };
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media: fakeMedia(), root, progressMs: 5, log });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
 });
