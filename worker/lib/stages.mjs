@@ -5,6 +5,21 @@ import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt } from
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 
+// A result is saved again after a short wait if the network drops: a reel must never stay "in progress" because
+// the one write that ends it was lost. Tests pass retryMs: [0, 0, 0].
+const RETRY_MS = [2_000, 10_000, 30_000, 60_000];
+async function save(deps, id, fields) {
+  const waits = deps.retryMs ?? RETRY_MS;
+  for (let i = 0; ; i++) {
+    try {
+      return await deps.store.update(id, fields);
+    } catch (e) {
+      if (i >= waits.length) throw e;
+      await new Promise(r => setTimeout(r, waits[i]));
+    }
+  }
+}
+
 const failure = (e, output) => (output ? `${e.message}\n\n--- last output from Claude ---\n${output.slice(-2000)}` : e.message);
 
 function readJson(file, what) {
@@ -15,31 +30,33 @@ function readJson(file, what) {
   }
 }
 
-export async function runScriptStage(reel, { store, claude, root }) {
+export async function runScriptStage(reel, deps) {
+  const { claude, root } = deps;
   const slug = reel.slug || slugFor(reel.topic, reel.id);
   let output = '';
   try {
     if (!SLUG.test(slug)) throw new Error(`draft: unusable reel name "${slug}"`);
     const rel = `reels/_drafts/${slug}.json`, file = join(root, rel);
     rmSync(file, { force: true });                     // never mistake an old draft for this run's
-    const res = await claude(scriptPrompt({ ...reel, slug }, rel));
+    const res = await claude(scriptPrompt({ ...reel, slug }, rel), { stage: 'script' });
     output = res.output ?? '';
     if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
     if (!existsSync(file)) throw new Error(`draft: Claude did not write ${rel}`);
     const { hooks, script } = validateDraft(readJson(file, `draft: ${rel}`));
-    await store.update(reel.id, { status: 'script_ready', slug, hooks, script, hook_index: 0, feedback: null, error: null });
+    await save(deps, reel.id, { status: 'script_ready', slug, hooks, script, hook_index: 0, feedback: null, error: null });
   } catch (e) {
-    await store.update(reel.id, { status: 'failed', slug, error: failure(e, output) });
+    await save(deps, reel.id, { status: 'failed', slug, error: failure(e, output) });
   }
 }
 
-export async function runRenderStage(reel, { store, claude, media, root }) {
+export async function runRenderStage(reel, deps) {
+  const { store, claude, media, root } = deps;
   let output = '';
   try {
     if (!reel.slug || !SLUG.test(reel.slug) || !Array.isArray(reel.script)) throw new Error('render: this reel has no approved script');
     const rel = `reels/${reel.slug}`, dir = join(root, rel);
     rmSync(dir, { recursive: true, force: true });     // a retry starts from a clean folder
-    const res = await claude(renderPrompt(reel, rel));
+    const res = await claude(renderPrompt(reel, rel), { stage: 'render' });
     output = res.output ?? '';
     const stopped = join(dir, 'FAILED.txt');
     if (existsSync(stopped)) throw new Error(`Claude stopped: ${readFileSync(stopped, 'utf8').trim()}`);
@@ -57,15 +74,18 @@ export async function runRenderStage(reel, { store, claude, media, root }) {
     await store.upload(`${reel.id}/reel.mp4`, upload, 'video/mp4');
     await store.upload(`${reel.id}/thumbnail.jpg`, thumb, 'image/jpeg');
     await store.upload(`${reel.id}/post.md`, postMd, 'text/markdown; charset=utf-8');
-    await store.update(reel.id, { status: 'done', duration: seconds, post, error: null });
+    await save(deps, reel.id, { status: 'done', duration: seconds, post, error: null });
   } catch (e) {
-    await store.update(reel.id, { status: 'failed', error: failure(e, output) });
+    await save(deps, reel.id, { status: 'failed', error: failure(e, output) });
   }
 }
 
-// One pass of the worker: say the PC is on, then take a script job, else a render job.
+// One pass of the worker: say the PC is on, put back any reel a lost save left mid-job (this is the only worker on
+// the PC, see lock.mjs, and it is between jobs, so nothing is really in progress), then take a script job, else a
+// render job.
 export async function tick(deps) {
   await deps.store.heartbeat();
+  await deps.store.recover();
   let reel = await deps.store.claim(['queued', 'revise'], 'scripting');
   if (reel) {
     await runScriptStage(reel, deps);

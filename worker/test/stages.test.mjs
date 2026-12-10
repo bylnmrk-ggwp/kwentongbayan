@@ -130,3 +130,29 @@ test('tick is idle when there is nothing to do', async () => {
   const store = memoryStore([reelRow({ status: 'done' })]);
   assert.equal(await tick({ store, claude: fakeClaude(), media: fakeMedia(), root }), 'idle');
 });
+
+test('a result that cannot be saved at first is saved on a retry', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const update = store.update;
+  let refusals = 2;
+  store.update = async (id, fields) => { if (refusals-- > 0) throw new Error('update: fetch failed'); return update(id, fields); };
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media: fakeMedia(), root, retryMs: [0, 0, 0] });
+  assert.equal(store.rows[0].status, 'done');
+});
+
+test('a reel left mid-job by a save that never got through goes back in line on the next pass', async () => {
+  const store = memoryStore([reelRow({ status: 'scripting' })]);
+  const did = await tick({ store, claude: fakeClaude(writeDraft({ hooks: ['a', 'b', 'c'], script: LINES })), media: fakeMedia(), root });
+  assert.equal(did, 'script');
+  assert.equal(store.rows[0].status, 'script_ready');
+});
+
+test('each stage tells the Claude runner which stage it is, so the script stage runs without a shell', async () => {
+  const store = memoryStore([reelRow()]);
+  const claude = fakeClaude(writeDraft({ hooks: ['h1', 'h2', 'h3'], script: LINES }));
+  await runScriptStage(store.rows[0], { store, claude, root });
+  const render = fakeClaude(writeRender());
+  store.rows[0].status = 'rendering';
+  await runRenderStage(store.rows[0], { store, claude: render, media: fakeMedia(), root });
+  assert.deepEqual([claude.stages[0], render.stages[0]], ['script', 'render']);
+});

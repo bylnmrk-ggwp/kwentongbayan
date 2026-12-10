@@ -8,10 +8,11 @@ import { supabaseStore } from './lib/store.mjs';
 import { tick } from './lib/stages.mjs';
 import { runClaude } from './lib/claude.mjs';
 import * as media from './lib/media.mjs';
+import { singleInstance } from './lib/lock.mjs';
 
-const { SUPABASE_URL, SUPABASE_SECRET_KEY } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
-  console.error('worker/.env needs SUPABASE_URL and SUPABASE_SECRET_KEY');
+const { SUPABASE_URL, SUPABASE_SECRET_KEY, OWNER_ID } = process.env;
+if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !OWNER_ID) {
+  console.error('worker/.env needs SUPABASE_URL, SUPABASE_SECRET_KEY and OWNER_ID (the owner account\'s user id)');
   process.exit(1);
 }
 const root = process.env.PROJECT_ROOT || fileURLToPath(new URL('..', import.meta.url));
@@ -23,15 +24,21 @@ const log = (...parts) => {
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const store = supabaseStore(createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } }));
-const claude = async prompt => {
-  log('claude: started');
-  const res = await runClaude(prompt, { cwd: root });
+const store = supabaseStore(createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } }), { owner: OWNER_ID });
+const claude = async (prompt, { stage }) => {
+  log(`claude: ${stage} started`);
+  const res = await runClaude(prompt, { cwd: root, stage });
   log(`claude: exited with code ${res.code}`);
   return res;
 };
 const deps = { store, claude, media, root };
 
+try {
+  await singleInstance();
+} catch (e) {
+  log(`not started: ${e.message}`);
+  process.exit(1);    // the logon task retries every minute, so it takes over once the other worker stops
+}
 log(`worker started in ${root}`);
 const recovered = await store.recover();
 if (recovered) log(`put ${recovered} interrupted reel(s) back in line`);

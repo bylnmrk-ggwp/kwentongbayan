@@ -89,7 +89,7 @@ export async function requestChanges(id: string, feedback: string): Promise<Form
 
 export async function retryReel(id: string): Promise<FormState> {
   const supabase = await createClient();
-  const { data: reel } = await supabase.from('reels').select('script').eq('id', id).maybeSingle();
+  const { data: reel } = await supabase.from('reels').select('script,feedback').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
   const { data, error } = await supabase.from('reels').update({ status: retryStatus(reel), error: null })
     .eq('id', id).eq('status', 'failed').select('id');

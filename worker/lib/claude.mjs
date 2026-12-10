@@ -1,12 +1,32 @@
 // Runs Claude Code headless on this PC. The prompt goes in on stdin, so its length and quoting don't matter.
 import { spawn, execFile } from 'node:child_process';
 
-// Claude gets this PC's environment minus the worker's own Supabase credentials: a script it writes has no use for them.
+// What Claude may do in each stage. Writing the script means reading pages from the web, so that stage gets no shell
+// and can write only its draft: a page with hidden instructions can't run anything on this PC. Making the video needs
+// the shell (voiceover, animation, ffmpeg), so the render stage runs with full rights, as the design chose.
+const SCRIPT_TOOLS = ['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'Write', 'Edit'];
+const SCRIPT_ALLOWED = ['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'Edit(./reels/_drafts/**)'];
+// Deny beats allow: the keys in worker/.env and web/.env.local stay unreadable, so a page can't get them sent out.
+const SCRIPT_DENIED = ['Read(./**/.env)', 'Read(./**/.env.*)'];
+
+export function claudeArgs(stage) {
+  const base = ['-p', '--output-format', 'json'];
+  if (stage === 'script') {
+    return [...base, '--permission-mode', 'dontAsk', '--tools', SCRIPT_TOOLS.join(','), '--allowedTools', SCRIPT_ALLOWED.join(','),
+      '--disallowedTools', SCRIPT_DENIED.join(',')];
+  }
+  if (stage === 'render') return [...base, '--permission-mode', 'bypassPermissions'];
+  throw new Error(`unknown stage "${stage}"`);
+}
+
+// Claude gets this PC's environment minus the worker's own Supabase credentials. The render stage, with full rights,
+// could still read worker/.env from disk: that is the price of the design's full-rights render.
 const childEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('SUPABASE_')));
 
-export function runClaude(prompt, { cwd, timeoutMs = 3_600_000 } = {}) {
+export function runClaude(prompt, { cwd, stage, timeoutMs = 3_600_000 } = {}) {
+  const args = claudeArgs(stage);
   return new Promise(resolve => {
-    const child = spawn('claude', ['-p', '--permission-mode', 'bypassPermissions', '--output-format', 'json'],
+    const child = spawn('claude', args,
       { cwd, env: childEnv(), windowsHide: true, shell: false });
     let output = '', timedOut = false;
     child.stdout.on('data', d => { output += d; });

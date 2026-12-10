@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
+import { pcState } from '@/lib/reel';
 
-const ONLINE_MS = 60_000;     // the worker beats every 30 s
 const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
 function ago(ms: number) {
@@ -10,23 +10,19 @@ function ago(ms: number) {
   return rtf.format(-Math.round(s / 86_400), 'day');
 }
 
-// How long ago the worker last checked in; 0 means never. A server component renders once per request, so this is read once.
-function heartbeatAge(seenAt: string | undefined) {
-  const seen = seenAt ? Date.parse(seenAt) : 0;
-  return seen > 0 ? Date.now() - seen : 0;
-}
+// A server component renders once per request, so the clock is read once.
+const now = () => Date.now();
 
-// Whether the PC that makes the reels is on: the worker writes worker_status.seen_at while it runs.
+// Whether the PC that makes the reels is on: the worker's heartbeat in worker_status.seen_at.
 export async function PcStatus() {
   const supabase = await createClient();
   const { data } = await supabase.from('worker_status').select('seen_at').maybeSingle();
-  const since = heartbeatAge(data?.seen_at);
-  const online = since > 0 && since < ONLINE_MS;
+  const pc = pcState(data?.seen_at, now());
   return (
-    <p className={`flex items-center gap-2 text-sm ${online ? 'text-emerald-300' : 'text-[#f0a49b]'}`}>
-      <span className={`h-2.5 w-2.5 rounded-full ${online ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-banig'}`} />
-      {online ? 'PC online: reels will be made now'
-        : since > 0 ? `PC offline, last seen ${ago(since)}. Reels wait until it is on.`
+    <p className={`flex items-center gap-2 text-sm ${pc.online ? 'text-emerald-300' : 'text-[#f0a49b]'}`}>
+      <span className={`h-2.5 w-2.5 rounded-full ${pc.online ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-banig'}`} />
+      {pc.online ? 'PC online: reels will be made now'
+        : pc.ago !== null ? `PC offline, last seen ${ago(pc.ago)}. Reels wait until it is on.`
         : 'PC offline: the worker has never run. Start it on your PC.'}
     </p>
   );

@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, STATUS_LABEL, WORKING, canDelete, type Reel } from '@/lib/reel';
+import { ENGINES, STATUS_LABEL, WORKING, canDelete, retryStatus, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -70,7 +70,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           <h2 className="font-serif text-lg font-bold text-[#f0a49b]">What went wrong</h2>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80">{reel.error}</pre>
           <ActionButton action={retryReel.bind(null, reel.id)} className="btn-gold">
-            {reel.script ? 'Try the video again' : 'Try the script again'}
+            {retryStatus(reel) === 'approved' ? 'Try the video again' : 'Try the script again'}
           </ActionButton>
         </div>
       )}

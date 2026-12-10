@@ -13,7 +13,12 @@ export function memoryStore(rows = []) {
       return { ...r };
     },
     async update(id, fields) { Object.assign(rows.find(r => r.id === id), fields); },
-    async recover() { return 0; },
+    async recover() {
+      const back = { scripting: 'queued', rendering: 'approved' };
+      const stuck = rows.filter(r => back[r.status]);
+      for (const r of stuck) r.status = back[r.status];
+      return stuck.length;
+    },
     async upload(objectPath, localFile, contentType) { s.uploads.push({ objectPath, localFile, contentType }); },
   };
   return s;
@@ -21,8 +26,9 @@ export function memoryStore(rows = []) {
 
 // write(prompt) runs where Claude would, and can create the files Claude is asked for.
 export function fakeClaude(write = () => {}, { code = 0, output = '{"result":"ok"}' } = {}) {
-  const f = async prompt => { f.prompts.push(prompt); await write(prompt); return { code, output }; };
+  const f = async (prompt, opts) => { f.prompts.push(prompt); f.stages.push(opts?.stage); await write(prompt); return { code, output }; };
   f.prompts = [];
+  f.stages = [];
   return f;
 }
 

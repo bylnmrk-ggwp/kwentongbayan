@@ -49,7 +49,19 @@ const words = (lines: string[]) => lines.join(' ').split(/\s+/).filter(Boolean).
 export const estimateSeconds = (lines: string[]) => Math.round(words(lines) / 2.75);
 export const wordCount = words;
 
-export const retryStatus = (r: Pick<Reel, 'script'>): 'queued' | 'approved' => (r.script ? 'approved' : 'queued');
+// Where a failed reel starts again. Feedback is cleared when a rewrite succeeds, so feedback on a failed reel means
+// the rewrite is what failed: retry that, never render the script the owner sent back.
+export const retryStatus = (r: Pick<Reel, 'script' | 'feedback'>): 'queued' | 'revise' | 'approved' =>
+  r.feedback ? 'revise' : r.script ? 'approved' : 'queued';
+
+// Whether the PC that makes the reels is on. The database stamps the worker's heartbeat every 30 s; a stamp a moment
+// ahead of this server's clock is still fresh. `ago` is null when the worker has never run.
+export function pcState(seenAt: string | null | undefined, now: number): { online: boolean; ago: number | null } {
+  const seen = seenAt ? Date.parse(seenAt) : 0;
+  if (!(seen > 0)) return { online: false, ago: null };
+  const ago = Math.max(0, now - seen);
+  return { online: ago < 60_000, ago };
+}
 
 // The same limits the worker puts on Claude's drafts (worker/lib/reel.mjs validateDraft).
 export function cleanScript(lines: string[]): string[] {

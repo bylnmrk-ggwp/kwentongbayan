@@ -62,6 +62,7 @@ export function renderPrompt(reel, dir) {
 
 Engine: ${reel.engine}
 Voice: ${voice}
+Owner's notes: ${reel.notes?.trim() || 'none'}
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
 
 script.json must be exactly these lines, in this order, word for word:

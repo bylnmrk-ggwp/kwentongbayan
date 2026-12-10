@@ -28,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1           # 
 powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1 -Remove   # stop starting it
 ```
 
-Its log is `worker\worker.log`. To run it in a window instead, double-click `worker\start.cmd`.
+To see what it's doing, open `worker\worker.log`. Only one worker runs at a time: to run it in a window instead, first run `install-startup.ps1 -Remove`, then double-click `worker\start.cmd`. A second copy refuses to start, and the logon task takes over again a minute after the other one stops. The worker only ever takes reels from your own account (`OWNER_ID` in `worker\.env`).
 
 **Where the keys live** (never in git; this repo is public):
 

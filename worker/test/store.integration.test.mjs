@@ -10,23 +10,47 @@ import { supabaseStore } from '../lib/store.mjs';
 
 const { SUPABASE_URL: URL, SUPABASE_SECRET_KEY: SECRET } = process.env;
 const skip = !URL || !SECRET ? 'SUPABASE_URL / SUPABASE_SECRET_KEY not set' : false;
-let admin, store, user;
+let admin, store, user, stranger;
 
 before(async () => {
   if (skip) return;
   admin = createClient(URL, SECRET, { auth: { persistSession: false } });
-  store = supabaseStore(admin);
-  // claim and recover act on every reel, so never run this while real reels are waiting or being made
-  const busy = (await admin.from('reels').select('id').in('status', ['queued', 'revise', 'scripting', 'approved', 'rendering'])).data;
-  assert.equal(busy.length, 0, 'real reels are in progress: run this test when the studio is idle');
-  const { data, error } = await admin.auth.admin.createUser({ email: `store-${randomBytes(4).toString('hex')}@example.com`, email_confirm: true });
-  assert.ifError(error);
-  user = data.user;
+  const make = async () => {
+    const { data, error } = await admin.auth.admin.createUser({ email: `store-${randomBytes(4).toString('hex')}@example.com`, email_confirm: true });
+    assert.ifError(error);
+    return data.user;
+  };
+  [user, stranger] = [await make(), await make()];
+  // The store only ever touches its owner's reels, so the owner's real reels are safe while this runs.
+  store = supabaseStore(admin, { owner: user.id });
 });
 
-after(async () => { if (user) await admin.auth.admin.deleteUser(user.id); });
+after(async () => { for (const u of [user, stranger]) if (u) await admin.auth.admin.deleteUser(u.id); });
 
-const insert = async status => (await admin.from('reels').insert({ owner: user.id, topic: 't', status }).select().single()).data;
+const insert = async (status, owner = user.id) => (await admin.from('reels').insert({ owner, topic: 't', status }).select().single()).data;
+
+test('supabaseStore refuses to start without an owner', { skip }, () => {
+  assert.throws(() => supabaseStore(admin, {}), { message: /owner/ });
+});
+
+test("claim never takes another account's reel", { skip }, async () => {
+  const theirs = await insert('queued', stranger.id);
+  assert.equal(await store.claim(['queued', 'revise'], 'scripting'), null);
+  assert.equal((await admin.from('reels').select('status').eq('id', theirs.id).single()).data.status, 'queued');
+});
+
+test("recover leaves another account's reels alone", { skip }, async () => {
+  const theirs = await insert('scripting', stranger.id);
+  await store.recover();
+  assert.equal((await admin.from('reels').select('status').eq('id', theirs.id).single()).data.status, 'scripting');
+  await admin.from('reels').update({ status: 'failed' }).eq('id', theirs.id);
+});
+
+test('the database stamps the heartbeat with its own clock, whatever the PC clock says', { skip }, async () => {
+  await admin.from('worker_status').update({ seen_at: '2030-01-01T00:00:00Z' }).eq('id', 1);
+  const seen = Date.parse((await admin.from('worker_status').select('seen_at').single()).data.seen_at);
+  assert.ok(Math.abs(seen - Date.now()) < 60_000, `seen_at ${new Date(seen).toISOString()} is not the database's now()`);
+});
 
 test('claim hands a job to exactly one taker', { skip }, async () => {
   const r = await insert('queued');

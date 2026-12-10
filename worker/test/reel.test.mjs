@@ -72,3 +72,9 @@ test('renderPrompt carries every approved line verbatim and the blocker file', (
   for (const s of [...script, 'FAILED.txt', 'reels/alamat-ng-pinya-abcdef/alamat-ng-pinya-abcdef.mp4', 'post.json', 'zach-d-films',
     'Voice: Me', 'thumbnail_text', 'cover_time']) assert.ok(p.includes(s), s);
 });
+
+test("renderPrompt passes the owner's notes on to the render, and says when there are none", () => {
+  const base = { id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Line one.'] };
+  assert.ok(renderPrompt({ ...base, notes: 'Use the stand-in voice this time.' }, 'reels/s').includes("Owner's notes: Use the stand-in voice this time."));
+  assert.ok(renderPrompt({ ...base, notes: '  ' }, 'reels/s').includes("Owner's notes: none"));
+});
