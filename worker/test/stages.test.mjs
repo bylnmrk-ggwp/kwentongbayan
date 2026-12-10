@@ -223,3 +223,50 @@ test('render stage: a log that cannot be written does not stop the video either'
   await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media: fakeMedia(), root, progressMs: 5, log });
   assert.equal(store.rows[0].status, 'done', store.rows[0].error);
 });
+
+const HEARD = { url: 'https://youtu.be/abc', title: 'Alamat ng Buwan', uploader: 'Iba', seconds: 50, language: 'tl', text: 'Noong unang panahon...' };
+const fakeListen = (result = HEARD) => {
+  const f = async url => { f.urls.push(url); if (result instanceof Error) throw result; return { ...result, url }; };
+  f.urls = [];
+  return f;
+};
+const DRAFT = { hooks: ['a', 'b', 'c'], script: LINES };
+
+test('script stage: a link in the prompt is listened to, and what was said reaches the script prompt', async () => {
+  const store = memoryStore([reelRow({ topic: 'gayahin mo https://youtu.be/abc pero ibang tauhan', slug: 'alamat-ng-pinya-abcdef' })]);
+  const listen = fakeListen();
+  await runScriptStage(store.rows[0], { store, claude: fakeClaude(writeDraft(DRAFT)), listen, root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.deepEqual(listen.urls, ['https://youtu.be/abc']);
+});
+
+test('script stage: the transcript is in the prompt, and a rewrite reuses it instead of listening again', async () => {
+  const store = memoryStore([reelRow({ topic: 'Alamat', notes: 'irevise mo ito: https://youtu.be/abc', slug: 'alamat-ng-pinya-abcdef' })]);
+  const listen = fakeListen(), claude = fakeClaude(writeDraft(DRAFT));
+  await runScriptStage(store.rows[0], { store, claude, listen, root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.ok(claude.prompts[0].includes('Noong unang panahon...'));
+  store.rows[0].status = 'revise';
+  store.rows[0].feedback = 'mas maikli';
+  await runScriptStage(store.rows[0], { store, claude, listen, root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.ok(claude.prompts[1].includes('Noong unang panahon...'), 'the rewrite still has the story');
+  assert.equal(listen.urls.length, 1, 'listened only once');
+});
+
+test('script stage: a link that cannot be read fails the reel with the reason, before Claude runs', async () => {
+  const store = memoryStore([reelRow({ topic: 'gayahin https://facebook.com/reel/1', slug: 'alamat-ng-pinya-abcdef' })]);
+  const claude = fakeClaude(writeDraft(DRAFT));
+  await runScriptStage(store.rows[0], { store, claude, listen: fakeListen(new Error('could not get the video: login required')), root });
+  assert.equal(store.rows[0].status, 'failed');
+  assert.match(store.rows[0].error, /https:\/\/facebook\.com\/reel\/1.*login required.*public/s);
+  assert.equal(claude.prompts.length, 0);
+});
+
+test('script stage: no link, no listening', async () => {
+  const store = memoryStore([reelRow({ slug: 'alamat-ng-pinya-abcdef' })]);
+  const listen = fakeListen();
+  await runScriptStage(store.rows[0], { store, claude: fakeClaude(writeDraft(DRAFT)), listen, root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.equal(listen.urls.length, 0);
+});

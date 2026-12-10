@@ -42,8 +42,10 @@ if (-not (Test-Path $python)) {
   python -m venv "$PSScriptRoot\.venv"
   & $python -m pip install --quiet --upgrade pip
   & $python -m pip install --quiet torch torchaudio --index-url https://download.pytorch.org/whl/cu128
-  & $python -m pip install --quiet -r "$PSScriptRoot\requirements.txt"
 }
+# Every run: anything new in requirements.txt, and the latest yt-dlp (video sites change often and break old ones).
+& $python -m pip install --quiet --disable-pip-version-check -r "$PSScriptRoot\requirements.txt"
+& $python -m pip install --quiet --disable-pip-version-check --upgrade yt-dlp
 
 # conhost --headless gives it a console with no window at all. (Windows 11 opens a plain console program in Windows
 # Terminal, which ignores powershell -WindowStyle Hidden, so that left a window open.)

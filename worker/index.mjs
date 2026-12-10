@@ -9,6 +9,7 @@ import { tick } from './lib/stages.mjs';
 import { runClaude } from './lib/claude.mjs';
 import * as media from './lib/media.mjs';
 import { singleInstance } from './lib/lock.mjs';
+import { listen } from './lib/listen.mjs';
 
 const { SUPABASE_URL, SUPABASE_SECRET_KEY, OWNER_ID } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !OWNER_ID) {
@@ -31,7 +32,7 @@ const claude = async (prompt, { stage }) => {
   log(`claude: exited with code ${res.code}`);
   return res;
 };
-const deps = { store, claude, media, root, log };
+const deps = { store, claude, media, root, log, listen: url => listen(url, { root }) };
 
 try {
   await singleInstance();

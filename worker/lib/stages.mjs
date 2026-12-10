@@ -1,7 +1,7 @@
 // The two jobs the worker does for a reel: write the script, then (once the owner approves it) make the video.
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt } from './reel.mjs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
@@ -44,6 +44,26 @@ function readJson(file, what) {
   }
 }
 
+// What is said in the video the owner linked (deps.listen: voice/transcribe.py). Kept on the PC in reels/_sources, so a
+// rewrite reuses it instead of downloading and listening again.
+async function heardFrom(url, reel, { listen, root, log }) {
+  const file = join(root, 'reels', '_sources', `${reel.id}.json`);
+  if (existsSync(file)) {
+    const kept = readJson(file, `link: ${file}`);
+    if (kept.url === url) return kept;
+  }
+  log?.(`listening to ${url}`);
+  let heard;
+  try {
+    heard = { ...(await listen(url)), url };
+  } catch (e) {
+    throw new Error(`link: couldn't get the story from ${url}: ${e.message}. Check that the video is public, or paste the story in the notes.`);
+  }
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(heard));
+  return heard;
+}
+
 export async function runScriptStage(reel, deps) {
   const { claude, root } = deps;
   const slug = reel.slug || slugFor(reel.topic, reel.id);
@@ -52,7 +72,9 @@ export async function runScriptStage(reel, deps) {
     if (!SLUG.test(slug)) throw new Error(`draft: unusable reel name "${slug}"`);
     const rel = `reels/_drafts/${slug}.json`, file = join(root, rel);
     rmSync(file, { force: true });                     // never mistake an old draft for this run's
-    const res = await claude(scriptPrompt({ ...reel, slug }, rel), { stage: 'script' });
+    const link = linkIn(`${reel.topic}\n${reel.notes ?? ''}`);
+    const source = link ? await heardFrom(link, reel, deps) : null;
+    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source), { stage: 'script' });
     output = res.output ?? '';
     if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
     if (!existsSync(file)) throw new Error(`draft: Claude did not write ${rel}`);
