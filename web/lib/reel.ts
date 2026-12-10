@@ -1,0 +1,61 @@
+// What the website knows about a reel. The columns match supabase/migrations/20261210000000_reels.sql.
+
+export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'approved' | 'rendering' | 'done' | 'failed';
+export type Engine = 'stick-figure' | 'zach-d-films';
+
+export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string };
+
+export type Reel = {
+  id: string;
+  created_at: string;
+  topic: string;
+  engine: Engine;
+  voice: string;
+  notes: string;
+  status: Status;
+  hooks: string[] | null;
+  hook_index: number | null;
+  script: string[] | null;
+  feedback: string | null;
+  slug: string | null;
+  post: Post | null;
+  duration: number | null;
+  error: string | null;
+};
+
+export const ENGINES: { value: Engine; label: string }[] = [
+  { value: 'stick-figure', label: 'Stick figure (2D cartoon)' },
+  { value: 'zach-d-films', label: '3D cartoon' },
+];
+
+export const STATUS_LABEL: Record<Status, string> = {
+  queued: 'Waiting for your PC',
+  scripting: 'Writing the script',
+  script_ready: 'Script ready for you',
+  revise: 'Rewriting the script',
+  approved: 'Waiting for your PC to make the video',
+  rendering: 'Making the video',
+  done: 'Done',
+  failed: 'Failed',
+};
+
+// The PC still has something to do, so the page keeps refreshing.
+export const WORKING: Status[] = ['queued', 'scripting', 'revise', 'approved', 'rendering'];
+
+// While the PC is writing or rendering a reel it may still upload files for it, so it stays until that ends.
+export const canDelete = (s: Status) => s !== 'scripting' && s !== 'rendering';
+
+const words = (lines: string[]) => lines.join(' ').split(/\s+/).filter(Boolean).length;
+export const estimateSeconds = (lines: string[]) => Math.round(words(lines) / 2.75);
+export const wordCount = words;
+
+export const retryStatus = (r: Pick<Reel, 'script'>): 'queued' | 'approved' => (r.script ? 'approved' : 'queued');
+
+// The same limits the worker puts on Claude's drafts (worker/lib/reel.mjs validateDraft).
+export function cleanScript(lines: string[]): string[] {
+  const out = lines.map(l => l.trim()).filter(Boolean);
+  if (out.length < 6 || out.length > 20) throw new Error(`A script needs 6 to 20 lines; this one has ${out.length}.`);
+  const long = out.findIndex(l => l.length > 500);
+  if (long >= 0) throw new Error(`Line ${long + 1} is too long (over 500 characters).`);
+  return out;
+}

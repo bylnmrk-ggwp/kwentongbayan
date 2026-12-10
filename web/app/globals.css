@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* Kwentong Bayan brand (brand/brand.html) */
+@theme {
+  --color-night: #090c29;
+  --color-dusk: #151a45;
+  --color-gold: #ecbd52;
+  --color-cream: #f7ead0;
+  --color-banig: #93302a;
+  --font-serif: var(--font-lora), Georgia, serif;
+}
+
+body {
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgb(236 189 82 / 0.10), transparent 60%),
+    radial-gradient(900px 600px at 0% 0%, rgb(60 50 140 / 0.35), transparent 60%),
+    var(--color-night);
+  background-attachment: fixed;
+  color: var(--color-cream);
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition
+    disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-gold { @apply btn bg-gold text-night hover:bg-[#f5cf72]; }
+@utility btn-ghost { @apply btn border border-cream/25 text-cream hover:border-gold hover:text-gold; }
+@utility btn-danger { @apply btn border border-banig text-[#f0a49b] hover:bg-banig hover:text-cream; }
+@utility card { @apply rounded-2xl border border-white/10 bg-dusk/70 p-5 shadow-lg shadow-black/20; }
+@utility field {
+  @apply w-full rounded-lg border border-white/15 bg-night/70 px-3 py-2 text-cream placeholder:text-cream/35
+    focus:border-gold focus:outline-none;
+}
+@utility label { @apply mb-1 block text-sm font-medium text-cream/80; }

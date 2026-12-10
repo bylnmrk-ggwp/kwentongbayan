@@ -1,0 +1,36 @@
+import { createServerClient } from '@supabase/ssr';
+import { NextResponse, type NextRequest } from 'next/server';
+
+// Keeps the Supabase session fresh and sends anyone who isn't signed in to /login.
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request });
+  let noCache: Record<string, string> = {};    // Supabase's headers that keep auth cookies out of any cache
+  const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(toSet, headers) {
+        for (const { name, value } of toSet) request.cookies.set(name, value);
+        response = NextResponse.next({ request });
+        for (const { name, value, options } of toSet) response.cookies.set(name, value, options);
+        noCache = { ...noCache, ...headers };
+        for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
+      },
+    },
+  });
+  const { data } = await supabase.auth.getClaims();
+  const signedIn = Boolean(data?.claims);
+  const onLogin = request.nextUrl.pathname === '/login';
+
+  if (signedIn === onLogin) {
+    const to = NextResponse.redirect(new URL(onLogin ? '/' : '/login', request.url));
+    for (const c of response.cookies.getAll()) to.cookies.set(c);
+    for (const [key, value] of Object.entries(noCache)) to.headers.set(key, value);
+    return to;
+  }
+  return response;
+}
+
+export const config = {
+  // Everything but Next's own files and the public brand images (link previews must load without signing in).
+  matcher: ['/((?!_next/static|_next/image|logo\\.png|icon\\.png|apple-icon\\.png|opengraph-image).*)'],
+};

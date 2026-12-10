@@ -1,0 +1,161 @@
+import { Suspense } from 'react';
+import { notFound } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { ENGINES, STATUS_LABEL, WORKING, canDelete, type Reel } from '@/lib/reel';
+import { deleteReel, retryReel } from '@/app/actions';
+import { PcStatus } from '@/components/PcStatus';
+import { AutoRefresh } from '@/components/AutoRefresh';
+import { ScriptEditor } from '@/components/ScriptEditor';
+import { CopyButton } from '@/components/CopyButton';
+import { ActionButton } from '@/components/ActionButton';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
+
+export default function ReelPage({ params }: PageProps<'/reels/[id]'>) {
+  return (
+    <Suspense fallback={<p className="text-cream/50">Loading the reel…</p>}>
+      <ReelView params={params} />
+    </Suspense>
+  );
+}
+
+const WAITING: Partial<Record<Reel['status'], string>> = {
+  queued: 'Your PC will start writing the script as soon as it is on.',
+  scripting: 'Claude is checking the story and writing the script. This takes 2 to 5 minutes.',
+  revise: 'Claude is rewriting the script with your notes. This takes 2 to 5 minutes.',
+  approved: 'Your PC will start making the video as soon as it is free.',
+  rendering: 'Your PC is recording the voice and animating the video. This takes 15 to 45 minutes.',
+};
+
+async function ReelView({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const supabase = await createClient();
+  const { data } = await supabase.from('reels').select('*').eq('id', id).maybeSingle();
+  if (!data) notFound();
+  const reel = data as Reel;
+  const working = WORKING.includes(reel.status);
+
+  return (
+    <article className="space-y-6">
+      <header className="space-y-2">
+        <p className="text-sm text-cream/50">
+          {ENGINES.find(e => e.value === reel.engine)?.label} · {when.format(new Date(reel.created_at))}
+        </p>
+        <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">{reel.topic}</h1>
+        <p className="text-sm font-semibold">{STATUS_LABEL[reel.status]}</p>
+      </header>
+
+      {working && (
+        <div className="card space-y-3">
+          <p className="flex items-center gap-3">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent" />
+            {WAITING[reel.status]}
+          </p>
+          <PcStatus />
+          <p className="text-xs text-cream/45">This page updates by itself.</p>
+          <AutoRefresh />
+        </div>
+      )}
+
+      {reel.status === 'script_ready' && reel.hooks && reel.script && (
+        <ScriptEditor id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} />
+      )}
+
+      {reel.status === 'done' && <Done reel={reel} />}
+
+      {reel.status === 'failed' && (
+        <div className="card space-y-3 border-banig/60">
+          <h2 className="font-serif text-lg font-bold text-[#f0a49b]">What went wrong</h2>
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80">{reel.error}</pre>
+          <ActionButton action={retryReel.bind(null, reel.id)} className="btn-gold">
+            {reel.script ? 'Try the video again' : 'Try the script again'}
+          </ActionButton>
+        </div>
+      )}
+
+      {reel.script && reel.status !== 'script_ready' && (
+        <details className="card">
+          <summary className="cursor-pointer font-semibold">The approved script</summary>
+          <ol className="mt-3 list-decimal space-y-1 pl-6 text-cream/85">{reel.script.map((l, i) => <li key={i}>{l}</li>)}</ol>
+        </details>
+      )}
+
+      {canDelete(reel.status) && (
+        <ActionButton action={deleteReel.bind(null, reel.id)} className="btn-danger"
+          confirm="Delete this reel, its video and its thumbnail for good?">
+          Delete reel
+        </ActionButton>
+      )}
+    </article>
+  );
+}
+
+async function Done({ reel }: { reel: Reel }) {
+  const supabase = await createClient();
+  const bucket = supabase.storage.from('reels');
+  const name = reel.slug ?? 'kwentong-bayan';
+  const signed = (path: string, download?: string) =>
+    bucket.createSignedUrl(`${reel.id}/${path}`, 3600, download ? { download } : undefined).then(r => r.data?.signedUrl);
+  const [video, thumb, videoFile, thumbFile, postFile] = await Promise.all([
+    signed('reel.mp4'), signed('thumbnail.jpg'),
+    signed('reel.mp4', `${name}.mp4`), signed('thumbnail.jpg', `${name}-thumbnail.jpg`), signed('post.md', `${name}-post.md`),
+  ]);
+  const post = reel.post;
+  const tags = post?.hashtags.join(' ') ?? '';
+
+  return (
+    <div className="space-y-6">
+      <div className="grid max-w-2xl grid-cols-2 gap-3 sm:gap-4">
+        <figure className="space-y-2">
+          <video src={video} controls playsInline preload="metadata" poster={thumb}
+            className="aspect-[9/16] w-full rounded-xl bg-black object-contain" />
+          <figcaption className="text-xs text-cream/50">Video{reel.duration ? ` · ${Math.round(reel.duration)} s` : ''}</figcaption>
+        </figure>
+        <figure className="space-y-2">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing */}
+          <img src={thumb} alt={`Thumbnail: ${post?.thumbnail_text ?? ''}`} className="aspect-[9/16] w-full rounded-xl object-cover" />
+          <figcaption className="text-xs text-cream/50">Thumbnail (cover)</figcaption>
+        </figure>
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        <a href={videoFile} className="btn-gold">⬇ Download video</a>
+        <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
+        <a href={postFile} className="btn-ghost">⬇ Download post kit</a>
+      </div>
+
+      {post && (
+        <div className="card space-y-5">
+          <section className="space-y-2">
+            <h2 className="font-serif text-lg font-bold text-gold">Titles</h2>
+            <ol className="space-y-2">
+              {post.titles.map((t, i) => (
+                <li key={i} className="flex items-center justify-between gap-3 rounded-lg bg-night/60 p-3">
+                  <span><span className="mr-2 text-cream/40">{i + 1}.</span>{t}</span>
+                  <CopyButton text={t} />
+                </li>
+              ))}
+            </ol>
+          </section>
+          <section className="space-y-2">
+            <h2 className="font-serif text-lg font-bold text-gold">Caption</h2>
+            <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
+              <p className="whitespace-pre-wrap">{post.caption}</p>
+              <CopyButton text={post.caption} />
+            </div>
+          </section>
+          <section className="space-y-2">
+            <h2 className="font-serif text-lg font-bold text-gold">Hashtags</h2>
+            <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
+              <p className="text-gold/90">{tags}</p>
+              <CopyButton text={tags} />
+            </div>
+          </section>
+          <CopyButton text={`${post.caption}\n\n${tags}`} label="Copy caption and hashtags" />
+        </div>
+      )}
+    </div>
+  );
+}

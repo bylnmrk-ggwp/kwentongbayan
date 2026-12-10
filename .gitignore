@@ -5,7 +5,7 @@ claude-animation-skills/
 .claude/settings.local.json
 
 # your videos
-reels/
+/reels/
 
 __pycache__/
 .env

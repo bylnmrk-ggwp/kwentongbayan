@@ -14,6 +14,8 @@ const ASSETS = {
   reel:     { w: 1080, h: 1920, file: 'kwentong-bayan-reel-background-1080x1920.png' },
   youtube:  { w: 2560, h: 1440, file: 'kwentong-bayan-youtube-banner-2560x1440.png' },
   facebook: { w: 1640, h: 624,  file: 'kwentong-bayan-facebook-cover-1640x624.png' },
+  og:       { w: 1200, h: 630,  file: 'kwentong-bayan-og-1200x630.png' },               // the studio website's link preview
+  social:   { w: 1280, h: 640,  file: 'kwentong-bayan-github-social-1280x640.png' },    // GitHub repo social preview
 };
 const NAME = ['KWENTONG', 'BAYAN'];
 const TAGLINE = 'Mga alamat at kwento ng ating bayan';
@@ -193,6 +195,13 @@ function draw(a) {
     o += fireflies(r, 60, 330, 1600, 590, 30, .9);
     o += text(W / 2, 285, 88, NAME.join(' ')) + divider(W / 2, 330, 420, 1.2) + text(W / 2, 390, 34, TAGLINE, { weight: 500, spacing: .02, fill: CREAM });
     o += weaveStrip(W, 600, 24);
+  } else if (a === 'og' || a === 'social') {
+    o += `<rect width="${W}" height="${H}" fill="url(#sky)"/>` + stars(r, W, 480, 200, 1) + moon(W - 150, 130, 66);
+    o += land(r, W, H, { s: .8, far: 480, mid: 530, near: H - 50, amp: 26, wave: 100, tree: [W - 70, 380], kubo: [130, 84] });
+    o += fireflies(r, 60, 330, W - 60, H - 40, 26, .9);
+    o += text(W / 2 - 85, 240, 72, NAME.join(' ')) + divider(W / 2 - 85, 282, 360, 1.2);
+    o += text(W / 2 - 85, 336, 31, a === 'og' ? 'Studio para sa reels at shorts' : TAGLINE, { weight: 500, spacing: .02, fill: CREAM });
+    o += weaveStrip(W, H - 22, 22);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${DEFS}${o}</svg>`;
 }
