@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, STATUS_LABEL, WORKING, canDelete, retryStatus, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canDelete, retryStatus, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -41,7 +41,8 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
     <article className="space-y-6">
       <header className="space-y-2">
         <p className="text-sm text-cream/50">
-          {ENGINES.find(e => e.value === reel.engine)?.label} · {when.format(new Date(reel.created_at))}
+          {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
+          {' · '}{when.format(new Date(reel.created_at))}
         </p>
         <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">{reel.topic}</h1>
         <p className="text-sm font-semibold">{STATUS_LABEL[reel.status]}</p>

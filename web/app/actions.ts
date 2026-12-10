@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, canDelete, cleanScript, retryStatus, type Status } from '@/lib/reel';
+import { ENGINES, canDelete, cleanScript, parseLanguage, retryStatus, type Status } from '@/lib/reel';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> } | null;
@@ -41,14 +41,16 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
 }
 
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
-  const topic = text(form, 'topic'), engine = text(form, 'engine'), voice = text(form, 'voice'), notes = text(form, 'notes');
+  const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
+    notes = text(form, 'notes');
   const problem = !topic ? 'Write a topic first.'
     : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
+    : !parseLanguage(language) ? 'Pick the voiceover language.'
     : voice.length > 100 ? tooLong('The voice name', 100)
     : notes.length > 1000 ? tooLong('The notes', 1000)
     : null;
-  const values = { topic, engine, voice, notes };
+  const values = { topic, engine, language, voice, notes };
   if (problem) return { error: problem, values };
   const supabase = await createClient();
   const { data, error } = await supabase.from('reels').insert(values).select('id').single();

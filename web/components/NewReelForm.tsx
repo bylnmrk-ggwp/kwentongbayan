@@ -1,7 +1,7 @@
 'use client';
 import { useActionState } from 'react';
 import { createReel } from '@/app/actions';
-import { ENGINES } from '@/lib/reel';
+import { ENGINES, LANGUAGES } from '@/lib/reel';
 
 export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
   const [state, action, pending] = useActionState(createReel, null);
@@ -14,11 +14,17 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
         <input id="topic" name="topic" required maxLength={300} className="field" defaultValue={v?.topic}
           placeholder="Alamat ng Pinya: bakit maraming mata ang pinya?" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label htmlFor="engine" className="label">Style</label>
           <select id="engine" name="engine" className="field" defaultValue={v?.engine ?? 'stick-figure'} key={v?.engine}>
             {ENGINES.map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="language" className="label">Voiceover language</label>
+          <select id="language" name="language" className="field" defaultValue={v?.language ?? 'tagalog'} key={v?.language}>
+            {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
           </select>
         </div>
         <div>

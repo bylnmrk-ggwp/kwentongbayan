@@ -78,3 +78,16 @@ test("renderPrompt passes the owner's notes on to the render, and says when ther
   assert.ok(renderPrompt({ ...base, notes: 'Use the stand-in voice this time.' }, 'reels/s').includes("Owner's notes: Use the stand-in voice this time."));
   assert.ok(renderPrompt({ ...base, notes: '  ' }, 'reels/s').includes("Owner's notes: none"));
 });
+
+test('both prompts name the narration language: pure Tagalog by default, or English', () => {
+  const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '', voice: '', script: ['Line one.'] };
+  for (const make of [r => scriptPrompt(r, 'reels/_drafts/s.json'), r => renderPrompt(r, 'reels/s')]) {
+    assert.match(make({ ...base, language: 'tagalog' }), /Language: pure Tagalog/);
+    assert.match(make(base), /Language: pure Tagalog/, 'a reel from before the choice existed');
+    const en = make({ ...base, language: 'english' });
+    assert.match(en, /Language: English/);
+    assert.ok(!en.includes('Tagalog'), 'an English reel never asks for Tagalog');
+  }
+  assert.match(renderPrompt({ ...base, language: 'english' }, 'reels/s'), /post\.json in English/);
+  assert.match(renderPrompt({ ...base, language: 'tagalog' }, 'reels/s'), /post\.json in Tagalog/);
+});
