@@ -16,7 +16,7 @@ export function memoryStore(rows = []) {
     async recover() {
       const back = { scripting: 'queued', rendering: 'approved' };
       const stuck = rows.filter(r => back[r.status]);
-      for (const r of stuck) r.status = back[r.status];
+      for (const r of stuck) Object.assign(r, { status: back[r.status], step: null });
       return stuck.length;
     },
     async upload(objectPath, localFile, contentType) { s.uploads.push({ objectPath, localFile, contentType }); },

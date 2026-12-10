@@ -87,3 +87,33 @@ test('update, heartbeat and upload reach Supabase', { skip }, async () => {
   assert.deepEqual(list.map(o => o.name), ['post.md']);
   await admin.storage.from('reels').remove([`${r.id}/post.md`]);
 });
+
+test('the database stamps when each step starts, keeps earlier steps, and clears them with the step', { skip }, async () => {
+  const r = await insert('rendering');
+  const row = async () => (await admin.from('reels').select('step,step_times').eq('id', r.id).single()).data;
+  await store.update(r.id, { step: 'voice', step_times: { voice: '2000-01-01T00:00:00Z' } });   // a PC can't set the times
+  const a = await row();
+  assert.equal(a.step, 'voice');
+  assert.ok(Math.abs(Date.parse(a.step_times.voice) - Date.now()) < 120_000, 'the database clock, not the one sent');
+  await store.update(r.id, { step: 'animation' });
+  const b = await row();
+  assert.deepEqual(Object.keys(b.step_times).sort(), ['animation', 'voice']);
+  assert.equal(b.step_times.voice, a.step_times.voice);
+  await store.update(r.id, { status: 'done' });            // other updates leave the times alone
+  assert.deepEqual((await row()).step_times, b.step_times);
+  await store.update(r.id, { step: null });
+  assert.deepEqual(await row(), { step: null, step_times: null });
+});
+
+test('an unknown step is refused', { skip }, async () => {
+  const r = await insert('rendering');
+  await assert.rejects(store.update(r.id, { step: 'dancing' }), { message: /violates check constraint/ });
+});
+
+test('recover clears the step of a reel it puts back', { skip }, async () => {
+  const r = await insert('rendering');
+  await store.update(r.id, { step: 'frames' });
+  await store.recover();
+  assert.deepEqual((await admin.from('reels').select('status,step,step_times').eq('id', r.id).single()).data,
+    { status: 'approved', step: null, step_times: null });
+});
