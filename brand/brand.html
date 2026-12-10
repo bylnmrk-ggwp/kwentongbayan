@@ -1,0 +1,203 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Kwentong Bayan brand art, drawn in code. Open brand.html?a=logo (or icon, reel, youtube, facebook); render.js saves the PNGs. -->
+<style>
+@font-face { font-family: Lora; src: url(fonts/Lora-Variable.ttf); font-weight: 400 700; }
+html, body { margin: 0; background: transparent; }
+svg { display: block; }
+</style></head>
+<body>
+<script>
+const ASSETS = {
+  logo:     { w: 1024, h: 1024, file: 'kwentong-bayan-logo.png' },
+  icon:     { w: 1024, h: 1024, file: 'kwentong-bayan-profile-icon.png' },
+  reel:     { w: 1080, h: 1920, file: 'kwentong-bayan-reel-background-1080x1920.png' },
+  youtube:  { w: 2560, h: 1440, file: 'kwentong-bayan-youtube-banner-2560x1440.png' },
+  facebook: { w: 1640, h: 624,  file: 'kwentong-bayan-facebook-cover-1640x624.png' },
+};
+const NAME = ['KWENTONG', 'BAYAN'];
+const TAGLINE = 'Mga alamat at kwento ng ating bayan';
+const INK = '#070818';                       // silhouettes
+const RED = '#93302a', GOLD = '#ecbd52', CREAM = '#f7ead0';
+
+function rng(seed) {                         // mulberry32: same drawing every render
+  return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const f = n => (+n).toFixed(1);
+let uid = 0;
+
+const DEFS = `<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#090c29"/><stop offset=".45" stop-color="#1b1d58"/>
+    <stop offset=".78" stop-color="#47296a"/><stop offset="1" stop-color="#a24d3e"/></linearGradient>
+  <radialGradient id="moon" cx=".42" cy=".38" r=".75"><stop offset="0" stop-color="#fffbea"/><stop offset="1" stop-color="#f0cf78"/></radialGradient>
+  <radialGradient id="glow"><stop offset="0" stop-color="#ffe7a6" stop-opacity=".5"/><stop offset=".3" stop-color="#ffd27a" stop-opacity=".16"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+  <radialGradient id="fly"><stop offset="0" stop-color="#fff6c2"/><stop offset=".25" stop-color="#ffd85a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd85a" stop-opacity="0"/></radialGradient>
+  <radialGradient id="lamp"><stop offset="0" stop-color="#ffc861" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2c4"/><stop offset=".5" stop-color="#f3c65c"/><stop offset="1" stop-color="#c7892d"/></linearGradient>
+  <filter id="shadow" x="-10%" y="-30%" width="120%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#04040f" flood-opacity=".85"/></filter>
+</defs>`;
+
+function stars(r, W, yMax, n, s) {
+  let o = '';
+  for (let i = 0; i < n; i++)
+    o += `<circle cx="${f(r() * W)}" cy="${f(Math.pow(r(), 1.5) * yMax)}" r="${f((0.5 + r() * 1.5) * s)}" fill="#fff" opacity="${(0.25 + r() * 0.75).toFixed(2)}"/>`;
+  for (let i = 0; i < Math.max(2, n / 45); i++) {        // a few four-point sparkles
+    const x = r() * W, y = r() * yMax * 0.8, k = (7 + r() * 7) * s;
+    o += `<path d="M${f(x)} ${f(y - k)}Q${f(x)} ${f(y)} ${f(x + k)} ${f(y)}Q${f(x)} ${f(y)} ${f(x)} ${f(y + k)}Q${f(x)} ${f(y)} ${f(x - k)} ${f(y)}Q${f(x)} ${f(y)} ${f(x)} ${f(y - k)}Z" fill="#fff4cf"/>`;
+  }
+  return o;
+}
+
+function moon(cx, cy, R) {
+  let o = `<circle cx="${cx}" cy="${cy}" r="${R * 3.2}" fill="url(#glow)"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#moon)"/>`;
+  for (const [dx, dy, k] of [[-.35, -.2, .16], [.25, .3, .12], [.4, -.35, .08], [-.1, .45, .07], [.05, -.05, .1]])
+    o += `<circle cx="${f(cx + dx * R)}" cy="${f(cy + dy * R)}" r="${f(k * R)}" fill="#dfbd68" opacity=".35"/>`;
+  return o;
+}
+
+// a hill line; returns its svg and y(x) so things can stand on it
+function ridge(r, W, H, base, amp, wave, color, terraces) {
+  const ph = [r() * 6, r() * 6, r() * 6];
+  const y = x => base - amp * (0.55 * Math.sin(x / wave + ph[0]) + 0.3 * Math.sin(x / (wave * .43) + ph[1]) + 0.15 * Math.sin(x / (wave * .17) + ph[2]));
+  const line = dy => { let d = ''; for (let x = -10; x <= W + 10; x += W / 160) d += `${d ? 'L' : 'M'}${f(x)} ${f(y(x) + dy)}`; return d; };
+  const d = `${line(0)}L${W + 10} ${H + 10}L-10 ${H + 10}Z`;
+  let o = `<path d="${d}" fill="${color}"/>`;
+  if (terraces) {                                         // rice terraces: steps that follow the hill
+    const id = 'clip' + uid++;
+    o += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})" fill="none" stroke="${terraces.color}" stroke-width="${terraces.w}" stroke-linecap="round">`;
+    for (let k = 1; k <= terraces.n; k++) o += `<path d="${line(k * terraces.gap)}" opacity="${(1 - k / (terraces.n + 2)).toFixed(2)}"/>`;
+    o += '</g>';
+  }
+  return { svg: o, y };
+}
+
+// the balete: a strangler fig, many root strands, a wide canopy and hanging aerial roots
+function balete(r, x, gy, h) {
+  const cw = h * 0.8, ch = h * 0.26, cy = gy - h * 0.7, topY = cy + ch * 0.25;
+  let o = `<g fill="${INK}" stroke="${INK}">`;
+  for (let i = 0; i < 11; i++) {                          // root strands that twist down, gaps between them show the sky
+    const t = i / 10 - 0.5, xt = x + t * h * 0.1 + (r() - .5) * h * .02, xb = x + t * h * (0.34 + r() * 0.1);
+    const w = h * (0.004 + r() * 0.007), my = topY + (gy - topY) * (.35 + r() * .3), mx = x + (r() - 0.5) * h * 0.14;
+    o += `<path stroke="none" d="M${f(xt - w)} ${f(topY)}Q${f(mx - w)} ${f(my)} ${f(xb - w * 1.8)} ${f(gy + 4)}L${f(xb + w * 1.8)} ${f(gy + 4)}Q${f(mx + w)} ${f(my)} ${f(xt + w)} ${f(topY)}Z"/>`;
+  }
+  o += `<path stroke="none" d="M${f(x - h * .03)} ${f(topY)}C${f(x - h * .025)} ${f(gy - h * .3)} ${f(x - h * .03)} ${f(gy - h * .1)} ${f(x - h * .06)} ${f(gy + 4)}L${f(x + h * .06)} ${f(gy + 4)}C${f(x + h * .03)} ${f(gy - h * .1)} ${f(x + h * .025)} ${f(gy - h * .3)} ${f(x + h * .03)} ${f(topY)}Z"/>`;
+  for (let i = 0; i < 9; i++) {                           // limbs spreading out under the crown
+    const side = i % 2 ? 1 : -1, reach = cw * (0.15 + 0.33 * (i / 8));
+    o += `<path fill="none" stroke-width="${f(h * (0.012 + r() * 0.01))}" stroke-linecap="round" d="M${f(x)} ${f(topY + h * .05)}Q${f(x + side * reach * .45)} ${f(topY - h * .02)} ${f(x + side * reach)} ${f(cy + (r() - .3) * ch * .4)}"/>`;
+  }
+  for (let i = 0; i < 140; i++) {                         // crown: wide, flat-bottomed, lumpy on top
+    const u = r() * 2 - 1, edge = 1 - u * u;
+    const bx = x + u * cw * 0.5, by = cy - r() * ch * 0.75 * (0.35 + edge) + ch * 0.15;
+    o += `<circle stroke="none" cx="${f(bx)}" cy="${f(by)}" r="${f(h * (0.03 + r() * 0.045) * (0.6 + edge * 0.6))}"/>`;
+  }
+  for (let i = 0; i < 24; i++) {                          // aerial roots
+    const x0 = x + (r() - 0.5) * cw * 0.9, y0 = cy + ch * (0.12 + r() * 0.12), L = h * (0.1 + r() * 0.38);
+    o += `<path fill="none" stroke-width="${f(h * (0.002 + r() * 0.003))}" d="M${f(x0)} ${f(y0)}q${f((r() - .5) * h * .03)} ${f(L / 2)} ${f((r() - .5) * h * .02)} ${f(L)}"/>`;
+  }
+  return o + '</g>';
+}
+
+// the bahay kubo: on stilts, a steep nipa roof, one lit window
+function kubo(x, gy, s) {
+  const w = s, bodyH = s * 0.5, stilt = s * 0.32, floor = gy - stilt, rb = floor - bodyH + s * .04, rt = rb - s * 0.72;
+  let o = `<circle cx="${f(x + w * .14)}" cy="${f(floor - bodyH * .5)}" r="${f(s * 1.1)}" fill="url(#lamp)"/><g fill="${INK}">`;
+  for (const t of [.06, .36, .64, .94]) o += `<rect x="${f(x - w / 2 + t * w - s * .025)}" y="${f(floor)}" width="${f(s * .05)}" height="${f(stilt + 4)}"/>`;
+  o += `<rect x="${f(x - w / 2)}" y="${f(floor - bodyH)}" width="${f(w)}" height="${f(bodyH)}"/>`;
+  o += `<rect x="${f(x - w / 2 - s * .07)}" y="${f(floor - s * .04)}" width="${f(w + s * .14)}" height="${f(s * .06)}"/>`;
+  o += `<path d="M${f(x - w / 2 - s * .2)} ${f(rb)}Q${f(x - w * .22)} ${f(rb - s * .3)} ${f(x - w * .05)} ${f(rt)}L${f(x + w * .05)} ${f(rt)}Q${f(x + w * .22)} ${f(rb - s * .3)} ${f(x + w / 2 + s * .2)} ${f(rb)}Z"/>`;
+  o += `<path fill="none" stroke="${INK}" stroke-width="${f(s * .03)}" d="M${f(x - w * .3)} ${f(floor)}L${f(x - w * .52)} ${f(gy + 2)}M${f(x - w * .2)} ${f(floor)}L${f(x - w * .42)} ${f(gy + 2)}"/></g>`;
+  o += `<rect x="${f(x + w * .02)}" y="${f(floor - bodyH * .74)}" width="${f(w * .26)}" height="${f(bodyH * .44)}" fill="#ffc35c"/>`;
+  o += `<path stroke="${INK}" stroke-width="${f(s * .02)}" d="M${f(x + w * .15)} ${f(floor - bodyH * .74)}v${f(bodyH * .44)}M${f(x + w * .02)} ${f(floor - bodyH * .52)}h${f(w * .26)}"/>`;
+  return o;
+}
+
+function fireflies(r, x0, y0, x1, y1, n, s) {
+  let o = '';
+  for (let i = 0; i < n; i++) {
+    const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0), k = s * (0.6 + r() * 0.8);
+    o += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(16 * k)}" fill="url(#fly)" opacity="${(0.5 + r() * 0.5).toFixed(2)}"/><circle cx="${f(x)}" cy="${f(y)}" r="${f(1.8 * k)}" fill="#fffbe0"/>`;
+  }
+  return o;
+}
+
+// banig / inaul weave: gold triangles and dark diamonds on red
+function weaveStrip(W, y, h) {
+  const n = Math.round(W / (h * 1.3)), tw = W / n;
+  let o = `<rect x="0" y="${f(y)}" width="${W}" height="${f(h)}" fill="${RED}"/>`;
+  for (let i = 0; i < n; i++) {
+    const x = i * tw;
+    o += `<path d="M${f(x + tw * .08)} ${f(y + h * .8)}L${f(x + tw / 2)} ${f(y + h * .2)}L${f(x + tw * .92)} ${f(y + h * .8)}Z" fill="${GOLD}"/>`;
+    o += `<path d="M${f(x)} ${f(y + h * .32)}L${f(x + tw * .12)} ${f(y + h * .5)}L${f(x)} ${f(y + h * .68)}L${f(x - tw * .12)} ${f(y + h * .5)}Z" fill="#1d1030"/>`;
+  }
+  return o + `<rect x="0" y="${f(y)}" width="${W}" height="${f(h * .07)}" fill="${CREAM}"/><rect x="0" y="${f(y + h * .93)}" width="${W}" height="${f(h * .07)}" fill="${CREAM}"/>`;
+}
+
+function weaveRing(cx, cy, r1, r2) {
+  const band = r2 - r1, rm = (r1 + r2) / 2, n = Math.round(2 * Math.PI * rm / (band * 1.25));
+  let o = `<circle cx="${cx}" cy="${cy}" r="${rm}" fill="none" stroke="${RED}" stroke-width="${band}"/>`;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2, b = (i + .5) / n * Math.PI * 2, d = band * .36, t = Math.PI * rm / n * .55;
+    const P = (ang, rad, tang) => `${f(cx + Math.cos(ang) * rad - Math.sin(ang) * tang)} ${f(cy + Math.sin(ang) * rad + Math.cos(ang) * tang)}`;
+    o += `<path d="M${P(a, rm - d, 0)}L${P(a, rm, t)}L${P(a, rm + d, 0)}L${P(a, rm, -t)}Z" fill="${GOLD}"/>`;
+    o += `<circle cx="${f(cx + Math.cos(b) * rm)}" cy="${f(cy + Math.sin(b) * rm)}" r="${f(band * .1)}" fill="${CREAM}"/>`;
+  }
+  return o + `<circle cx="${cx}" cy="${cy}" r="${r1}" fill="none" stroke="${GOLD}" stroke-width="4"/><circle cx="${cx}" cy="${cy}" r="${r2}" fill="none" stroke="${GOLD}" stroke-width="4"/>`;
+}
+
+function text(x, y, size, str, o = {}) {
+  return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Lora" font-weight="${o.weight || 700}" font-size="${size}" letter-spacing="${o.spacing ?? .08}em" fill="${o.fill || 'url(#gold)'}" filter="url(#shadow)">${str}</text>`;
+}
+
+function divider(x, y, w, s) {
+  const d = 7 * s;
+  return `<g fill="${GOLD}"><rect x="${f(x - w / 2)}" y="${f(y - 1.2 * s)}" width="${f(w / 2 - d * 2)}" height="${f(2.4 * s)}"/><rect x="${f(x + d * 2)}" y="${f(y - 1.2 * s)}" width="${f(w / 2 - d * 2)}" height="${f(2.4 * s)}"/>` +
+         `<path d="M${f(x)} ${f(y - d)}L${f(x + d)} ${f(y)}L${f(x)} ${f(y + d)}L${f(x - d)} ${f(y)}Z"/></g>`;
+}
+
+// the night scene every asset shares: hills with terraces, the balete, the kubo, fireflies
+function land(r, W, H, o) {
+  const far = ridge(r, W, H, o.far, o.amp * 1.3, o.wave * 1.2, '#2a2463');
+  const mid = ridge(r, W, H, o.mid, o.amp, o.wave, '#1b1947', { color: '#2f2b6b', w: 2.2 * o.s, gap: 11 * o.s, n: 9 });
+  const near = ridge(r, W, H, o.near, o.amp * .35, o.wave * 1.4, INK);
+  return far.svg + mid.svg + balete(r, o.tree[0], near.y(o.tree[0]) + 6, o.tree[1]) + kubo(o.kubo[0], near.y(o.kubo[0]) + 4, o.kubo[1]) + near.svg;
+}
+
+function draw(a) {
+  const { w: W, h: H } = ASSETS[a], r = rng(7);
+  let o = '';
+  if (a === 'logo' || a === 'icon') {
+    const t = a === 'logo', c = 512, R = 470;
+    o += `<clipPath id="disc"><circle cx="${c}" cy="${c}" r="${R}"/></clipPath><g clip-path="url(#disc)">`;
+    o += `<rect width="${W}" height="${H}" fill="url(#sky)"/>` + stars(r, W, 620, 130, 1.2) + moon(c, t ? 330 : 360, t ? 128 : 160);
+    o += land(r, W, H, { s: 1, far: t ? 610 : 700, mid: t ? 665 : 770, near: t ? 715 : 830, amp: 28, wave: 70,
+                         tree: [c, t ? 470 : 600], kubo: [t ? 780 : 790, t ? 78 : 92] });
+    o += fireflies(r, 200, t ? 430 : 470, 830, t ? 700 : 800, 16, 1.1);
+    if (t) o += text(c, 805, 90, NAME[0]) + text(c, 905, 104, NAME[1]);
+    o += '</g>' + weaveRing(c, c, R, 506) + `<circle cx="${c}" cy="${c}" r="509" fill="none" stroke="${INK}" stroke-width="6"/>`;
+  } else if (a === 'reel') {
+    o += `<rect width="${W}" height="${H}" fill="url(#sky)"/>` + stars(r, W, 1350, 230, 1.2) + moon(800, 900, 140);
+    o += text(W / 2, 400, 132, NAME[0]) + text(W / 2, 560, 168, NAME[1]) + divider(W / 2, 625, 520, 1.6) + text(W / 2, 700, 42, TAGLINE, { weight: 500, spacing: .02, fill: CREAM });
+    o += land(r, W, H, { s: 1.2, far: 1240, mid: 1400, near: 1640, amp: 60, wave: 120, tree: [330, 760], kubo: [830, 170] });
+    o += fireflies(r, 80, 1150, 1000, 1640, 34, 1.3) + weaveStrip(W, 1850, 70);
+  } else if (a === 'youtube') {
+    o += `<rect width="${W}" height="${H}" fill="url(#sky)"/>` + stars(r, W, 1050, 480, 1.5) + moon(2120, 330, 160);
+    o += land(r, W, H, { s: 1.5, far: 1090, mid: 1200, near: 1330, amp: 70, wave: 210, tree: [250, 800], kubo: [2200, 200] });
+    o += fireflies(r, 120, 940, 2440, 1320, 60, 1.5);
+    o += text(W / 2, 720, 126, NAME.join(' ')) + divider(W / 2, 785, 640, 1.8) + text(W / 2, 865, 52, TAGLINE, { weight: 500, spacing: .02, fill: CREAM });
+    o += weaveStrip(W, 1390, 50);
+  } else if (a === 'facebook') {
+    o += `<rect width="${W}" height="${H}" fill="url(#sky)"/>` + stars(r, W, 470, 220, 1) + moon(1450, 150, 78);
+    o += land(r, W, H, { s: .8, far: 470, mid: 520, near: 585, amp: 28, wave: 110, tree: [1515, 440], kubo: [250, 92] });
+    o += fireflies(r, 60, 330, 1600, 590, 30, .9);
+    o += text(W / 2, 285, 88, NAME.join(' ')) + divider(W / 2, 330, 420, 1.2) + text(W / 2, 390, 34, TAGLINE, { weight: 500, spacing: .02, fill: CREAM });
+    o += weaveStrip(W, 600, 24);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${DEFS}${o}</svg>`;
+}
+
+const a = new URLSearchParams(location.search).get('a');
+if (ASSETS[a]) document.body.innerHTML = draw(a);
+</script>
+</body></html>

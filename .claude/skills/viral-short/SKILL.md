@@ -1,0 +1,87 @@
+---
+name: viral-short
+description: Makes a finished, narrated vertical short (9:16, 30 to 40 s) from a topic or a niche - a hook-first script, a voiceover in the user's own cloned voice from Voicebox, captions timed word by word, a code-animated explainer (2D stick-figure or 3D cartoon) and a post kit (titles, caption, hashtags). Use when the user runs /viral-short or asks for a viral short, reel or TikTok with a voiceover.
+---
+
+# /viral-short
+
+```
+topic ─▶ hook + script ─▶ Voicebox voiceover ─▶ word timings ─▶ animated shots ─▶ mp4 + post.md
+         (you write)      (voicebox_tts.py)     (engine align)  (stick-figure / zach-d-films)
+```
+
+This skill drives two engines from `claude-animation-skills` and swaps their voice for Voicebox. The engines' own `SKILL.md` files are the authority on shots, stills and rendering: read the one you pick and follow it, with the paths and voice below.
+
+## Paths (Git Bash on Windows; run once per session)
+This skill's folder is the "Base directory" Claude Code shows when it loads it.
+```bash
+VS="<base directory of this skill>"                        # .../.claude/skills/viral-short
+ROOT=$(cd "$VS/../../.." && pwd)                            # the project folder
+ANIM="$ROOT/claude-animation-skills"; KIT="$ANIM/kit"
+PY="$KIT/.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$KIT/.venv/bin/python"
+export NODE_PATH="$KIT/node_modules"
+CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && export CHROME="$CH"
+[ -x "$PY" ] && [ -d "$KIT/models" ] && [ -d "$KIT/node_modules/playwright" ] || echo "not set up: run  powershell -ExecutionPolicy Bypass -File \"$ROOT/setup.ps1\""
+```
+Use these instead of the engines' own "First use" blocks (those assume macOS: `python3`, `ln -s`). Python is `python`, not `python3`. Reels go in `$ROOT/reels/<slug>`.
+
+## Steps
+
+### 1. Voice
+`"$PY" "$VS/voicebox_tts.py" --list` shows the voices. Use the voice the user named, else `$VOICEBOX_VOICE`, else ask once (their cloned profile first; presets like `kokoro:am_michael` work with no cloning). If Voicebox isn't reachable, tell the user to open the app, and offer the engines' free Kokoro voice instead.
+
+### 2. Topic and engine
+- Given a niche instead of a topic: propose 5 topics, ranked by curiosity gap and by how easily they can be drawn, and let the user pick.
+- **`stick-figure`** (default): 2D cartoon world, fast to render. Good for history, psychology, "why do people…", everyday mysteries.
+- **`zach-d-films`**: 3D cartoon with slow-motion impacts. Good for physical "could X stop Y" or "what happens if" topics. Renders are slower.
+- Topics that fit the props an engine already has (stick-figure: sea, ships, deck, barrels, cannon; zach-d-films: people, armour, guns, swords, arrows, stands) need the least new drawing code.
+
+### 3. Script (the part that makes it travel)
+Draft it, check it against every rule, then show the user the hook options and the script. Wait for their OK unless they asked you to run straight through.
+- **Hook = sentence 1**, 10 words or fewer and spoken inside 2 s. Open a curiosity gap, flip a common belief, or raise stakes ("What if…", "This is why…", a startling number). Write 3 hooks, use the strongest, and show the other two.
+- No greeting, no "in this video", no setup before the hook. Frame 1 is already in motion.
+- Engine structure: hook → the common belief → a turn on "But" → examples that build → one sentence that shows the mechanism → payoff.
+- Re-hook at the midpoint ("But here's the strange part…").
+- One idea per sentence, 15 words or fewer, concrete nouns and numbers that can be drawn.
+- **85 to 110 words** (30 to 40 s at speed 1.1).
+- The payoff answers the hook in plain words. Make the last line short, and if it fits, let it lead back into the first line so a replay feels seamless.
+- Check every claim with a web search and hedge theories ("scientists think"). Never write a hook the video doesn't pay off.
+
+### 4. Reel folder and voiceover
+- stick-figure: `cp -r "$ANIM/skills/stick-figure/engine/template" "$ROOT/reels/<slug>"`, then `rm -f audio/*` in it (that includes `words_ref.json`: a new script needs new timing).
+- zach-d-films: `cp -R "$ANIM/skills/zach-d-films/engine" "$ROOT/reels/<slug>"`, then link the packages (a junction needs no admin rights):
+  `powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(cygpath -w "$ROOT/reels/<slug>/node_modules")' -Target '$(cygpath -w "$KIT/node_modules")'"`.
+- Write `script.json` (a list of sentences; add `captions.json` for swaps such as `{"twenty five": "25"}`).
+- From the reel folder: `"$PY" "$VS/voicebox_tts.py" "<voice>"` (also `--speed`, and `--instructions "fast, curious, punchy"` for Qwen voices) writes `audio/vo_voicebox.wav`. Then `ffmpeg -v error -y -i audio/vo_voicebox.wav -ac 1 -ar 44100 audio/vo.wav`.
+- If the take is over 40 s, cut words from the script. Don't push the speed past 1.2.
+
+### 5. Animate and render
+Read the engine's `SKILL.md` (`$ANIM/skills/<engine>/SKILL.md`) and follow it from its timing step to the render, with `audio/vo.wav` as the voice:
+- stick-figure: `"$PY" "$ANIM/skills/stick-figure/engine/tools/align.py" audio/vo.wav` for word times, then shots, stills, sound, and `bash "$ANIM/skills/stick-figure/engine/make.sh" "$ROOT/reels/<slug>"` (no voice argument: it keeps `audio/vo.wav`).
+- zach-d-films: `"$PY" "$KIT/words.py" audio/vo.wav script.json`, then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
+Always look at the stills before a full render.
+
+### 6. Check
+- `"$PY" "$KIT/anim.py" sheet <mp4> "$ROOT/reels/<slug>/sheet.jpg" 8`, then look at the sheet. The red frame is the safe area: faces, props and captions stay inside it. The hook's subject is visible in the first frame.
+- `ffprobe -v error -show_entries format=duration -of csv=p=0 <mp4>` is 30 to 45 s, and the captions match the voice.
+
+### 7. Post kit and handover
+Write `$ROOT/reels/<slug>/post.md`:
+- 3 titles, 60 characters or fewer, that restate the hook's curiosity gap without giving the answer away.
+- A caption: 1 to 2 lines that end in a question people will want to answer in the comments.
+- 3 to 5 hashtags: specific to the topic, plus one broad one.
+- A cover frame: the time in seconds of the most striking still, and the 2 to 4 words to put on it.
+
+Hand over the mp4 path, `sheet.jpg`, `post.md` and the duration.
+
+## Channel: Kwentong Bayan
+The default channel is **Kwentong Bayan**: Filipino stories and culture for YouTube Shorts and Facebook Reels.
+- Topics: alamat (origin legends), mito, pabula, and folk creatures (aswang, kapre, tikbalang, diwata, engkanto, the bakunawa), plus customs and history. Say where a story comes from (region, people), and when versions differ, say so ("sa isang bersyon…").
+- Narration is **Taglish**, voiced through Voicebox. Voicebox has no Filipino engine yet, so Tagalog words come out accented: keep the Tagalog sentences short and common, and put names in `captions.json` if the captions misspell them. The word-timing model is English-only: check the captions on the Tagalog lines in the stills.
+- Story shape: the hook (the strangest moment of the tale) → the setting → the turn → the payoff, then a one-line "aral" (lesson) or a question that leads back to the hook.
+- Brand art is in `$ROOT/brand/`: the logo, the profile icon, the reel background, the YouTube banner and the Facebook cover (`brand.html` draws them, and `node render.js` re-saves them). Use the same palette in new props: night indigo, moon cream, gold `#ecbd52`, weave red `#93302a`.
+- `post.md` is written in Taglish, with `#kwentongbayan` among the hashtags.
+
+## Rules
+- Nothing goes on screen as an em dash. The music and sound effects are made in code by the engines, so the audio is safe to post.
+- Facts are checked. A hook that the video doesn't pay off loses the viewer's trust, and the algorithm's.
