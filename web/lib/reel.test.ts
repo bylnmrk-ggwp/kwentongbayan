@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress } from './reel.ts';
+import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -98,4 +98,16 @@ test('renderProgress: a step the folder never showed is done with no time', () =
   const p = renderProgress('post', { voice: iso(T), animation: iso(T + 3 * m), post: iso(T + 16 * m) }, T + 16 * m);
   assert.equal(p.steps[1].took, null);
   assert.deepEqual([p.steps[2].state, p.steps[2].took], ['done', null]);
+});
+
+test('a new reel is left to Claude unless the owner picks a style', () => {
+  assert.equal(ENGINES[0].value, 'auto');
+  assert.match(ENGINES[0].label, /Ikaw na ang bahala/);
+  assert.deepEqual(ENGINES.slice(1).map(e => e.value), ['stick-figure', 'zach-d-films']);
+});
+
+test('headline shows the story Claude chose with the prompt under it, else the topic alone', () => {
+  assert.deepEqual(headline({ topic: 'gumawa ka ng reel na pang-1M views', title: 'Ang Nuno sa Punso' }),
+    { title: 'Ang Nuno sa Punso', prompt: 'gumawa ka ng reel na pang-1M views' });
+  assert.deepEqual(headline({ topic: 'Alamat ng Pinya', title: null }), { title: 'Alamat ng Pinya', prompt: null });
 });

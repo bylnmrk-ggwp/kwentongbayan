@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canDelete, retryStatus, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canDelete, headline, retryStatus, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -23,7 +23,7 @@ export default function ReelPage({ params }: PageProps<'/reels/[id]'>) {
 
 const WAITING: Partial<Record<Reel['status'], string>> = {
   queued: 'Your PC will start writing the script as soon as it is on.',
-  scripting: 'Claude is checking the story and writing the script. This takes 2 to 5 minutes, a minute or two more when it first listens to a video link.',
+  scripting: 'Claude is choosing or checking the story and writing the script. This takes 2 to 5 minutes, a minute or two more when it first listens to a video link.',
   revise: 'Claude is rewriting the script with your notes. This takes 2 to 5 minutes.',
   approved: 'Your PC will start making the video as soon as it is free.',
 };
@@ -44,7 +44,8 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
           {' · '}{when.format(new Date(reel.created_at))}
         </p>
-        <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">{reel.topic}</h1>
+        <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">{headline(reel).title}</h1>
+        {headline(reel).prompt && <p className="text-sm text-cream/60">Prompt mo: “{headline(reel).prompt}”</p>}
         <p className="text-sm font-semibold">{STATUS_LABEL[reel.status]}</p>
       </header>
 

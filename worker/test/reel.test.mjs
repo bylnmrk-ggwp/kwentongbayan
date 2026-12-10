@@ -167,3 +167,45 @@ test('the video stage never uses footage, sound or pictures from a linked video'
   const reel = { id: ID, slug: 's', engine: 'stick-figure', notes: 'gayahin mo https://youtu.be/x', voice: '', script: ['Isa.'] };
   assert.match(renderPrompt(reel, 'reels/s'), /Never download or use footage, sound or pictures from a linked video/);
 });
+
+test('validateDraft takes the style Claude picked only for an "Ikaw na ang bahala" reel, and the story it chose', () => {
+  const base = { hooks: ['h1', 'h2', 'h3'], script: lines(8) };
+  const d = validateDraft({ ...base, engine: 'zach-d-films', title: '  Ang Nuno sa Punso  ' }, { auto: true });
+  assert.equal(d.engine, 'zach-d-films');
+  assert.equal(d.title, 'Ang Nuno sa Punso');
+  assert.throws(() => validateDraft(base, { auto: true }), { message: 'draft: pick a style: "engine" must be stick-figure or zach-d-films' });
+  assert.throws(() => validateDraft({ ...base, engine: 'auto' }, { auto: true }), { message: /pick a style/ });
+  assert.equal(validateDraft({ ...base, engine: 'zach-d-films' }).engine, undefined, "the owner's own style stands");
+  assert.equal(validateDraft(base).title, undefined);
+  assert.equal(validateDraft({ ...base, title: '  ' }).title, undefined);
+  assert.equal(validateDraft({ ...base, title: 'x'.repeat(200) }).title.length, 120);
+  assert.throws(() => validateDraft({ ...base, title: 42 }), { message: 'draft: "title" must be text' });
+});
+
+test('an "Ikaw na ang bahala" prompt lets Claude pick the story and the style, away from stories the channel already has', () => {
+  const reel = { id: ID, topic: 'gumawa ka ng reel na pang-1M views', engine: 'auto', notes: '', language: 'tagalog' };
+  const p = scriptPrompt(reel, 'd.json', null, ['Ang Manananggal', 'Alamat ng Pinya']);
+  assert.match(p, /Topic or prompt: gumawa ka ng reel na pang-1M views/);
+  assert.match(p, /choose one specific Filipino story yourself/);
+  assert.match(p, /"title": "<the story's title/);
+  assert.match(p, /Style: yours to choose/);
+  assert.match(p, /"engine": "stick-figure" or "zach-d-films"/);
+  assert.match(p, /already has[^\n]*\n- Ang Manananggal\n- Alamat ng Pinya\n/);
+});
+
+test('a reel with its own style keeps it, and every reel is written to hold viewers to the end', () => {
+  const p = scriptPrompt({ id: ID, topic: 'Alamat ng Pinya', engine: 'stick-figure', notes: '', language: 'tagalog' }, 'd.json');
+  assert.match(p, /Style \(engine\): stick-figure/);
+  assert.doesNotMatch(p, /"engine"/);
+  assert.doesNotMatch(p, /already has/);
+  assert.match(p, /The first line stops the scroll within 2 seconds/);
+  assert.match(p, /a question early that only the ending answers/);
+  assert.match(p, /a twist before the end/);
+  assert.match(p, /want to answer in the comments/);
+});
+
+test('rewriting a story Claude chose names that story', () => {
+  const reel = { id: ID, topic: 'nakakatakot na alamat', title: 'Ang Nuno sa Punso', engine: 'stick-figure', notes: '',
+    feedback: 'Mas nakakatakot pa.', script: ['Isa.'] };
+  assert.match(scriptPrompt(reel, 'd.json', null, []), /Story: Ang Nuno sa Punso \(you chose it from the owner's prompt/);
+});
