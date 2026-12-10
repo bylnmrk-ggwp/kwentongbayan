@@ -10,3 +10,8 @@ reels/
 __pycache__/
 .env
 .env.*
+
+# online studio
+node_modules/
+worker/worker.log
+.superpowers/
