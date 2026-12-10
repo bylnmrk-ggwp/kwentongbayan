@@ -1,0 +1,32 @@
+// Makes a reel thumbnail from one of its frames.
+//   node thumbnail.js <frame.jpg> "<title words>" <out.jpg>
+//   node thumbnail.js <frame.jpg> "<title words>" --measure     prints where the title landed, as JSON
+// Needs Playwright (NODE_PATH=<kit>/node_modules) and Chrome (CHROME=<chrome.exe>, else Playwright's own browser).
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+
+const [frame, text, out] = process.argv.slice(2);
+if (!frame || !text || !out) {
+  console.error('usage: node thumbnail.js <frame.jpg> "<title words>" <out.jpg | --measure>');
+  process.exit(2);
+}
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+
+(async () => {
+  const browser = await chromium.launch({ ...(fs.existsSync(CHROME) ? { executablePath: CHROME } : {}),
+                                          args: ['--allow-file-access-from-files'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
+    const q = new URLSearchParams({ frame: pathToFileURL(path.resolve(frame)).href, text });
+    await page.goto(`${pathToFileURL(path.join(__dirname, 'thumbnail.html')).href}?${q}`);
+    await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 30000 });
+    const error = await page.evaluate(() => window.__error);
+    if (error) throw new Error(error);
+    if (out === '--measure') console.log(JSON.stringify(await page.evaluate(() => window.__measure)));
+    else await page.screenshot({ path: out, type: 'jpeg', quality: 90 });
+  } finally {
+    await browser.close();
+  }
+})().catch(e => { console.error(`thumbnail: ${e.message}`); process.exit(1); });

@@ -1,0 +1,42 @@
+// Video work on the PC: shrink the reel for upload, grab a frame, make the thumbnail. Needs ffmpeg and ffprobe on PATH.
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+
+const run = promisify(execFile);
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const ff = args => run('ffmpeg', ['-v', 'error', '-y', ...args], { windowsHide: true, maxBuffer: 1 << 24 });
+
+// About 15 MB for a 35 s reel: under Supabase's 50 MB file limit, and fine for YouTube and Facebook.
+export async function compress(src, dst) {
+  await ff(['-i', src, '-c:v', 'libx264', '-b:v', '3500k', '-maxrate', '4000k', '-bufsize', '8000k', '-preset', 'medium',
+    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', dst]);
+}
+
+export async function still(src, seconds, dst) {
+  await ff(['-ss', String(seconds), '-i', src, '-frames:v', '1',
+    '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920', '-q:v', '2', dst]);
+}
+
+export async function duration(file) {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { windowsHide: true });
+  const s = Number(stdout.trim());
+  if (!Number.isFinite(s)) throw new Error(`could not read the length of ${file}`);
+  return s;
+}
+
+function brand(args) {
+  return run(process.execPath, [join(ROOT, 'brand', 'thumbnail.js'), ...args], {
+    windowsHide: true, timeout: 120000,
+    env: { ...process.env, NODE_PATH: join(ROOT, 'claude-animation-skills', 'kit', 'node_modules') },
+  });
+}
+
+export async function thumbnail(frame, text, dst) {
+  await brand([frame, text, dst]);
+}
+
+export async function measureThumbnail(frame, text) {
+  return JSON.parse((await brand([frame, text, '--measure'])).stdout);
+}

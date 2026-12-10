@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- A Kwentong Bayan reel thumbnail: the reel's best frame, the title in gold, the logo. thumbnail.js renders it:
+     thumbnail.html?frame=<file URL of a 1080x1920 frame>&text=<2 to 6 words> -->
+<style>
+@font-face { font-family: Lora; src: url(fonts/Lora-Variable.ttf); font-weight: 400 700; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #090c29; }
+#frame { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; }
+#shade { position: absolute; inset: 0;
+  background: linear-gradient(to top, rgba(9,12,41,.97) 0%, rgba(9,12,41,.94) 30%, rgba(9,12,41,.7) 50%, rgba(9,12,41,0) 64%),
+              linear-gradient(to bottom, rgba(9,12,41,.6) 0%, rgba(9,12,41,0) 24%); }
+#logo { position: absolute; top: 230px; left: 410px; width: 260px; height: 260px; filter: drop-shadow(0 6px 14px rgba(0,0,0,.7)); }
+/* Instagram and TikTok cover the top ~220 px and the bottom ~420 px: the title stays in x 100-980, y 1000-1500.
+   The dark band behind it also hides the reel's own burned-in captions, which sit in the same place. */
+#title { position: absolute; left: 100px; width: 880px; bottom: 440px; text-align: center;
+  font-family: Lora; font-weight: 700; line-height: 1.08; letter-spacing: .02em; text-transform: uppercase; text-wrap: balance;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,.85)); }
+#title span { background: linear-gradient(#fff2c4, #f3c65c 50%, #c7892d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+</style></head>
+<body>
+<img id="frame" alt=""><div id="shade"></div>
+<img id="logo" src="kwentong-bayan-logo.png" alt="">
+<div id="title"><span></span></div>
+<script>
+const q = new URLSearchParams(location.search);
+const box = document.getElementById('title'), span = box.querySelector('span');
+span.textContent = q.get('text') || '';
+const MAX = 150, MIN = 48, WIDTH = 880, TOP = 1000, BOTTOM = 1500, LINES = 3;
+
+function lines() { return Math.round(span.getBoundingClientRect().height / (parseFloat(box.style.fontSize) * 1.08)); }
+function fits() {                       // judged on the glyphs themselves, which reach past the line box
+  const r = span.getBoundingClientRect();
+  return box.scrollWidth <= WIDTH && r.top >= TOP && r.bottom <= BOTTOM && lines() <= LINES;
+}
+
+function fit() {                          // largest size from 150 px down that keeps 3 lines inside x 100-980, y 1000-1500
+  let size = MAX;
+  for (; size > MIN; size -= 2) { box.style.fontSize = size + 'px'; if (fits()) break; }
+  box.style.fontSize = size + 'px';
+  if (!fits()) box.style.overflowWrap = 'anywhere';   // one enormous word: break it rather than overflow
+  const r = span.getBoundingClientRect();
+  window.__measure = { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
+                       lines: lines(), fontSize: size };
+}
+
+const frame = document.getElementById('frame'), logo = document.getElementById('logo');
+const loaded = img => img.complete && img.naturalWidth ? Promise.resolve() :
+  new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('could not load ' + img.src)); });
+frame.src = q.get('frame');
+Promise.all([document.fonts.load('700 100px Lora'), loaded(frame), loaded(logo)])
+  .then(() => { fit(); document.body.dataset.ready = '1'; })
+  .catch(e => { window.__error = e.message; document.body.dataset.ready = '1'; });
+</script>
+</body></html>
