@@ -45,7 +45,7 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
       </div>
       {state?.error && <p role="alert" className="text-sm text-[#f0a49b]">{state.error}</p>}
       <button type="submit" disabled={pending} className="btn-gold">{pending ? 'Sending…' : 'Gumawa ng script'}</button>
-      <p className="text-xs text-cream/50">Your PC writes the script first (2 to 5 minutes). You approve it, then it makes the video.</p>
+      <p className="text-xs text-cream/50">Your PC writes the script first (2 to 5 minutes; a minute or two more with a video link). You approve it, then it makes the video.</p>
     </form>
   );
 }

@@ -2,5 +2,5 @@
 voxcpm
 soundfile
 # Retelling a story from a link (transcribe.py): yt-dlp fetches a video's sound, Whisper writes down what is said.
-yt-dlp
+yt-dlp[default]
 openai-whisper

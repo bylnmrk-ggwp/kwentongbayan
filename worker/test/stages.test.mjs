@@ -259,7 +259,7 @@ test('script stage: a link that cannot be read fails the reel with the reason, b
   const claude = fakeClaude(writeDraft(DRAFT));
   await runScriptStage(store.rows[0], { store, claude, listen: fakeListen(new Error('could not get the video: login required')), root });
   assert.equal(store.rows[0].status, 'failed');
-  assert.match(store.rows[0].error, /https:\/\/facebook\.com\/reel\/1.*login required.*public/s);
+  assert.match(store.rows[0].error, /https:\/\/facebook\.com\/reel\/1.*login required.*make a new reel without the link and paste the story in its notes/s);
   assert.equal(claude.prompts.length, 0);
 });
 
@@ -269,4 +269,29 @@ test('script stage: no link, no listening', async () => {
   await runScriptStage(store.rows[0], { store, claude: fakeClaude(writeDraft(DRAFT)), listen, root });
   assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
   assert.equal(listen.urls.length, 0);
+});
+
+test('script stage: a link with no video (an article) is left for Claude to read, as before', async () => {
+  const store = memoryStore([reelRow({ notes: 'basahin: https://example.com/alamat', slug: 'alamat-ng-pinya-abcdef' })]);
+  const claude = fakeClaude(writeDraft(DRAFT)), logged = [];
+  const listen = async () => null;                  // listen() answers null when the link has no video
+  await runScriptStage(store.rows[0], { store, claude, listen, root, log: (...p) => logged.push(p.join(' ')) });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.ok(!claude.prompts[0].includes('<source_video>'));
+  assert.match(logged.join('\n'), /no video at https:\/\/example\.com\/alamat/);
+});
+
+test('script stage: a new link, or a kept transcript that is damaged, is listened to again', async () => {
+  const sources = join(root, 'reels', '_sources');
+  mkdirSync(sources, { recursive: true });
+  for (const kept of [JSON.stringify({ ...HEARD, url: 'https://youtu.be/OLD' }), '{"url": "https://youtu.be/abc", "te', 'null',
+    JSON.stringify({ url: 'https://youtu.be/abc' })]) {
+    writeFileSync(join(sources, `${ID}.json`), kept);
+    const store = memoryStore([reelRow({ topic: 'gayahin https://youtu.be/abc', slug: 'alamat-ng-pinya-abcdef' })]);
+    const listen = fakeListen(), claude = fakeClaude(writeDraft(DRAFT));
+    await runScriptStage(store.rows[0], { store, claude, listen, root });
+    assert.equal(store.rows[0].status, 'script_ready', `${kept}: ${store.rows[0].error}`);
+    assert.deepEqual(listen.urls, ['https://youtu.be/abc'], kept);
+    assert.ok(claude.prompts[0].includes('Noong unang panahon...'), kept);
+  }
 });

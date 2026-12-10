@@ -1,5 +1,5 @@
 // The two jobs the worker does for a reel: write the script, then (once the owner approves it) make the video.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
@@ -44,23 +44,38 @@ function readJson(file, what) {
   }
 }
 
-// What is said in the video the owner linked (deps.listen: voice/transcribe.py). Kept on the PC in reels/_sources, so a
-// rewrite reuses it instead of downloading and listening again.
+// What is said in the video the owner linked (deps.listen: voice/transcribe.py), or null when the link has no video
+// (an article, say): Claude reads that page itself, as before links were listened to. Kept on the PC in
+// reels/_sources, so a rewrite reuses it instead of downloading and listening again; a kept file that is damaged, or is
+// for another link, is listened to again.
+function kept(file, url) {
+  try {
+    const heard = JSON.parse(readFileSync(file, 'utf8'));
+    return heard?.url === url && typeof heard.text === 'string' ? heard : null;
+  } catch {
+    return null;
+  }
+}
+
 async function heardFrom(url, reel, { listen, root, log }) {
   const file = join(root, 'reels', '_sources', `${reel.id}.json`);
-  if (existsSync(file)) {
-    const kept = readJson(file, `link: ${file}`);
-    if (kept.url === url) return kept;
-  }
+  const before = kept(file, url);
+  if (before) return before;
   log?.(`listening to ${url}`);
   let heard;
   try {
-    heard = { ...(await listen(url)), url };
+    heard = await listen(url);
   } catch (e) {
-    throw new Error(`link: couldn't get the story from ${url}: ${e.message}. Check that the video is public, or paste the story in the notes.`);
+    throw new Error(`link: couldn't get the story from ${url}: ${e.message}. To retell it anyway, make a new reel without the link and paste the story in its notes.`);
   }
+  if (!heard) {
+    log?.(`no video at ${url}: Claude reads the page instead`);
+    return null;
+  }
+  heard = { ...heard, url };
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(heard));
+  writeFileSync(`${file}.tmp`, JSON.stringify(heard));
+  renameSync(`${file}.tmp`, file);                    // never a half-written file, even if the PC goes off
   return heard;
 }
 

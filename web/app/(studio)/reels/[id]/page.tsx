@@ -23,7 +23,7 @@ export default function ReelPage({ params }: PageProps<'/reels/[id]'>) {
 
 const WAITING: Partial<Record<Reel['status'], string>> = {
   queued: 'Your PC will start writing the script as soon as it is on.',
-  scripting: 'Claude is checking the story and writing the script. This takes 2 to 5 minutes.',
+  scripting: 'Claude is checking the story and writing the script. This takes 2 to 5 minutes, a minute or two more when it first listens to a video link.',
   revise: 'Claude is rewriting the script with your notes. This takes 2 to 5 minutes.',
   approved: 'Your PC will start making the video as soon as it is free.',
 };

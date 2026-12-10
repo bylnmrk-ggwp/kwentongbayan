@@ -21,7 +21,7 @@ export function claudeArgs(stage) {
 
 // Claude gets this PC's environment minus the worker's own Supabase credentials. The render stage, with full rights,
 // could still read worker/.env from disk: that is the price of the design's full-rights render.
-const childEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('SUPABASE_')));
+export const childEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('SUPABASE_')));
 
 export function runClaude(prompt, { cwd, stage, timeoutMs = 3_600_000 } = {}) {
   const args = claudeArgs(stage);
