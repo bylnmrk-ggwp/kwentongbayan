@@ -1,0 +1,12 @@
+# rebuilt by setup.ps1: the animation engines (with their models and node_modules) and the skill links into them
+claude-animation-skills/
+.claude/skills/*
+!.claude/skills/viral-short/
+.claude/settings.local.json
+
+# your videos
+reels/
+
+__pycache__/
+.env
+.env.*
