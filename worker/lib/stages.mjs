@@ -27,7 +27,9 @@ function progress(deps, id) {
   let chain = Promise.resolve(), at = null;
   const mark = step => {
     at = step;
-    chain = chain.then(() => deps.store.update(id, { step })).catch(e => deps.log?.('progress:', e.message));
+    chain = chain.then(() => deps.store.update(id, { step })).catch(e => {
+      try { deps.log?.('progress:', e?.message ?? String(e)); } catch { /* a log that can't be written must not stop the video */ }
+    });
   };
   return { mark, reach: step => { if (later(at, step)) mark(step); }, done: () => chain };
 }

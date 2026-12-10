@@ -135,8 +135,10 @@ test('a result that cannot be saved at first is saved on a retry', async () => {
   const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
   const update = store.update;
   let refusals = 2;
-  store.update = async (id, fields) => { if (refusals-- > 0) throw new Error('update: fetch failed'); return update(id, fields); };
+  // Only the result is refused: step saves (progress) don't retry, so they must not use up the refusals.
+  store.update = async (id, fields) => { if ('status' in fields && refusals-- > 0) throw new Error('update: fetch failed'); return update(id, fields); };
   await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media: fakeMedia(), root, retryMs: [0, 0, 0] });
+  assert.equal(refusals, -1, 'the result save was refused twice, then went through');
   assert.equal(store.rows[0].status, 'done');
 });
 
@@ -198,4 +200,26 @@ test('render stage: a failed render clears the step', async () => {
   assert.equal(store.rows[0].status, 'failed');
   assert.equal(store.rows[0].step, null);
   assert.equal(steps.at(-1), null);
+});
+
+test('render stage: the result waits for a slow step save, so no step lands after it', async () => {
+  for (const [render, status] of [[writeRender(), 'done'], [writeRender({ video: false }), 'failed']]) {
+    root = mkdtempSync(join(tmpdir(), 'kb-worker-'));
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+    const update = store.update;
+    store.update = async (id, f) => { if (f.step) await new Promise(r => setTimeout(r, 100)); return update(id, f); };
+    await runRenderStage(store.rows[0], { store, claude: fakeClaude(render), media: fakeMedia(), root, progressMs: 5 });
+    await new Promise(r => setTimeout(r, 250));     // long enough for a step save still on its way to land
+    assert.equal(store.rows[0].status, status);
+    assert.equal(store.rows[0].step, null, `no step is left on a ${status} reel`);
+  }
+});
+
+test('render stage: a log that cannot be written does not stop the video either', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const update = store.update;
+  store.update = async (id, f) => { if (Object.keys(f).join() === 'step') throw new Error('fetch failed'); return update(id, f); };
+  const log = () => { throw new Error('EBUSY: worker.log'); };
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media: fakeMedia(), root, progressMs: 5, log });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
 });
