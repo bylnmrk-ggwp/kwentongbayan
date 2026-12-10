@@ -43,7 +43,14 @@ if (-not (Test-Path "$PSScriptRoot\node_modules")) { Push-Location $PSScriptRoot
 # Terminal, which ignores powershell -WindowStyle Hidden, so that left a window open.)
 $action = New-ScheduledTaskAction -Execute 'conhost.exe' -WorkingDirectory $PSScriptRoot `
   -Argument "--headless cmd.exe /c `"`"$PSScriptRoot\start.cmd`"`""
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+# At every sign-in (after a restart or a shutdown), and a watchdog every 5 minutes from now on: with -MultipleInstances
+# IgnoreNew a check finds it running and does nothing, and if it has stopped for any reason, the check starts it again.
+# (The watchdog is its own clock trigger: a repeat on the sign-in trigger only begins after the next sign-in, and
+# Windows' restart-on-failure misses a process that was killed.)
+$trigger = @(
+  (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),
+  (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5))
+)
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
   -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 Stop-Worker    # a reinstall restarts the worker on the current code
