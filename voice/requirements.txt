@@ -1,0 +1,3 @@
+# The Tagalog voice. PyTorch comes from the CUDA 12.8 index (RTX 50-series cards need it); install-startup.ps1 does both.
+voxcpm
+soundfile

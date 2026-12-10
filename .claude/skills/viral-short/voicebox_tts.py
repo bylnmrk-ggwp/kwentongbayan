@@ -9,6 +9,8 @@ near-gapless, with a short beat after the hook and after questions.
 
 <voice> is a Voicebox profile name or id (your cloned voice), or a preset such as kokoro:am_michael.
 Voicebox must be open: it serves its API on VOICEBOX_URL (default http://127.0.0.1:17493).
+A voxcpm:* voice (the channel's Tagalog voice, voice/tagalog_voice_server.py) goes to TAGALOG_VOICE_URL instead
+(default http://127.0.0.1:17494), which speaks the same API.
 Standard library only.
 """
 import argparse
@@ -21,7 +23,13 @@ import urllib.error
 import urllib.request
 import wave
 
-URL = os.environ.get('VOICEBOX_URL', 'http://127.0.0.1:17493').rstrip('/')
+VOICEBOX = os.environ.get('VOICEBOX_URL', 'http://127.0.0.1:17493').rstrip('/')
+TAGALOG = os.environ.get('TAGALOG_VOICE_URL', 'http://127.0.0.1:17494').rstrip('/')
+URL = VOICEBOX
+
+
+def server_for(voice):
+    return TAGALOG if voice and voice.startswith('voxcpm:') else VOICEBOX
 HEADERS = {'Content-Type': 'application/json', 'X-Voicebox-Client-Id': 'viral-short'}
 THRESHOLD = 0.01        # trim below this fraction of full scale, as tts_kokoro.py does
 GAP = 0.12              # seconds of air between lines
@@ -42,6 +50,9 @@ def call(path, body=None, timeout=600):
             msg = raw[:500]
         sys.exit(f'Voicebox error {e.code}: {msg}')
     except urllib.error.URLError as e:
+        if URL == TAGALOG:
+            sys.exit(f'The Tagalog voice is not reachable at {URL} ({e.reason}). It starts at logon; to start it now, '
+                     'run voice\\install-startup.ps1 (log: voice\\voice.log).')
         sys.exit(f'Voicebox is not reachable at {URL} ({e.reason}). Open the Voicebox app: it serves its API while it runs.')
 
 
@@ -87,6 +98,8 @@ def main():
         return
     if not a.voice:
         ap.error('give a voice (run with --list to see them)')
+    global URL
+    URL = server_for(a.voice)
 
     lines = [l.strip() for l in json.load(open('script.json', encoding='utf-8')) if l.strip()]
     if not lines:

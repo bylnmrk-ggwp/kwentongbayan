@@ -91,3 +91,22 @@ test('both prompts name the narration language: pure Tagalog by default, or Engl
   assert.match(renderPrompt({ ...base, language: 'english' }, 'reels/s'), /post\.json in English/);
   assert.match(renderPrompt({ ...base, language: 'tagalog' }, 'reels/s'), /post\.json in Tagalog/);
 });
+
+test('with no voice picked, a Tagalog reel uses the channel Tagalog voice and an English reel the Voicebox voice', () => {
+  const base = { id: ID, slug: 's', engine: 'stick-figure', notes: '', voice: '', script: ['Line one.'] };
+  assert.match(renderPrompt({ ...base, language: 'tagalog' }, 'reels/s'), /Voice: voxcpm:lalaki/);
+  assert.match(renderPrompt(base, 'reels/s'), /Voice: voxcpm:lalaki/, 'a reel from before the language choice is Tagalog');
+  const en = renderPrompt({ ...base, language: 'english' }, 'reels/s');
+  assert.match(en, /Voice: the owner's cloned Voicebox profile/);
+  assert.ok(!en.includes('voxcpm'), 'an English reel is not read by the Tagalog voice');
+  for (const language of ['tagalog', 'english']) {
+    assert.match(renderPrompt({ ...base, language, voice: 'Me' }, 'reels/s'), /Voice: Me\n/, 'a voice the owner typed wins');
+  }
+});
+
+test('a Tagalog script is shorter in words than an English one, so both last about 30 to 40 seconds', () => {
+  const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '' };
+  assert.match(scriptPrompt({ ...base, language: 'tagalog' }, 'd.json'), /70 to 90 words in total/);
+  assert.match(scriptPrompt(base, 'd.json'), /70 to 90 words in total/);
+  assert.match(scriptPrompt({ ...base, language: 'english' }, 'd.json'), /85 to 110 words in total/);
+});

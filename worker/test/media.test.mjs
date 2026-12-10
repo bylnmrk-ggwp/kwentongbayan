@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { compress, still, duration, thumbnail, measureThumbnail } from '../lib/media.mjs';
+import { compress, still, duration, thumbnail, measureThumbnail, WATERMARK } from '../lib/media.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'kb-media-'));
 const src = join(dir, 'src.mp4');
@@ -24,6 +24,35 @@ test('compress keeps the video playable at the same length', async () => {
   await compress(src, out);
   assert.ok(statSync(out).size > 0);
   assert.ok(Math.abs(await duration(out) - 3) < 0.15);
+});
+
+// One frame as 8-bit gray, 1080 x 1920.
+const grayFrame = f => execFileSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', f, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+  { maxBuffer: 1 << 23 });
+const region = (frame, x0, y0, x1, y1) => {
+  let min = 255, max = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const v = frame[y * 1080 + x];
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return { min, max };
+};
+
+test('compress marks the top of the video with the logo, see-through, and leaves the rest alone', async () => {
+  const { width, top } = WATERMARK, x0 = (1080 - width) / 2;
+  const plain = async color => {
+    const s = join(dir, `${color}.mp4`), out = join(dir, `${color}-up.mp4`);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${color}:s=1080x1920:r=30:d=1`, '-f', 'lavfi',
+      '-i', 'anullsrc', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', s]);
+    await compress(s, out);
+    return grayFrame(out);
+  };
+  const black = await plain('black'), white = await plain('white');
+  const logo = f => region(f, x0 + 10, top + 10, x0 + width - 10, top + width - 10);
+  assert.ok(logo(black).max > 60, `the logo shows at the top (brightest ${logo(black).max})`);
+  assert.ok(region(black, 0, 960, 1080, 1920).max < 16, 'the rest of the frame is untouched');
+  assert.ok(logo(white).min > 60 && logo(white).min < 230, `the logo is see-through on white (darkest ${logo(white).min})`);
 });
 
 test('duration reads seconds', async () => {

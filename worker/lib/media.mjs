@@ -8,10 +8,18 @@ const run = promisify(execFile);
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ff = args => run('ffmpeg', ['-v', 'error', '-y', ...args], { windowsHide: true, maxBuffer: 1 << 24 });
 
+// The channel logo on every uploaded video: centred near the top, where the platforms' buttons don't sit, and
+// see-through so it marks the video as Kwentong Bayan's without covering the scene. A re-upload by someone else
+// still carries it.
+export const WATERMARK = { file: join(ROOT, 'brand', 'kwentong-bayan-logo.png'), width: 170, top: 110, opacity: 0.6 };
+
 // About 15 MB for a 35 s reel: under Supabase's 50 MB file limit, and fine for YouTube and Facebook.
 export async function compress(src, dst) {
-  await ff(['-i', src, '-c:v', 'libx264', '-b:v', '3500k', '-maxrate', '4000k', '-bufsize', '8000k', '-preset', 'medium',
-    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', dst]);
+  const { file, width, top, opacity } = WATERMARK;
+  await ff(['-i', src, '-i', file, '-filter_complex',
+    `[1:v]scale=${width}:-1,format=rgba,colorchannelmixer=aa=${opacity}[logo];[0:v][logo]overlay=(W-w)/2:${top}[v]`,
+    '-map', '[v]', '-map', '0:a?', '-c:v', 'libx264', '-b:v', '3500k', '-maxrate', '4000k', '-bufsize', '8000k',
+    '-preset', 'medium', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', dst]);
 }
 
 export async function still(src, seconds, dst) {
