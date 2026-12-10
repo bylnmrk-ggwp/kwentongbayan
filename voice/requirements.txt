@@ -1,3 +1,6 @@
 # The Tagalog voice. PyTorch comes from the CUDA 12.8 index (RTX 50-series cards need it); install-startup.ps1 does both.
 voxcpm
 soundfile
+# Retelling a story from a link (transcribe.py): yt-dlp fetches a video's sound, Whisper writes down what is said.
+yt-dlp[default]
+openai-whisper

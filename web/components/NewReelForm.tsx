@@ -12,7 +12,12 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
       <div>
         <label htmlFor="topic" className="label">Topic: which story?</label>
         <input id="topic" name="topic" required maxLength={300} className="field" defaultValue={v?.topic}
-          placeholder="Alamat ng Pinya: bakit maraming mata ang pinya?" />
+          placeholder="Alamat ng Pinya: bakit maraming mata ang pinya?" aria-describedby="topic-hint" />
+        <p id="topic-hint" className="mt-1.5 text-xs text-cream/50">
+          May video kang gustong gawan ng sariling bersyon? Isama ang link, hal. “gayahin mo ang kwentong ito https://… pero
+          ibang tauhan”. Pakikinggan ito ng PC mo at isusulat muli ang kwento na may bagong tauhan at sariling linya.
+          Dapat public ang video.
+        </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
@@ -40,7 +45,7 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
       </div>
       {state?.error && <p role="alert" className="text-sm text-[#f0a49b]">{state.error}</p>}
       <button type="submit" disabled={pending} className="btn-gold">{pending ? 'Sending…' : 'Gumawa ng script'}</button>
-      <p className="text-xs text-cream/50">Your PC writes the script first (2 to 5 minutes). You approve it, then it makes the video.</p>
+      <p className="text-xs text-cream/50">Your PC writes the script first (2 to 5 minutes; a minute or two more with a video link). You approve it, then it makes the video.</p>
     </form>
   );
 }

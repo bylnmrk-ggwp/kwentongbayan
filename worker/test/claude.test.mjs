@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeArgs } from '../lib/claude.mjs';
+import { claudeArgs, childEnv } from '../lib/claude.mjs';
 
 const after = (args, flag) => args[args.indexOf(flag) + 1];
 
@@ -31,4 +31,13 @@ test('both run headless with JSON output', () => {
     assert.equal(after(a, '--output-format'), 'json');
   }
   assert.throws(() => claudeArgs('other'), /stage/);
+});
+
+test('childEnv passes the environment on without the Supabase keys', () => {
+  process.env.SUPABASE_SECRET_KEY_TEST = 'x';
+  try {
+    const env = childEnv();
+    assert.ok(!Object.keys(env).some(k => k.startsWith('SUPABASE_')));
+    assert.equal(env.PATH ?? env.Path, process.env.PATH ?? process.env.Path);
+  } finally { delete process.env.SUPABASE_SECRET_KEY_TEST; }
 });

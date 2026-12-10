@@ -68,6 +68,15 @@ To see what it's doing, open `worker\worker.log`. Only one worker runs at a time
 
 You don't have a clone yet? Voicebox's preset voices work too, for example `kokoro:am_michael`.
 
+## Retell a story from a link
+
+Put a link to a public video in the topic or the notes, for example *gayahin mo ang kwentong ito https://youtube.com/shorts/… pero ibang tauhan*. Before writing the script, your PC listens to the video and Claude writes a **new version**: it keeps the story's core (the legend, the lesson, the twist) and makes everything else new, with new characters and names, a new setting detail, its own opening, scene order and ending, and lines written from scratch. It never reuses the original's sentences, title or hook, and a translation counts as reuse. Only traditional stories are retold (folk tales, legends, myths, real events): if the video tells a creator's own invented story, the reel stops and says so. A link to a page with no video (an article, say) is read by Claude as before.
+
+- **How it listens:** `voice/transcribe.py` fetches only the sound with [yt-dlp](https://github.com/yt-dlp/yt-dlp) (public domain; YouTube, Facebook, TikTok and most sites) and writes down what is said with [Whisper](https://github.com/openai/whisper) (MIT, the `turbo` model, about 1.5 GB, downloaded on first use; it knows Tagalog). A short video takes about a minute. The text is kept on the PC in `reels/_sources/` so a rewrite doesn't listen again.
+- **One public video, up to 15 minutes.** Playlists, channels and live streams are refused. If the PC can't get the video (private, deleted, or a Facebook video that needs a login), the reel stops with the reason; to retell it anyway, make a new reel without the link and paste the story in its notes.
+- `voice\install-startup.ps1` installs both tools and updates yt-dlp each time you run it (for YouTube, yt-dlp also runs a little JavaScript with the Node already on the PC). If links from a site stop working, run it again.
+- Retell, don't copy: folk tales belong to everyone, but another creator's own words, characters and look are theirs, and the platforms stop paying for reused content.
+
 ## The Tagalog voice
 
 Tagalog reels are read by **VoxCPM2** ([openbmb/VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), Apache-2.0, free for commercial use), a voice model trained on Tagalog among 30 languages, so it sounds like a Tagalog speaker rather than an English voice reading Tagalog. It runs on this PC (`voice/`):

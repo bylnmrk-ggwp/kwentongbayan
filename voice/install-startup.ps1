@@ -37,12 +37,34 @@ if ($Remove) {
   Write-Host "removed $name"
   return
 }
+# pip stops at its first failure, and Windows PowerShell doesn't stop on a program's exit code by itself.
+function Invoke-Pip {
+  & $python -m pip --quiet --disable-pip-version-check @args
+  if ($LASTEXITCODE -ne 0) { throw "pip $args failed (exit code $LASTEXITCODE)" }
+}
+
+# The voice is stopped, and its 5-minute check paused, while packages change: Windows can't replace a file that a
+# running Python has loaded. If an update fails, the voice comes back on what was installed before.
+Stop-Voice
+Disable-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue | Out-Null
 $python = "$PSScriptRoot\.venv\Scripts\python.exe"
-if (-not (Test-Path $python)) {
-  python -m venv "$PSScriptRoot\.venv"
-  & $python -m pip install --quiet --upgrade pip
-  & $python -m pip install --quiet torch torchaudio --index-url https://download.pytorch.org/whl/cu128
-  & $python -m pip install --quiet -r "$PSScriptRoot\requirements.txt"
+try {
+  if (-not (Test-Path $python)) {
+    python -m venv "$PSScriptRoot\.venv"
+    if ($LASTEXITCODE -ne 0) { throw "python -m venv failed (exit code $LASTEXITCODE)" }
+    Invoke-Pip install --upgrade pip
+    Invoke-Pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+  }
+  # Every run: anything new in requirements.txt, and the latest yt-dlp and its YouTube helper (video sites change
+  # often and break old versions).
+  Invoke-Pip install -r "$PSScriptRoot\requirements.txt"
+  Invoke-Pip install --upgrade "yt-dlp[default]"
+} catch {
+  if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+    Enable-ScheduledTask -TaskName $name | Out-Null
+    Start-ScheduledTask -TaskName $name
+  }
+  throw "$_ (the voice was started again on what was installed before)"
 }
 
 # conhost --headless gives it a console with no window at all. (Windows 11 opens a plain console program in Windows
@@ -59,7 +81,6 @@ $trigger = @(
 )
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
   -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-Stop-Voice    # a reinstall restarts the voice on the current code
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
   -Description 'The Tagalog voice for Kwentong Bayan reels (VoxCPM2)' -Force | Out-Null
 Start-ScheduledTask -TaskName $name

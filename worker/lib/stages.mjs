@@ -1,7 +1,7 @@
 // The two jobs the worker does for a reel: write the script, then (once the owner approves it) make the video.
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt } from './reel.mjs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
@@ -44,6 +44,41 @@ function readJson(file, what) {
   }
 }
 
+// What is said in the video the owner linked (deps.listen: voice/transcribe.py), or null when the link has no video
+// (an article, say): Claude reads that page itself, as before links were listened to. Kept on the PC in
+// reels/_sources, so a rewrite reuses it instead of downloading and listening again; a kept file that is damaged, or is
+// for another link, is listened to again.
+function kept(file, url) {
+  try {
+    const heard = JSON.parse(readFileSync(file, 'utf8'));
+    return heard?.url === url && typeof heard.text === 'string' ? heard : null;
+  } catch {
+    return null;
+  }
+}
+
+async function heardFrom(url, reel, { listen, root, log }) {
+  const file = join(root, 'reels', '_sources', `${reel.id}.json`);
+  const before = kept(file, url);
+  if (before) return before;
+  log?.(`listening to ${url}`);
+  let heard;
+  try {
+    heard = await listen(url);
+  } catch (e) {
+    throw new Error(`link: couldn't get the story from ${url}: ${e.message}. To retell it anyway, make a new reel without the link and paste the story in its notes.`);
+  }
+  if (!heard) {
+    log?.(`no video at ${url}: Claude reads the page instead`);
+    return null;
+  }
+  heard = { ...heard, url };
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(`${file}.tmp`, JSON.stringify(heard));
+  renameSync(`${file}.tmp`, file);                    // never a half-written file, even if the PC goes off
+  return heard;
+}
+
 export async function runScriptStage(reel, deps) {
   const { claude, root } = deps;
   const slug = reel.slug || slugFor(reel.topic, reel.id);
@@ -52,7 +87,9 @@ export async function runScriptStage(reel, deps) {
     if (!SLUG.test(slug)) throw new Error(`draft: unusable reel name "${slug}"`);
     const rel = `reels/_drafts/${slug}.json`, file = join(root, rel);
     rmSync(file, { force: true });                     // never mistake an old draft for this run's
-    const res = await claude(scriptPrompt({ ...reel, slug }, rel), { stage: 'script' });
+    const link = linkIn(`${reel.topic}\n${reel.notes ?? ''}`);
+    const source = link ? await heardFrom(link, reel, deps) : null;
+    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source), { stage: 'script' });
     output = res.output ?? '';
     if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
     if (!existsSync(file)) throw new Error(`draft: Claude did not write ${rel}`);
