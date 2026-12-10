@@ -1,6 +1,8 @@
-# Viral shorts system
+<p align="center"><img src="brand/kwentong-bayan-logo.png" width="200" alt="Kwentong Bayan logo"></p>
 
-Type `/viral-short <topic>` in Claude Code in this folder and get back a finished 9:16 short:
+# Kwentong Bayan: viral shorts system
+
+Filipino stories, alamat and mito, made into YouTube Shorts and Facebook Reels. Make them from your phone at the online studio, or type `/viral-short <topic>` in Claude Code in this folder. Either way you get a finished 9:16 short:
 
 ```
 topic ─▶ hook-first script ─▶ your cloned voice ─▶ word-timed captions ─▶ animated explainer ─▶ mp4 + post.md
@@ -8,6 +10,40 @@ topic ─▶ hook-first script ─▶ your cloned voice ─▶ word-timed captio
 ```
 
 Everything runs on this computer: no API keys and no paid services. The music and sound effects are made in code, so nothing is copyrighted.
+
+## Online studio: https://kwentongbayan.vercel.app
+
+Sign in with your email and password (change the password under **Account**). Then:
+
+1. **Bagong reel**: write the topic, pick the style, add notes if you like.
+2. **Approve the script**: about 2 to 5 minutes later the script appears. Pick one of the 3 hooks, edit any line, then press **Approve and make the video**, or ask for a rewrite.
+3. **Download**: about 15 to 45 minutes later you get the video, the thumbnail, 3 titles, the caption and the hashtags, each with a copy button.
+
+**Your PC must be on.** The website runs on Vercel and keeps your reels in Supabase, but the reels themselves are made on this PC (Claude Code, Voicebox, ffmpeg, Chrome). The studio shows **PC online** or **PC offline, last seen …**. Reels you queue while it's off wait and start when it's back. Keep Voicebox open too.
+
+The worker that makes them starts by itself every time you log in to Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1           # install (done once already; safe to repeat)
+powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1 -Remove   # stop starting it
+```
+
+To see what it's doing, open `worker\worker.log`. Only one worker runs at a time: to run it in a window instead, first run `install-startup.ps1 -Remove`, then double-click `worker\start.cmd`. A second copy refuses to start, and the logon task takes over again a minute after the other one stops. The worker only ever takes reels from your own account (`OWNER_ID` in `worker\.env`).
+
+**Where the keys live** (never in git; this repo is public):
+
+| File | Holds |
+|---|---|
+| `worker\.env` | Supabase URL and **secret key**. Only the worker on this PC uses it |
+| `web\.env.local` | Supabase URL and publishable key, for running the website locally. The same two values are set on Vercel |
+| `.env.local` | Supabase database password, for `supabase db push` |
+
+| Online part | What |
+|---|---|
+| `web/` | The website (Next.js on Vercel, project `kwentongbayan`, Root Directory `web`) |
+| `worker/` | Runs on this PC: takes queued reels, runs Claude Code, uploads the video, thumbnail and post kit |
+| `supabase/` | Database table `reels`, storage bucket `reels` (private), auth settings. Only your account can sign in |
+| `brand/thumbnail.html` | The thumbnail: the reel's best frame, the title in gold and the logo |
 
 ## What's here
 
@@ -31,7 +67,7 @@ Everything runs on this computer: no API keys and no paid services. The music an
 
 You don't have a clone yet? Voicebox's preset voices work too, for example `kokoro:am_michael`.
 
-## Use
+## Use in Claude Code
 
 Open a **new** terminal (so it picks up ffmpeg), `cd` here, start `claude`, then:
 
@@ -48,5 +84,6 @@ You can also make silent clips for cutaways with the quick skills, for example `
 ## Notes
 
 - Your user PATH holds `%USERPROFILE%\AppData\Local\Microsoft\WindowsApps` unexpanded, so terminals can't find `winget`. `setup.ps1` works around it. To fix it for good, open *Edit environment variables for your account* and change that entry to `C:\Users\user1\AppData\Local\Microsoft\WindowsApps`.
+- GitHub social preview: upload `brand/kwentong-bayan-github-social-1280x640.png` in the repo's **Settings → General → Social preview**.
 - To update the animation engines: `cd claude-animation-skills; git pull`, then run `setup.ps1` again.
 - Tooling makes the video polished; what makes a short travel is the hook and the topic. That's where the skill spends its rules.

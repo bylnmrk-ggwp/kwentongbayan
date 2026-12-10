@@ -1,0 +1,63 @@
+// The Kwentong Bayan worker: takes reels queued on the website and makes them on this PC.
+//   node --env-file=.env index.mjs            keep working (start.cmd and the logon task run this)
+//   node --env-file=.env index.mjs --once     do one job, or nothing, and exit
+import { appendFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createClient } from '@supabase/supabase-js';
+import { supabaseStore } from './lib/store.mjs';
+import { tick } from './lib/stages.mjs';
+import { runClaude } from './lib/claude.mjs';
+import * as media from './lib/media.mjs';
+import { singleInstance } from './lib/lock.mjs';
+
+const { SUPABASE_URL, SUPABASE_SECRET_KEY, OWNER_ID } = process.env;
+if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !OWNER_ID) {
+  console.error('worker/.env needs SUPABASE_URL, SUPABASE_SECRET_KEY and OWNER_ID (the owner account\'s user id)');
+  process.exit(1);
+}
+const root = process.env.PROJECT_ROOT || fileURLToPath(new URL('..', import.meta.url));
+const LOG = fileURLToPath(new URL('worker.log', import.meta.url));
+const log = (...parts) => {
+  const line = `${new Date().toISOString()} ${parts.join(' ')}\n`;
+  process.stdout.write(line);
+  appendFileSync(LOG, line);
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const store = supabaseStore(createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } }), { owner: OWNER_ID });
+const claude = async (prompt, { stage }) => {
+  log(`claude: ${stage} started`);
+  const res = await runClaude(prompt, { cwd: root, stage });
+  log(`claude: exited with code ${res.code}`);
+  return res;
+};
+const deps = { store, claude, media, root };
+
+try {
+  await singleInstance();
+} catch (e) {
+  log(`not started: ${e.message}`);
+  process.exit(1);    // the logon task retries every minute, so it takes over once the other worker stops
+}
+log(`worker started in ${root}`);
+const recovered = await store.recover();
+if (recovered) log(`put ${recovered} interrupted reel(s) back in line`);
+
+if (process.argv.includes('--once')) {
+  log(`once: ${await tick(deps)}`);
+  process.exit(0);
+}
+
+// The website shows "PC online" while this beats; a render can take most of an hour, so it runs on its own timer.
+setInterval(() => store.heartbeat().catch(e => log('heartbeat failed:', e.message)), 30_000);
+
+for (;;) {
+  try {
+    const did = await tick(deps);
+    if (did === 'idle') await sleep(15_000);
+    else log(`${did} job finished`);
+  } catch (e) {
+    log('error:', e.message);
+    await sleep(15_000);
+  }
+}

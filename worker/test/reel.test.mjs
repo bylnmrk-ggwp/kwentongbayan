@@ -1,0 +1,80 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt } from '../lib/reel.mjs';
+
+const ID = 'abcdef12-3456-7890-abcd-ef1234567890';
+const lines = n => Array.from({ length: n }, (_, i) => `Sentence number ${i + 1}.`);
+const post = (o = {}) => ({ titles: ['A', 'B', 'C'], caption: 'Alam mo ba?', hashtags: ['#kwentongbayan', '#alamat', '#pinoy'],
+  cover_time: 12.5, thumbnail_text: 'Alamat ng Pinya', ...o });
+
+test('slugFor keeps readable ascii words and the id prefix', () => {
+  assert.equal(slugFor('Alamat ng Pinya!', ID), 'alamat-ng-pinya-abcdef');
+  assert.equal(slugFor('Ang Señorita ng Bundok', ID), 'ang-senorita-ng-bundok-abcdef');
+});
+
+test('slugFor falls back to "reel" when nothing readable is left', () => {
+  assert.equal(slugFor('🔥🔥', 'abcdef12'), 'reel-abcdef');
+});
+
+test('slugFor caps long topics', () => {
+  const s = slugFor('x'.repeat(30) + ' ' + 'y'.repeat(49), ID);
+  assert.ok(s.length <= 47, s);
+  assert.match(s, /^[a-z0-9-]+-abcdef$/);
+  assert.doesNotMatch(s, /--/);
+});
+
+test('validateDraft accepts 3 hooks and 6 to 20 lines', () => {
+  const d = validateDraft({ hooks: ['h1', 'h2', 'h3'], script: lines(8) });
+  assert.deepEqual(d.hooks, ['h1', 'h2', 'h3']);
+  assert.equal(d.script.length, 8);
+});
+
+test('validateDraft names what is wrong', () => {
+  assert.throws(() => validateDraft({ hooks: ['h1', 'h2'], script: lines(8) }), { message: 'draft: need 3 hooks' });
+  assert.throws(() => validateDraft({ hooks: ['h1', 'h2', 'h3'], script: ['a', 'b', ' ', 'd', 'e', 'f'] }),
+    { message: 'draft: script line 3 is empty' });
+  assert.throws(() => validateDraft({ hooks: ['h1', 'h2', 'h3'], script: lines(3) }), { message: 'draft: need 6 to 20 script lines, got 3' });
+  assert.throws(() => validateDraft({ error: 'Not a Filipino story' }), { message: 'draft: Not a Filipino story' });
+});
+
+test('validatePost accepts a complete post kit', () => {
+  assert.deepEqual(validatePost(post()), post());
+});
+
+test('validatePost names what is wrong', () => {
+  assert.throws(() => validatePost(post({ titles: ['A', 'B'] })), { message: 'post: need 3 titles' });
+  assert.throws(() => validatePost(post({ titles: ['A', 'x'.repeat(71), 'C'] })), { message: 'post: title 2 is longer than 70 characters' });
+  assert.throws(() => validatePost(post({ caption: ' ' })), { message: 'post: caption is empty' });
+  assert.throws(() => validatePost(post({ hashtags: ['#a', 'b', '#c'] })), { message: 'post: hashtag 2 must start with #' });
+  assert.throws(() => validatePost(post({ hashtags: ['#a', '#b'] })), { message: 'post: need 3 to 5 hashtags, got 2' });
+  assert.throws(() => validatePost(post({ cover_time: -1 })), { message: 'post: cover_time must be a number of seconds' });
+  assert.throws(() => validatePost(post({ thumbnail_text: 'one two three four five six seven' })),
+    { message: 'post: thumbnail_text must be 1 to 6 words' });
+});
+
+test('scriptPrompt carries the topic, engine and draft path, and runs unattended', () => {
+  const r = { id: ID, slug: 'alamat-ng-pinya-abcdef', topic: 'Alamat ng Pinya', engine: 'stick-figure', notes: 'para sa mga bata' };
+  const p = scriptPrompt(r, 'reels/_drafts/alamat-ng-pinya-abcdef.json');
+  for (const s of ['Alamat ng Pinya', 'stick-figure', 'reels/_drafts/alamat-ng-pinya-abcdef.json', 'para sa mga bata',
+    'Do not ask questions', '.claude/skills/viral-short/SKILL.md']) assert.ok(p.includes(s), s);
+  assert.ok(!p.includes('feedback'), 'a first draft has no feedback section');
+});
+
+test('scriptPrompt on a revise carries the feedback and the current script', () => {
+  const r = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '', feedback: 'Mas nakakatakot sana', script: ['Line one.', 'Line two.'] };
+  const p = scriptPrompt(r, 'reels/_drafts/s.json');
+  for (const s of ['Mas nakakatakot sana', 'Line one.', 'Line two.']) assert.ok(p.includes(s), s);
+});
+
+test('renderPrompt carries every approved line verbatim and the blocker file', () => {
+  const script = ['Alam mo ba kung bakit maraming mata ang pinya?', 'Noong unang panahon, may batang si Pinang.'];
+  const p = renderPrompt({ id: ID, slug: 'alamat-ng-pinya-abcdef', engine: 'zach-d-films', voice: 'Me', script }, 'reels/alamat-ng-pinya-abcdef');
+  for (const s of [...script, 'FAILED.txt', 'reels/alamat-ng-pinya-abcdef/alamat-ng-pinya-abcdef.mp4', 'post.json', 'zach-d-films',
+    'Voice: Me', 'thumbnail_text', 'cover_time']) assert.ok(p.includes(s), s);
+});
+
+test("renderPrompt passes the owner's notes on to the render, and says when there are none", () => {
+  const base = { id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Line one.'] };
+  assert.ok(renderPrompt({ ...base, notes: 'Use the stand-in voice this time.' }, 'reels/s').includes("Owner's notes: Use the stand-in voice this time."));
+  assert.ok(renderPrompt({ ...base, notes: '  ' }, 'reels/s').includes("Owner's notes: none"));
+});

@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { claudeArgs } from '../lib/claude.mjs';
+
+const after = (args, flag) => args[args.indexOf(flag) + 1];
+
+test('the script stage reads and searches the web, writes only drafts, and has no shell', () => {
+  const a = claudeArgs('script');
+  assert.ok(!a.includes('bypassPermissions'));
+  assert.equal(after(a, '--permission-mode'), 'dontAsk');
+  const tools = after(a, '--tools').split(',');
+  assert.ok(!tools.includes('Bash') && !tools.includes('PowerShell'), tools.join());
+  for (const t of ['Read', 'WebSearch', 'WebFetch', 'Write']) assert.ok(tools.includes(t), t);
+  const allowed = after(a, '--allowedTools').split(',');
+  assert.ok(allowed.includes('Edit(./reels/_drafts/**)'));
+  assert.ok(!allowed.some(t => t === 'Edit' || t === 'Write'), 'file writes are limited to the drafts folder');
+  const denied = after(a, '--disallowedTools').split(',');
+  for (const d of ['Read(./**/.env)', 'Read(./**/.env.*)']) assert.ok(denied.includes(d), `the secret files are unreadable: ${d}`);
+});
+
+test('the render stage keeps full rights (it records, animates and renders)', () => {
+  const a = claudeArgs('render');
+  assert.equal(after(a, '--permission-mode'), 'bypassPermissions');
+  assert.ok(!a.includes('--tools'));
+});
+
+test('both run headless with JSON output', () => {
+  for (const s of ['script', 'render']) {
+    const a = claudeArgs(s);
+    assert.equal(a[0], '-p');
+    assert.equal(after(a, '--output-format'), 'json');
+  }
+  assert.throws(() => claudeArgs('other'), /stage/);
+});

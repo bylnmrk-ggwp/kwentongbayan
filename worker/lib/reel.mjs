@@ -1,0 +1,76 @@
+// What the worker knows about a reel: its folder name, what Claude must hand back, and what Claude is asked.
+
+export function slugFor(topic, id) {
+  const words = String(topic).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  return `${words || 'reel'}-${String(id).slice(0, 6)}`;
+}
+
+const nonEmpty = s => typeof s === 'string' && s.trim() !== '';
+
+export function validateDraft(obj) {
+  if (obj && typeof obj.error === 'string') throw new Error(`draft: ${obj.error}`);
+  const { hooks, script } = obj ?? {};
+  if (!Array.isArray(hooks) || hooks.length !== 3) throw new Error('draft: need 3 hooks');
+  hooks.forEach((h, i) => { if (!nonEmpty(h)) throw new Error(`draft: hook ${i + 1} is empty`); });
+  const n = Array.isArray(script) ? script.length : 0;
+  if (n < 6 || n > 20) throw new Error(`draft: need 6 to 20 script lines, got ${n}`);
+  script.forEach((l, i) => { if (!nonEmpty(l)) throw new Error(`draft: script line ${i + 1} is empty`); });
+  return { hooks: hooks.map(h => h.trim()), script: script.map(l => l.trim()) };
+}
+
+export function validatePost(obj) {
+  const { titles, caption, hashtags, cover_time, thumbnail_text } = obj ?? {};
+  if (!Array.isArray(titles) || titles.length !== 3) throw new Error('post: need 3 titles');
+  titles.forEach((t, i) => {
+    if (!nonEmpty(t)) throw new Error(`post: title ${i + 1} is empty`);
+    if (t.trim().length > 70) throw new Error(`post: title ${i + 1} is longer than 70 characters`);
+  });
+  if (!nonEmpty(caption)) throw new Error('post: caption is empty');
+  const n = Array.isArray(hashtags) ? hashtags.length : 0;
+  if (n < 3 || n > 5) throw new Error(`post: need 3 to 5 hashtags, got ${n}`);
+  hashtags.forEach((h, i) => { if (!nonEmpty(h) || !h.trim().startsWith('#')) throw new Error(`post: hashtag ${i + 1} must start with #`); });
+  if (typeof cover_time !== 'number' || !Number.isFinite(cover_time) || cover_time < 0) throw new Error('post: cover_time must be a number of seconds');
+  const words = nonEmpty(thumbnail_text) ? thumbnail_text.trim().split(/\s+/).length : 0;
+  if (words < 1 || words > 6) throw new Error('post: thumbnail_text must be 1 to 6 words');
+  return { titles: titles.map(t => t.trim()), caption: caption.trim(), hashtags: hashtags.map(h => h.trim()), cover_time,
+    thumbnail_text: thumbnail_text.trim() };
+}
+
+const SKILL = '.claude/skills/viral-short/SKILL.md';
+const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
+
+export function scriptPrompt(reel, draftPath) {
+  const revise = reel.feedback
+    ? `\nThe owner sent back the last script with this feedback:\n${reel.feedback}\n\nThe last script was:\n${JSON.stringify(reel.script ?? [], null, 1)}\n\nWrite a new version that follows the feedback.\n`
+    : '';
+  return `You are the Kwentong Bayan worker. Read ${SKILL} and follow it for the Kwentong Bayan channel, but only its steps 2 and 3 (topic and script).
+
+Topic: ${reel.topic}
+Style (engine): ${reel.engine}
+Owner's notes: ${reel.notes?.trim() || 'none'}
+${revise}
+Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
+Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]} with 6 to 20 sentences and 85 to 110 words in total.
+Stop after writing that file: do not create the reel folder, record a voiceover or render.
+${UNATTENDED} If this topic can't become a Kwentong Bayan script, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
+}
+
+export function renderPrompt(reel, dir) {
+  const voice = reel.voice?.trim() || "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael";
+  return `You are the Kwentong Bayan worker. Read ${SKILL} and follow it for the Kwentong Bayan channel from step 4 (reel folder and voiceover) to step 7 (post kit). The owner approved the script on the website.
+
+Engine: ${reel.engine}
+Voice: ${voice}
+Owner's notes: ${reel.notes?.trim() || 'none'}
+Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
+
+script.json must be exactly these lines, in this order, word for word:
+${JSON.stringify(reel.script, null, 1)}
+
+Name the finished video ${dir}/${reel.slug}.mp4.
+Write ${dir}/post.md as step 7 says, and ${dir}/post.json in Taglish:
+{"titles": ["3 titles, 60 characters or fewer"], "caption": "1 to 2 lines ending in a question", "hashtags": ["#kwentongbayan", "3 to 5 in total"], "cover_time": <seconds of the most striking frame>, "thumbnail_text": "<2 to 4 words for the thumbnail>"}
+
+${UNATTENDED} If anything blocks you (for example Voicebox is not reachable, or a render keeps failing), write the reason to ${dir}/FAILED.txt and stop.`;
+}
