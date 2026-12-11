@@ -248,7 +248,15 @@ test("a longer reel's video replaces the skill's 30 to 40 s limits with the owne
 test("every reel's caption opens with a hook of its own, not only the story's title", () => {
   const p = renderPrompt({ id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Isa.'] }, 'reels/s');
   assert.match(p, /The caption's first line is a hook of its own[^\n]*a question or a startling moment from the story, never only its title/);
+  assert.match(p, /"first_comment": "[^"]*the page pins as its first comment[^"]*"/);
   assert.doesNotMatch(p, /EPISODE/, 'a single story has no episode');
+});
+
+test('validatePost keeps the question to pin as the first comment; a post kit without one still passes', () => {
+  assert.equal(validatePost(post({ first_comment: '  Ikaw, kanino ka kakampi? ' })).first_comment, 'Ikaw, kanino ka kakampi?');
+  assert.equal('first_comment' in validatePost(post()), false);
+  assert.equal('first_comment' in validatePost(post({ first_comment: ' ' })), false);
+  assert.equal('first_comment' in validatePost(post({ first_comment: 3 })), false);
 });
 
 test('validateDraft takes as many lines as the length allows', () => {
@@ -278,7 +286,8 @@ test('a later episode gets the scripts before it as data, continues the story an
   assert.ok(p.includes('"script":["Una.","Ikalawa."]'), 'Episode 1 is there word for word');
   assert.equal(p.split('</earlier_episodes>').length, 2, "an episode's own text can't close the block");
   assert.match(p, /Continue the story from where Episode 2 stopped; don't tell it again/);
-  assert.match(p, /sums up the story so far in one short sentence/);
+  assert.match(p, /The line after the hook moves this episode forward, not a recap/);
+  assert.match(p, /never a separate "Sa nakaraang episode…" summary/);
   assert.match(p, /Keep the characters, their names and the setting/);
   assert.match(p, /makes viewers want Episode 4/);
   assert.match(p, /If the notes say it is the last episode, end the story with its lesson/);

@@ -40,6 +40,10 @@ export function compactPage({ page, reels }, prev = null) {
   return { followers: page.followers ?? null, plays, reels: out };
 }
 
-// Due when the last saved snapshot, and the last try (which may have failed), are both an hour old or more.
+// A failed read is tried again this much later: the PC's internet drops for minutes at a time, and an hour's wait
+// after each drop left the dashboard empty for hours.
+const RETRY = 10 * 60_000;
+
+// Due when the last saved snapshot is an hour old or more, and the last try (which may have failed) 10 minutes old.
 export const statsDue = (now, savedAt, triedAt) =>
-  (!savedAt || now - Date.parse(savedAt) >= HOUR) && (!triedAt || now - triedAt >= HOUR);
+  (!savedAt || now - Date.parse(savedAt) >= HOUR) && (!triedAt || now - triedAt >= RETRY);

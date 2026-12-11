@@ -12,6 +12,7 @@ import { ActionButton } from '@/components/ActionButton';
 import { NextEpisode } from '@/components/NextEpisode';
 import { FolderPicker } from '@/components/Folders';
 import Link from 'next/link';
+import { postedToday, postingPace, type ReelStat } from '@/lib/dashboard';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
@@ -157,6 +158,9 @@ async function Done({ reel }: { reel: Reel }) {
         <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
         <a href={postFile} className="btn-ghost">⬇ Download post kit</a>
       </div>
+      <Suspense fallback={null}>
+        <PostingPace />
+      </Suspense>
 
       {post && (
         <div className="card space-y-5">
@@ -178,6 +182,16 @@ async function Done({ reel }: { reel: Reel }) {
               <CopyButton text={post.caption} />
             </div>
           </section>
+          {post.first_comment && (
+            <section className="space-y-2">
+              <h2 className="font-serif text-lg font-bold text-gold">Unang comment (i-pin)</h2>
+              <p className="text-xs text-cream/50">Pagka-post, i-comment ito sa reel mo at i-pin, para may masagot agad ang nanonood.</p>
+              <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
+                <p className="whitespace-pre-wrap">{post.first_comment}</p>
+                <CopyButton text={post.first_comment} />
+              </div>
+            </section>
+          )}
           <section className="space-y-2">
             <h2 className="font-serif text-lg font-bold text-gold">Hashtags</h2>
             <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
@@ -189,5 +203,26 @@ async function Done({ reel }: { reel: Reel }) {
         </div>
       )}
     </div>
+  );
+}
+
+// Read once per request, after the request's cookies (createClient).
+const clock = () => Date.now();
+const time = new Intl.DateTimeFormat('en-PH', { timeStyle: 'short', timeZone: 'Asia/Manila' });
+
+// How many reels went up in the last 24 hours, said right by the download buttons where the owner is about to post:
+// past 3 a day, Facebook shows the next ones to fewer people.
+async function PostingPace() {
+  const supabase = await createClient();
+  const now = clock();
+  const { data } = await supabase.from('page_stats').select('taken_at,reels').not('reels', 'is', null)
+    .order('taken_at', { ascending: false }).limit(1).maybeSingle();
+  const pace = postingPace(data ? postedToday(data.reels as ReelStat[], now).length : null);
+  return (
+    <p role={pace.warn ? 'alert' : undefined}
+      className={`rounded-lg border p-3 text-sm ${pace.warn ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 text-cream/70'}`}>
+      {pace.warn ? '⚠ ' : '📅 '}{pace.text}
+      {data && <span className="block text-xs text-cream/45">Ayon sa basa ng page, {time.format(new Date(data.taken_at))}.</span>}
+    </p>
   );
 }

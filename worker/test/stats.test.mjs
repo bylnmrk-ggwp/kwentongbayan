@@ -38,13 +38,14 @@ test('compactPage falls back when Facebook leaves a number out', () => {
   assert.equal(s.followers, null);
 });
 
-test('a snapshot is due when the last one, and the last try, are an hour old', () => {
+test('a snapshot is due an hour after the last one, and a failed try is tried again 10 minutes later', () => {
   const now = Date.parse('2026-12-11T10:00:00Z');
   assert.equal(statsDue(now, null, null), true, 'the first one');
   assert.equal(statsDue(now, '2026-12-11T09:01:00Z', null), false, '59 minutes ago');
   assert.equal(statsDue(now, '2026-12-11T09:00:00Z', null), true, 'an hour ago');
-  assert.equal(statsDue(now, '2026-12-11T08:00:00Z', now - 30 * 60_000), false, 'a failed try half an hour ago waits');
-  assert.equal(statsDue(now, null, now - 3_600_000), true, 'and tries again after an hour');
+  assert.equal(statsDue(now, '2026-12-11T09:01:00Z', now - 59 * 60_000), false, 'a try that saved waits the hour');
+  assert.equal(statsDue(now, '2026-12-11T08:00:00Z', now - 5 * 60_000), false, 'a failed try 5 minutes ago waits');
+  assert.equal(statsDue(now, null, now - 10 * 60_000), true, 'and tries again after 10 minutes: the internet drops for minutes');
 });
 
 // Two reels as compactPage writes them, for the snapshot before.

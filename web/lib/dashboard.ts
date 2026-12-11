@@ -63,10 +63,25 @@ export type Fix = { kind: 'too_many' | 'watch' | 'hook' | 'comments'; text: stri
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
+// The reels posted in the 24 hours before now.
+export const postedToday = (reels: ReelStat[], now: number) => reels.filter(r => r.posted && now - Date.parse(r.posted) < 24 * HOUR);
+
+// The note by a finished reel's download buttons, said when the owner is about to post: how many reels went up in the
+// last 24 hours (from the latest reading), against the limit. null: no reading yet, so only the rule.
+export function postingPace(count: number | null): { warn: boolean; text: string } {
+  if (count === null) {
+    return { warn: false, text: `Hanggang ${MAX_POSTS_A_DAY} reel bawat araw, mga 4 na oras ang pagitan: kapag sobra, binabawasan ng Facebook ang pagpapakita.` };
+  }
+  if (count >= MAX_POSTS_A_DAY) {
+    return { warn: true, text: `${count} reel na ang na-post sa nakaraang 24 oras. I-schedule ito para bukas (sa Meta Business Suite), mga 4 na oras ang pagitan: kapag lampas sa ${MAX_POSTS_A_DAY} bawat araw, binabawasan ng Facebook ang pagpapakita.` };
+  }
+  return { warn: false, text: `${count} sa ${MAX_POSTS_A_DAY} reel sa nakaraang 24 oras. Mag-iwan ng mga 4 na oras sa pagitan ng mga post.` };
+}
+
 // What to fix, from the latest snapshot's reels: each rule names the reels it is about.
 export function fixes(reels: ReelStat[], now: number): Fix[] {
   const out: Fix[] = [];
-  const today = reels.filter(r => r.posted && now - Date.parse(r.posted) < 24 * HOUR);
+  const today = postedToday(reels, now);
   if (today.length > MAX_POSTS_A_DAY) {
     out.push({ kind: 'too_many', reels: today.map(r => r.title),
       text: `${today.length} reel ang na-post sa nakaraang 24 oras. Hanggang ${MAX_POSTS_A_DAY} lang bawat araw: kapag sobra, binabawasan ng Facebook ang pagpapakita sa mga sumunod.` });
@@ -87,7 +102,7 @@ export function fixes(reels: ReelStat[], now: number): Fix[] {
   const rate = perThousand(comments, plays);
   if (rate !== null && rate < FEW_COMMENTS) {
     out.push({ kind: 'comments', reels: [],
-      text: `${rate.toFixed(1)} comment lang bawat 1,000 plays: tapusin ang caption sa tanong para sa nanonood (hal. "Ikaw, maniniwala ka ba?").` });
+      text: `${rate.toFixed(1)} comment lang bawat 1,000 plays: pagka-post, i-pin bilang unang comment ang isang tanong (nasa "Unang comment" ng post kit), at sagutin ang bawat comment sa unang oras: mas ipinapakita ng Facebook ang reel na may usapan.` });
   }
   return out;
 }

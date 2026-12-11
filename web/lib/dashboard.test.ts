@@ -1,7 +1,7 @@
 // node --test lib/dashboard.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, comparable, watched, holdAt, fixes, perThousand, gained, top, watchRanking, byPostHour, WEAK_WATCH, type ReelStat } from './dashboard.ts';
+import { change, comparable, watched, holdAt, fixes, perThousand, gained, top, watchRanking, byPostHour, postedToday, postingPace, WEAK_WATCH, type ReelStat } from './dashboard.ts';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
 const H = 3_600_000;
@@ -78,7 +78,22 @@ test('fixes flags too many posts, weak watch time, weak hooks (under 60% left at
   assert.deepEqual(by('hook')?.reels, ['C']);
   assert.equal(fixes([reel({ seconds: 10, retention: [1, 1, 1, 1, 0.9, 0.8, 0.65, 0.6, 0.5, 0.4, 0.3] })], NOW).length, 0, '65% at 6 s is fine');
   assert.ok(by('comments'), '4 comments in 5,000 plays is fewer than 1 per 1,000');
+  assert.match(by('comments')!.text, /i-pin bilang unang comment/, 'the caption already ends in a question: the advice is the pinned one');
   assert.equal(f.length, 4);
+});
+
+test('postedToday counts the reels posted in the last 24 hours', () => {
+  const reels = [reel({ posted: ago(1) }), reel({ posted: ago(23.9) }), reel({ posted: ago(24.1) }), reel({ posted: null })];
+  assert.equal(postedToday(reels, NOW).length, 2);
+});
+
+test('postingPace warns from the 3rd post in 24 hours, and says the limit before', () => {
+  assert.equal(postingPace(null).warn, false, 'no reading yet: only the rule');
+  assert.match(postingPace(null).text, /Hanggang 3 reel bawat araw/);
+  assert.equal(postingPace(1).warn, false);
+  assert.match(postingPace(1).text, /1 sa 3 reel/);
+  assert.equal(postingPace(3).warn, true);
+  assert.match(postingPace(15).text, /15 reel na ang na-post[^]*I-schedule ito/);
 });
 
 test('fixes stays quiet when the page is doing fine', () => {
