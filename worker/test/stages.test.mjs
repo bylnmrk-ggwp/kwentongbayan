@@ -362,3 +362,67 @@ test("script stage: a reel with the owner's own style keeps it and its folder na
   assert.equal(store.rows[0].slug, 'alamat-ng-pinya-abcdef');
   assert.equal(store.rows[0].title, undefined);
 });
+
+test('script stage: a longer reel may have more lines', async () => {
+  const store = memoryStore([reelRow({ length: '60s' })]);
+  const script = Array.from({ length: 26 }, (_, i) => `Linya ${i + 1}.`);
+  await runScriptStage(store.rows[0], { store, claude: fakeClaude(writeDraft({ hooks: ['h1', 'h2', 'h3'], script, title: 'Alamat ng Pinya' })), root });
+  assert.equal(store.rows[0].status, 'script_ready', store.rows[0].error);
+  assert.equal(store.rows[0].script.length, 26);
+});
+
+test('script stage: a later episode is written from the ones before it, keeps the story name, and its folder says the episode', async () => {
+  const SERIES = '11111111-2222-3333-4444-555555555555';
+  const store = memoryStore([
+    reelRow({ id: SERIES, created_at: '2026-12-09T00:00:00Z', status: 'done', title: 'Ang Lihim ni Lola', series: SERIES, episode: 1, script: ['Unang episode.'] }),
+    reelRow({ id: 'other', created_at: '2026-12-08T00:00:00Z', status: 'done', title: 'Alamat ng Pinya' }),
+    reelRow({ topic: 'Ang Lihim ni Lola', title: 'Ang Lihim ni Lola', series: SERIES, episode: 2 }),
+  ]);
+  const claude = fakeClaude(prompt => {
+    const path = prompt.match(/reels\/_drafts\/[a-z0-9-]+\.json/)[0];
+    mkdirSync(join(root, 'reels', '_drafts'), { recursive: true });
+    writeFileSync(join(root, path), JSON.stringify({ hooks: ['h1', 'h2', 'h3'], script: LINES, title: 'Ibang Pangalan' }));
+  });
+  await runScriptStage(store.rows[2], { store, claude, root });
+  const reel = store.rows[2];
+  assert.equal(reel.status, 'script_ready', reel.error);
+  assert.equal(reel.title, 'Ang Lihim ni Lola', 'the story keeps its name across episodes');
+  assert.equal(reel.slug, 'ep2-ang-lihim-ni-lola-abcdef');
+  assert.ok(claude.prompts[0].includes('"script":["Unang episode."]'), 'Episode 1 reaches the prompt');
+  assert.match(claude.prompts[0], /already has[^\n]*\n- Alamat ng Pinya\n(?!- )/, "the story's own episodes are not past stories to avoid");
+});
+
+test("script stage: Episode 1's folder says the episode too", async () => {
+  const store = memoryStore([reelRow({ series: ID, episode: 1 })]);
+  const claude = fakeClaude(prompt => {
+    const path = prompt.match(/reels\/_drafts\/[a-z0-9-]+\.json/)[0];
+    mkdirSync(join(root, 'reels', '_drafts'), { recursive: true });
+    writeFileSync(join(root, path), JSON.stringify({ hooks: ['h1', 'h2', 'h3'], script: LINES, title: 'Ang Lihim ni Lola' }));
+  });
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.equal(store.rows[0].slug, 'ep1-ang-lihim-ni-lola-abcdef');
+  assert.equal(store.rows[0].title, 'Ang Lihim ni Lola');
+});
+
+test('script stage: if the earlier episodes cannot be read, the reel fails instead of losing the story', async () => {
+  const store = memoryStore([reelRow({ title: 'T', series: 'x', episode: 2 })]);
+  store.episodes = async () => { throw new Error('episodes: fetch failed'); };
+  const claude = fakeClaude();
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.equal(store.rows[0].status, 'failed');
+  assert.match(store.rows[0].error, /episodes: fetch failed/);
+  assert.equal(claude.prompts.length, 0);
+});
+
+test('render stage: a longer reel gets more time to make and is shrunk for its length', async () => {
+  for (const [length, minutes] of [[undefined, 60], ['long', 240]]) {
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, length })]);
+    const opts = [];
+    const claude = async (prompt, o) => { opts.push(o); writeRender()(); return { code: 0, output: '' }; };
+    const media = fakeMedia({ seconds: 150 });
+    await runRenderStage(store.rows[0], { store, claude, media, root });
+    assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+    assert.equal(opts[0].timeoutMs, minutes * 60_000, length ?? 'short');
+    assert.equal(media.calls.find(c => c[0] === 'compress')[3], 150, 'compress is told how long the reel is');
+  }
+});

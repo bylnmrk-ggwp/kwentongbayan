@@ -26,9 +26,9 @@ const log = (...parts) => {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const store = supabaseStore(createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } }), { owner: OWNER_ID });
-const claude = async (prompt, { stage }) => {
+const claude = async (prompt, { stage, timeoutMs }) => {
   log(`claude: ${stage} started`);
-  const res = await runClaude(prompt, { cwd: root, stage });
+  const res = await runClaude(prompt, { cwd: root, stage, timeoutMs });
   log(`claude: exited with code ${res.code}`);
   return res;
 };

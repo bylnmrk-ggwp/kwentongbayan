@@ -24,9 +24,9 @@ const badge: Record<string, string> = {
 
 async function Studio() {
   const supabase = await createClient();
-  const { data } = await supabase.from('reels').select('id,created_at,topic,title,engine,status,post,duration,step,step_times')
+  const { data } = await supabase.from('reels').select('id,created_at,topic,title,engine,status,post,duration,step,step_times,length,episode')
     .order('created_at', { ascending: false }).limit(100);
-  const reels = (data ?? []) as Pick<Reel, 'id' | 'created_at' | 'topic' | 'title' | 'engine' | 'status' | 'post' | 'duration' | 'step' | 'step_times'>[];
+  const reels = (data ?? []) as Pick<Reel, 'id' | 'created_at' | 'topic' | 'title' | 'engine' | 'status' | 'post' | 'duration' | 'step' | 'step_times' | 'length' | 'episode'>[];
   const done = reels.filter(r => r.status === 'done');
   const { data: signed } = done.length
     ? await supabase.storage.from('reels').createSignedUrls(done.map(r => `${r.id}/thumbnail.jpg`), 3600)
@@ -49,11 +49,14 @@ async function Studio() {
                   ? <img src={thumbs.get(r.id)} alt="" className="h-28 w-16 shrink-0 rounded-md object-cover" />
                   : <div className="flex h-28 w-16 shrink-0 items-center justify-center rounded-md bg-night/80 text-2xl">🌙</div>}
                 <div className="min-w-0 space-y-1">
-                  <p className="line-clamp-2 font-semibold">{r.post?.titles[0] ?? r.title ?? r.topic}</p>
+                  <p className="line-clamp-2 font-semibold">
+                    {r.episode && !r.post && <span className="mr-1.5 text-gold">EP {r.episode}</span>}
+                    {r.post?.titles[0] ?? r.title ?? r.topic}
+                  </p>
                   <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${badge[r.status] ?? 'bg-white/10 text-cream/70'}`}>
                     {STATUS_LABEL[r.status]}
                   </span>
-                  {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} />}
+                  {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} length={r.length} />}
                   <p className="text-xs text-cream/45">{when.format(new Date(r.created_at))}</p>
                 </div>
               </Link>

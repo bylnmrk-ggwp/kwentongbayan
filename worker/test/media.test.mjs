@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { compress, still, duration, thumbnail, measureThumbnail, WATERMARK } from '../lib/media.mjs';
+import { compress, still, duration, thumbnail, measureThumbnail, WATERMARK, videoKbps } from '../lib/media.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'kb-media-'));
 const src = join(dir, 'src.mp4');
@@ -86,4 +86,22 @@ test('a short title stays big', async () => {
   await still(src, 1, join(dir, 'cover.jpg'));
   const m = await measureThumbnail(join(dir, 'cover.jpg'), 'Kapre');
   assert.equal(m.fontSize, 150);
+});
+
+test('a short reel keeps the full bitrate; a long one gets less, so it stays under the 50 MB upload limit', () => {
+  assert.equal(videoKbps(35), 3500);
+  assert.equal(videoKbps(90), 3500);
+  for (const s of [100, 150, 180, 240]) {
+    const kbps = videoKbps(s);
+    assert.ok(kbps < 3500, `${s} s`);
+    assert.ok(((kbps + 128) * 1000 / 8) * s <= 45e6, `${s} s fits in 45 MB`);
+  }
+  assert.equal(videoKbps(180), 1872);
+});
+
+test('compress shrinks a long reel to the bitrate its length allows', async () => {
+  const out = join(dir, 'long.mp4');
+  await compress(src, out, 3 * 100);                // 3 s of test video, sized as if it ran 300 s
+  const bits = statSync(out).size * 8;
+  assert.ok(bits / 3 < 1.6 * (videoKbps(300) + 128) * 1000, `${Math.round(bits / 3000)} kbps`);
 });

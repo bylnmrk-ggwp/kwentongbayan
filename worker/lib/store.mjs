@@ -38,11 +38,20 @@ export function supabaseStore(db, { owner } = {}) {
     },
 
     // The stories of the owner's other reels, newest first (the one Claude chose, else the owner's topic), so Claude
-    // doesn't choose one again. Failed reels don't count: their story was never made.
-    async pastStories(except) {
-      const rows = must(await reels().select('topic,title').eq('owner', owner).neq('id', except).neq('status', 'failed')
-        .order('created_at', { ascending: false }).limit(100), 'pastStories');
+    // doesn't choose one again. Failed reels don't count: their story was never made. Nor do the other episodes of
+    // the story this reel continues.
+    async pastStories(except, series = null) {
+      let q = reels().select('topic,title').eq('owner', owner).neq('id', except).neq('status', 'failed');
+      if (series) q = q.or(`series.is.null,series.neq.${series}`);
+      const rows = must(await q.order('created_at', { ascending: false }).limit(100), 'pastStories');
       return rows.map(r => r.title || r.topic);
+    },
+
+    // The episodes of a story before episode `before`, oldest first, with the scripts the owner approved; an episode
+    // with no script yet is left out.
+    async episodes(series, before) {
+      return must(await reels().select('episode,title,script').eq('owner', owner).eq('series', series).lt('episode', before)
+        .not('script', 'is', null).order('episode'), 'episodes');
     },
 
     async upload(objectPath, localFile, contentType) {

@@ -7,7 +7,7 @@ const now = () => Date.now();
 const MARK = { done: '✓', now: '●', next: '○' } as const;
 const SAY = { done: 'Done: ', now: 'Now: ', next: 'Next: ' } as const;
 
-type Props = { step: Reel['step']; times: Reel['step_times'] };
+type Props = { step: Reel['step']; times: Reel['step_times']; length?: Reel['length'] };
 
 function Bar({ percent, className }: { percent: number; className: string }) {
   return (
@@ -19,8 +19,8 @@ function Bar({ percent, className }: { percent: number; className: string }) {
 }
 
 // The reel page: each step, the bar, the percent and about how long is left.
-export function RenderProgress({ step, times }: Props) {
-  const p = renderProgress(step, times, now());
+export function RenderProgress({ step, times, length }: Props) {
+  const p = renderProgress(step, times, now(), length);
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -51,8 +51,8 @@ export function RenderProgress({ step, times }: Props) {
 }
 
 // The reels list: a thin bar with the percent.
-export function ThinProgress({ step, times }: Props) {
-  const { percent } = renderProgress(step, times, now());
+export function ThinProgress({ step, times, length }: Props) {
+  const { percent } = renderProgress(step, times, now(), length);
   return (
     <div className="flex items-center gap-2">
       <Bar percent={percent} className="h-1.5 w-24" />

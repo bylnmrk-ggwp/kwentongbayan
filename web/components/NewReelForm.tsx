@@ -1,7 +1,7 @@
 'use client';
 import { useActionState } from 'react';
 import { createReel } from '@/app/actions';
-import { ENGINES, LANGUAGES } from '@/lib/reel';
+import { ENGINES, KINDS, LANGUAGES, LENGTHS } from '@/lib/reel';
 
 export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
   const [state, action, pending] = useActionState(createReel, null);
@@ -40,6 +40,30 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
           <label htmlFor="voice" className="label">Voice (optional)</label>
           <input id="voice" name="voice" maxLength={100} defaultValue={v?.voice ?? defaultVoice} className="field"
             placeholder="Blank: the Tagalog storyteller (English: your Voicebox voice)" />
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="length" className="label">Haba</label>
+          <select id="length" name="length" className="field" defaultValue={v?.length ?? 'short'} key={v?.length}
+            aria-describedby="length-hint">
+            {LENGTHS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+          </select>
+          <p id="length-hint" className="mt-1.5 text-xs text-cream/50">
+            Mas mahaba, mas matagal gawin: mga 20 minuto ang 30–45 s, mga 30 ang 1 minuto, 45 ang 1.5 minuto, at
+            isang oras o higit pa ang 2–3 minuto. Sa mahahaba, may bagong tanong o twist kada 15 segundo para hindi umalis
+            ang nanonood.
+          </p>
+        </div>
+        <div>
+          <label htmlFor="kind" className="label">Isang kwento o may episodes</label>
+          <select id="kind" name="kind" className="field" defaultValue={v?.kind ?? 'single'} key={v?.kind} aria-describedby="kind-hint">
+            {KINDS.map(k => <option key={k.value} value={k.value}>{k.label}</option>)}
+          </select>
+          <p id="kind-hint" className="mt-1.5 text-xs text-cream/50">
+            May episodes: Episode 1 muna, na may bitin sa dulo. Pag na-approve mo ang script nito, may button sa reel para
+            gawin ang susunod na episode, na tuloy ang kwento at pareho ang mga tauhan.
+          </p>
         </div>
       </div>
       <div>

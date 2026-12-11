@@ -1,10 +1,12 @@
 // The two jobs the worker does for a reel: write the script, then (once the owner approves it) make the video.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn } from './reel.mjs';
+import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn, lengthOf } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
+// How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale).
+const RENDER_MS = 3_600_000;
 
 // A result is saved again after a short wait if the network drops: a reel must never stay "in progress" because
 // the one write that ends it was lost. Tests pass retryMs: [0, 0, 0].
@@ -90,14 +92,20 @@ export async function runScriptStage(reel, deps) {
     const link = linkIn(`${reel.topic}\n${reel.notes ?? ''}`);
     const source = link ? await heardFrom(link, reel, deps) : null;
     // Only advice for Claude: a hiccup reading them doesn't stop the script.
-    const past = await deps.store.pastStories(reel.id).catch(e => { deps.log?.('past stories:', e.message); return []; });
-    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source, past), { stage: 'script' });
+    const past = await deps.store.pastStories(reel.id, reel.series).catch(e => { deps.log?.('past stories:', e.message); return []; });
+    // A later episode can't be written without the ones before it, so failing to read them fails the reel.
+    const earlier = reel.series && reel.episode > 1 ? await deps.store.episodes(reel.series, reel.episode) : [];
+    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source, past, earlier), { stage: 'script' });
     output = res.output ?? '';
     if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
     if (!existsSync(file)) throw new Error(`draft: Claude did not write ${rel}`);
-    const { hooks, script, engine, title } = validateDraft(readJson(file, `draft: ${rel}`), { auto: reel.engine === 'auto' });
-    // The folder is named after the story the script tells. It doesn't exist yet: the video step creates it.
-    const named = title ? slugFor(title, reel.id) : slug;
+    const draft = validateDraft(readJson(file, `draft: ${rel}`), { auto: reel.engine === 'auto', length: reel.length });
+    const { hooks, script, engine } = draft;
+    // Every episode after the first keeps the story's name.
+    const title = reel.episode > 1 && reel.title ? reel.title : draft.title;
+    // The folder is named after the story the script tells (and the episode). It doesn't exist yet: the video step
+    // creates it.
+    const named = title ? slugFor(reel.episode ? `ep${reel.episode} ${title}` : title, reel.id) : slug;
     await save(deps, reel.id, { status: 'script_ready', slug: named, hooks, script, hook_index: 0, feedback: null, error: null,
       ...(engine && { engine }), ...(title && { title }) });
   } catch (e) {
@@ -117,7 +125,7 @@ export async function runRenderStage(reel, deps) {
     const watch = setInterval(() => steps.reach(renderStep(dir, reel.slug)), deps.progressMs ?? 10_000);
     let res;
     try {
-      res = await claude(renderPrompt(reel, rel), { stage: 'render' });
+      res = await claude(renderPrompt(reel, rel), { stage: 'render', timeoutMs: RENDER_MS * lengthOf(reel).scale });
     } finally {
       clearInterval(watch);
     }
@@ -133,7 +141,7 @@ export async function runRenderStage(reel, deps) {
     steps.mark('upload');
     const seconds = await media.duration(video);
     const upload = join(dir, 'upload.mp4'), cover = join(dir, 'cover.jpg'), thumb = join(dir, 'thumbnail.jpg');
-    await media.compress(video, upload);
+    await media.compress(video, upload, seconds);
     await media.still(video, Math.min(cover_time, Math.max(0, seconds - 0.1)), cover);
     await media.thumbnail(cover, post.thumbnail_text, thumb);
     await store.upload(`${reel.id}/reel.mp4`, upload, 'video/mp4');

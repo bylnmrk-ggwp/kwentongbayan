@@ -1,12 +1,12 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { approveReel, requestChanges } from '@/app/actions';
-import { ENGINES, estimateSeconds, parseStyle, wordCount, type Engine } from '@/lib/reel';
+import { ENGINES, estimateSeconds, lengthOf, parseStyle, wordCount, type Engine, type Length } from '@/lib/reel';
 
 // The script waiting for approval: pick the hook, edit any line, keep or change the style, then approve it or send it
 // back with notes.
-export function ScriptEditor({ id, hooks, script, hookIndex, engine }:
-  { id: string; hooks: string[]; script: string[]; hookIndex: number; engine: Engine }) {
+export function ScriptEditor({ id, hooks, script, hookIndex, engine, length }:
+  { id: string; hooks: string[]; script: string[]; hookIndex: number; engine: Engine; length: Length }) {
   const [lines, setLines] = useState(script);
   const [hook, setHook] = useState(hookIndex);
   const [style, setStyle] = useState(engine === 'auto' ? 'stick-figure' : engine);
@@ -14,6 +14,8 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine }:
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const seconds = estimateSeconds(lines);
+  const { seconds: [lo, hi], lines: [minLines, maxLines] } = lengthOf(length);
+  const off = seconds < lo - 2 || seconds > hi;
 
   const pickHook = (i: number) => {
     setHook(i);
@@ -40,8 +42,8 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine }:
       <div className="card space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-serif text-lg font-bold text-gold">Script</h2>
-          <span className={`text-sm ${seconds < 28 || seconds > 45 ? 'text-[#f0a49b]' : 'text-cream/60'}`}>
-            {wordCount(lines)} words · about {seconds} s {seconds < 28 || seconds > 45 ? '(aim for 30 to 40 s)' : ''}
+          <span className={`text-sm ${off ? 'text-[#f0a49b]' : 'text-cream/60'}`}>
+            {wordCount(lines)} words · about {seconds} s {off ? `(aim for ${lo} to ${hi} s)` : ''}
           </span>
         </div>
         {lines.map((line, i) => (
@@ -52,7 +54,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine }:
               className="field resize-y [field-sizing:content]" />
           </div>
         ))}
-        <p className="text-xs text-cream/50">Clear a line to remove it. 6 to 20 lines.</p>
+        <p className="text-xs text-cream/50">Clear a line to remove it. {minLines} to {maxLines} lines.</p>
         <div>
           <label htmlFor="style" className="label">Style of the video</label>
           <select id="style" value={style} onChange={e => setStyle(parseStyle(e.target.value) ?? 'stick-figure')} className="field">
