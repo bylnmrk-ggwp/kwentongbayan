@@ -141,3 +141,13 @@ test('deleting a folder keeps its reels, now in no folder', { skip }, async () =
   const after = await admin.from('reels').select('id,owner,folder').eq('id', reel.id).single();
   assert.deepEqual(after.data, { id: reel.id, owner: A.id, folder: null });
 });
+
+test("an owner reads only their own page stats and can't write any", { skip }, async () => {
+  assert.ifError((await admin.from('page_stats').insert({ owner: A.id, followers: 24, plays: 1 })).error);
+  assert.equal((await A.client.from('page_stats').select('followers')).data.length, 1);
+  assert.equal((await B.client.from('page_stats').select('followers')).data.length, 0);
+  assert.ok((await A.client.from('page_stats').insert({ followers: 999 })).error, 'the website may not add numbers');
+  await A.client.from('page_stats').update({ followers: 999 }).eq('owner', A.id);
+  await A.client.from('page_stats').delete().eq('owner', A.id);
+  assert.deepEqual((await admin.from('page_stats').select('followers').eq('owner', A.id)).data, [{ followers: 24 }], 'nor change or delete them');
+});

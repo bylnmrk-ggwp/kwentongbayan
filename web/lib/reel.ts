@@ -106,12 +106,16 @@ export function folderView(param: string | string[] | undefined, folders: Folder
 
 // The nightly report on the Facebook page (supabase/migrations/20261211010000_reports.sql), written by the worker.
 export type Suggestion = { topic: string; why: string; length: Length; kind: Kind };
+// The report's niche suggestion: what to keep making, what to try, what to leave for now, and how to win followers.
+export type NichePick = { niche: string; why: string };
+export type NichePlan = { keep: NichePick; try: NichePick; avoid: NichePick | null; followers: string };
 export type Report = {
   id: string;
   created_at: string;
   for_date: string;
   followers: number | null;
   niche: string | null;
+  plan: NichePlan | null;
   body: string | null;
   suggestions: Suggestion[] | null;
   error: string | null;
