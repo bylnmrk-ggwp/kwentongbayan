@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, canContinue, canDelete, cleanScript, parseKind, parseLanguage, parseLength, parseStyle, retryStatus, type Status } from '@/lib/reel';
+import { ENGINES, canContinue, canDelete, cleanScript, parseKind, parseLanguage, parseLength, parseStyle, retryStatus, type Kind, type Status, type Suggestion } from '@/lib/reel';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> } | null;
@@ -54,12 +54,44 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
     : null;
   const values = { topic, engine, language, voice, notes, length, kind };
   if (problem) return { error: problem, values };
-  // Episode 1 of a story told in episodes: the story is named by its first episode's id, so that id is made here.
-  const id = crypto.randomUUID();
-  const series = kind === 'series' ? { series: id, episode: 1 } : {};
   const supabase = await createClient();
+  const { id, error } = await queueReel(supabase, { topic, engine, language, voice, notes, length, kind: kind as Kind });
+  if (error) return { error, values };
+  redirect(`/reels/${id}`);
+}
+
+// Puts a new reel in line for the PC. Episode 1 of a story told in episodes is named by its own id, so that id is
+// made here.
+async function queueReel(supabase: Awaited<ReturnType<typeof createClient>>,
+  r: { topic: string; engine: string; language: string; voice: string; notes: string; length: string; kind: Kind }) {
+  const id = crypto.randomUUID();
+  const series = r.kind === 'series' ? { series: id, episode: 1 } : {};
+  const { topic, engine, language, voice, notes, length } = r;
   const { error } = await supabase.from('reels').insert({ id, topic, engine, language, voice, notes, length, ...series });
-  if (error) return { error: error.message, values };
+  return { id, error: error?.message ?? null };
+}
+
+// The owner closed tonight's report: it stops popping up (it stays on the reports page).
+export async function closeReport(id: string): Promise<FormState> {
+  const supabase = await createClient();
+  const { error } = await supabase.from('reports').update({ seen_at: new Date().toISOString() }).eq('id', id).is('seen_at', null);
+  if (error) return { error: error.message };
+  refresh();
+  return null;
+}
+
+// "Gawin ito": makes one of a report's suggested stories, left to Claude to style ("Ikaw na ang bahala") with the
+// length and kind the report suggested. The suggestion is read from the report itself, not from the browser.
+export async function makeSuggestion(reportId: string, index: number): Promise<FormState> {
+  const supabase = await createClient();
+  const { data: report } = await supabase.from('reports').select('for_date,suggestions').eq('id', reportId).maybeSingle();
+  const s = (report?.suggestions as Suggestion[] | null)?.[index];
+  if (!s || !parseLength(s.length) || !parseKind(s.kind)) return { error: 'This suggestion is no longer there. Reload the page.' };
+  const { id, error } = await queueReel(supabase, { topic: s.topic.slice(0, 300), engine: 'auto', language: 'tagalog',
+    voice: process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? '', notes: `Mula sa report ng ${report!.for_date}: ${s.why}`.slice(0, 1000),
+    length: s.length, kind: s.kind });
+  if (error) return { error };
+  await supabase.from('reports').update({ seen_at: new Date().toISOString() }).eq('id', reportId).is('seen_at', null);
   redirect(`/reels/${id}`);
 }
 

@@ -41,3 +41,19 @@ test('childEnv passes the environment on without the Supabase keys', () => {
     assert.equal(env.PATH ?? env.Path, process.env.PATH ?? process.env.Path);
   } finally { delete process.env.SUPABASE_SECRET_KEY_TEST; }
 });
+
+test('the report stage has no shell and no web, and writes only reports', () => {
+  const args = claudeArgs('report');
+  const after = flag => args[args.indexOf(flag) + 1];
+  assert.equal(after('--permission-mode'), 'dontAsk');
+  assert.deepEqual(after('--tools').split(','), ['Read', 'Glob', 'Grep', 'Write', 'Edit']);
+  assert.ok(after('--allowedTools').split(',').includes('Edit(./reels/_reports/**)'));
+  assert.ok(after('--disallowedTools').includes('Read(./**/.env)'));
+});
+
+test('childEnv keeps the Facebook page token from Claude too', () => {
+  process.env.FB_PAGE_TOKEN = 'x';
+  try {
+    assert.ok(!('FB_PAGE_TOKEN' in childEnv()));
+  } finally { delete process.env.FB_PAGE_TOKEN; }
+});

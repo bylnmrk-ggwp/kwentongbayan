@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { runScriptStage, runRenderStage, tick } from '../lib/stages.mjs';
+import { runScriptStage, runRenderStage, runReportStage, tick } from '../lib/stages.mjs';
 import { memoryStore, fakeClaude, fakeMedia } from './fakes.mjs';
 
 const ID = 'abcdef12-3456-7890-abcd-ef1234567890';
@@ -425,4 +425,66 @@ test('render stage: a longer reel gets more time to make and is shrunk for its l
     assert.equal(opts[0].timeoutMs, minutes * 60_000, length ?? 'short');
     assert.equal(media.calls.find(c => c[0] === 'compress')[3], 150, 'compress is told how long the reel is');
   }
+});
+
+// The nightly report: a fake page and a Claude that writes the report file it is asked for.
+const PAGE = { page: { name: 'Kwentong Bayan', followers: 24 }, reels: [{ id: 'r1', caption: 'May ahas daw?', insights: { blue_reels_play_count: 12000 } }] };
+const REPORT = { niche: 'Mga alamat na may tanong na hook.', summary: '- Bakunawa ang pinakapinanood.',
+  suggestions: [1, 2, 3].map(i => ({ topic: `Kwento ${i}`, why: 'Dahil.', length: '60s', kind: 'single' })) };
+const writeReport = (obj = REPORT) => prompt => {
+  const path = prompt.match(/reels\/_reports\/[\d-]+\.json/)[0];
+  mkdirSync(join(root, 'reels', '_reports'), { recursive: true });
+  writeFileSync(join(root, path), JSON.stringify(obj));
+};
+const NIGHT = Date.parse('2026-12-11T13:30:00Z');     // 9:30 PM in Manila
+
+test("tick writes tonight's report when nothing else is waiting, from the page's numbers and the studio's reels", async () => {
+  const store = memoryStore([reelRow({ status: 'done', title: 'Bakunawa', post: { caption: 'May ahas daw?' } })]);
+  const claude = fakeClaude(writeReport());
+  store.clock = () => NIGHT;
+  const deps = { store, claude, root, readPage: async () => PAGE, now: () => NIGHT };
+  assert.equal(await tick(deps), 'report');
+  assert.equal(claude.stages[0], 'report');
+  assert.ok(claude.prompts[0].includes('"blue_reels_play_count":12000') && claude.prompts[0].includes('"story":"Bakunawa"'));
+  const [r] = store.reports;
+  assert.equal(r.for_date, '2026-12-11');
+  assert.equal(r.followers, 24);
+  assert.equal(r.niche, REPORT.niche);
+  assert.equal(r.body, REPORT.summary);
+  assert.equal(r.suggestions.length, 3);
+  assert.equal(r.error, null);
+  assert.deepEqual(r.data.page, PAGE);
+  assert.equal(await tick(deps), 'idle', 'one report a night');
+});
+
+test('reels come before the report, and with no page connected there is no report', async () => {
+  const store = memoryStore([reelRow({ status: 'queued' })]);
+  const claude = fakeClaude(writeDraft({ hooks: ['h1', 'h2', 'h3'], script: LINES }));
+  assert.equal(await tick({ store, claude, root, readPage: async () => PAGE, now: () => NIGHT }), 'script');
+  assert.equal(await tick({ store: memoryStore([]), claude, root, now: () => NIGHT }), 'idle');
+});
+
+test("a page that can't be read is that night's report, with the reason, and Claude is not run", async () => {
+  const store = memoryStore([]);
+  const claude = fakeClaude();
+  await runReportStage({ store, claude, root, readPage: async () => { throw new Error('facebook: Session has expired'); } }, NIGHT);
+  assert.equal(claude.prompts.length, 0);
+  assert.match(store.reports[0].error, /Session has expired/);
+  assert.equal(store.reports[0].body, null);
+});
+
+test('a report Claude got wrong is saved as an error, so the owner sees it', async () => {
+  const store = memoryStore([]);
+  await runReportStage({ store, claude: fakeClaude(writeReport({ ...REPORT, suggestions: [] })), root, readPage: async () => PAGE }, NIGHT);
+  assert.match(store.reports[0].error, /need 3 suggestions/);
+  assert.equal(store.reports[0].followers, 24);
+});
+
+test("the report follows up on the last one's niche and followers", async () => {
+  const store = memoryStore([]);
+  store.reports.push({ created_at: '2026-12-10T13:10:00Z', for_date: '2026-12-10', followers: 20, niche: 'Mga alamat', suggestions: [] });
+  const claude = fakeClaude(writeReport());
+  await runReportStage({ store, claude, root, readPage: async () => PAGE }, NIGHT);
+  assert.match(claude.prompts[0], /since the last report \(20 then\)/);
+  assert.ok(claude.prompts[0].includes('"niche":"Mga alamat"'));
 });

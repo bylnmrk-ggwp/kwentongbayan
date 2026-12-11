@@ -54,6 +54,26 @@ export function supabaseStore(db, { owner } = {}) {
         .not('script', 'is', null).order('episode'), 'episodes');
     },
 
+    // The finished reels, newest first, as the nightly report compares them with the page's numbers.
+    async studioReels() {
+      const rows = must(await reels().select('topic,title,engine,length,episode,post,created_at').eq('owner', owner)
+        .eq('status', 'done').order('created_at', { ascending: false }).limit(100), 'studioReels');
+      return rows.map(r => ({ story: r.title || r.topic, style: r.engine, length: r.length, episode: r.episode,
+        caption: r.post?.caption ?? null, made: r.created_at }));
+    },
+
+    // The newest report (or null), so the worker knows whether tonight's is written and can follow up on it.
+    async latestReport() {
+      const rows = must(await db.from('reports').select('created_at,for_date,followers,niche,suggestions').eq('owner', owner)
+        .order('created_at', { ascending: false }).limit(1), 'latestReport');
+      return rows[0] ?? null;
+    },
+
+    // One report a day: writing the same day again replaces it.
+    async saveReport(row) {
+      must(await db.from('reports').upsert({ ...row, owner }, { onConflict: 'owner,for_date' }), 'saveReport');
+    },
+
     async upload(objectPath, localFile, contentType) {
       must(await db.storage.from('reels').upload(objectPath, readFileSync(localFile), { contentType, upsert: true }), `upload ${objectPath}`);
     },
