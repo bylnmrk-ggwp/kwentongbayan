@@ -91,7 +91,7 @@ async function Studio({ searchParams }: { searchParams: PageProps<'/'>['searchPa
           <p className="text-cream/50">
             {view.kind === 'all' ? 'No reels yet. Start one above.'
               : view.kind === 'none' ? 'Nasa folder na ang lahat ng reel mo.'
-              : 'Wala pang reel dito. Ilipat ang isang reel dito gamit ang "Folder" sa ilalim nito.'}
+              : 'Wala pang reel dito. Sa "Lahat", piliin ang folder na ito sa "Folder:" sa ilalim ng isang reel.'}
           </p>
         )}
         <ul className="grid gap-3 sm:grid-cols-2">
