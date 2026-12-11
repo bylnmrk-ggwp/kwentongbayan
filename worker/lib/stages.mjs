@@ -200,7 +200,8 @@ async function saveStats(deps, fb) {
   }
 }
 
-// The hourly snapshot. A failed read is tried again an hour later (deps.statsTriedAt), not on every 15-second tick.
+// The hourly snapshot. A failed read is tried again 10 minutes later (deps.statsTriedAt, stats.mjs statsDue), not on
+// every 15-second tick.
 export async function runStatsStage(deps, now = Date.now()) {
   deps.statsTriedAt = now;
   let fb;

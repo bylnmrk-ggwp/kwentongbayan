@@ -64,7 +64,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
             {LENGTHS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
           </select>
           <p id="length-hint" className="mt-1.5 text-xs text-cream/50">
-            Mas mahaba, mas matagal gawin: mga 20 minuto ang 30–45 s, mga 30 ang 1 minuto, 45 ang 1.5 minuto, at
+            Sa page mo, ang 30–45 s ang pinakapinapanood hanggang dulo. Mas mahaba, mas matagal gawin: mga 20 minuto ang 30–45 s, mga 30 ang 1 minuto, 45 ang 1.5 minuto, at
             isang oras o higit pa ang 2–3 minuto. Sa mahahaba, may bagong tanong o twist kada 15 segundo para hindi umalis
             ang nanonood.
           </p>

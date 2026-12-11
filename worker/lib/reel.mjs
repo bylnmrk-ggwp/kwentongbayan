@@ -54,7 +54,7 @@ export function validateDraft(obj, { auto = false, length } = {}) {
 }
 
 export function validatePost(obj) {
-  const { titles, caption, hashtags, cover_time, thumbnail_text } = obj ?? {};
+  const { titles, caption, hashtags, cover_time, thumbnail_text, first_comment } = obj ?? {};
   if (!Array.isArray(titles) || titles.length !== 3) throw new Error('post: need 3 titles');
   titles.forEach((t, i) => {
     if (!nonEmpty(t)) throw new Error(`post: title ${i + 1} is empty`);
@@ -67,8 +67,10 @@ export function validatePost(obj) {
   if (typeof cover_time !== 'number' || !Number.isFinite(cover_time) || cover_time < 0) throw new Error('post: cover_time must be a number of seconds');
   const words = nonEmpty(thumbnail_text) ? thumbnail_text.trim().split(/\s+/).length : 0;
   if (words < 1 || words > 6) throw new Error('post: thumbnail_text must be 1 to 6 words');
+  // The question to pin as the first comment is a help, not a must: a post kit without one (or from before) still passes.
+  const pin = nonEmpty(first_comment) ? { first_comment: first_comment.trim() } : {};
   return { titles: titles.map(t => t.trim()), caption: caption.trim(), hashtags: hashtags.map(h => h.trim()), cover_time,
-    thumbnail_text: thumbnail_text.trim() };
+    thumbnail_text: thumbnail_text.trim(), ...pin };
 }
 
 const SKILL = '.claude/skills/viral-short/SKILL.md';
@@ -136,7 +138,7 @@ Episodes: this is Episode ${n} of "${reel.title ?? reel.topic}". The scripts of 
 <earlier_episodes>
 ${data}
 </earlier_episodes>
-Continue the story from where Episode ${n - 1} stopped; don't tell it again. script[0] is still the hook: the strongest moment of this episode, or the question the last one left open. The next line sums up the story so far in one short sentence for viewers who missed it (such as "Sa nakaraang episode…" in Tagalog or "Previously…" in English). Keep the characters, their names and the setting. ${end} "title" stays "${reel.title ?? reel.topic}".
+Continue the story from where Episode ${n - 1} stopped; don't tell it again. script[0] is still the hook: the strongest moment of this episode, or the question the last one left open. The line after the hook moves this episode forward, not a recap: viewers decide in the first 6 seconds whether to stay. Give viewers who missed the earlier episodes only what they need, in a few words woven into a later line (such as who the brothers are), never a separate "Sa nakaraang episode…" summary (or "Previously…" in English). Keep the characters, their names and the setting. ${end} "title" stays "${reel.title ?? reel.topic}".
 `;
 }
 
@@ -208,7 +210,7 @@ ${JSON.stringify(reel.script, null, 1)}
 
 Name the finished video ${dir}/${reel.slug}.mp4.
 Write ${dir}/post.md as step 7 says, and ${dir}/post.json in ${languageOf(reel).name}:
-{"titles": ["3 titles, 60 characters or fewer"], "caption": "1 to 2 lines ending in a question", "hashtags": ["#kwentongbayan", "3 to 5 in total"], "cover_time": <seconds of the most striking frame>, "thumbnail_text": "<2 to 4 words for the thumbnail>"}
+{"titles": ["3 titles, 60 characters or fewer"], "caption": "1 to 2 lines ending in a question", "hashtags": ["#kwentongbayan", "3 to 5 in total"], "cover_time": <seconds of the most striking frame>, "thumbnail_text": "<2 to 4 words for the thumbnail>", "first_comment": "<one question the page pins as its first comment, to start the conversation: easy to answer in a few words, about a choice, a guess or the viewer's own experience, and not the caption's question>"}
 The caption's first line is a hook of its own, because it shows before anyone presses play: a question or a startling moment from the story, never only its title.${episodePost(reel)}
 
 ${UNATTENDED} If anything blocks you (for example Voicebox is not reachable, or a render keeps failing), write the reason to ${dir}/FAILED.txt and stop.`;

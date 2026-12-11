@@ -103,10 +103,11 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
   redirect(`/reels/${id}`);
 }
 
-// The next episode of a story told in episodes, made with the same style, language, voice and length. The worker
+// The next episode of a story told in episodes, made with the same style, language and voice. Its length is picked
+// again (30-45 s unless the owner picks longer: on the page, minute-long episodes lost most viewers). The worker
 // writes its script from the scripts the owner approved for the episodes before it. Each number exists once per story
 // (a unique index), so a double tap makes one episode.
-export async function nextEpisode(id: string, notes: string): Promise<FormState> {
+export async function nextEpisode(id: string, notes: string, length: string): Promise<FormState> {
   const note = String(notes ?? '').trim();
   if (note.length > 1000) return { error: tooLong('The notes', 1000) };
   const supabase = await createClient();
@@ -117,7 +118,7 @@ export async function nextEpisode(id: string, notes: string): Promise<FormState>
   const episode = reel.episode + 1;
   const { data, error } = await supabase.from('reels').insert({
     topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
-    voice: reel.voice, length: reel.length, notes: note, series: reel.series, episode, folder: reel.folder,
+    voice: reel.voice, length: parseLength(String(length ?? '')) ?? 'short', notes: note, series: reel.series, episode, folder: reel.folder,
   }).select('id').single();
   if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };
   redirect(`/reels/${data.id}`);

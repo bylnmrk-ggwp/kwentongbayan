@@ -6,7 +6,7 @@ export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
 export type Length = 'short' | '60s' | '90s' | 'long';
 
-export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string };
+export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string; first_comment?: string };
 
 export type Reel = {
   id: string;
@@ -63,7 +63,7 @@ export const parseLanguage = (value: string): Language | null => LANGUAGES.find(
 // How long the reel runs (worker/lib/reel.mjs LENGTHS has the same values): the script's lines and the seconds it
 // aims for, and how much longer than a short reel the video takes to make. Reels from before the choice are short.
 export const LENGTHS: { value: Length; label: string; seconds: [number, number]; lines: [number, number]; scale: number }[] = [
-  { value: 'short', label: '30–45 segundo (gaya ngayon)', seconds: [30, 45], lines: [6, 20], scale: 1 },
+  { value: 'short', label: '30–45 segundo (inirerekomenda)', seconds: [30, 45], lines: [6, 20], scale: 1 },
   { value: '60s', label: '~1 minuto', seconds: [50, 70], lines: [8, 30], scale: 1.6 },
   { value: '90s', label: '~1.5 minuto', seconds: [80, 100], lines: [12, 45], scale: 2.4 },
   { value: 'long', label: '~2–3 minuto', seconds: [120, 180], lines: [16, 70], scale: 4 },
