@@ -429,7 +429,9 @@ test('render stage: a longer reel gets more time to make and is shrunk for its l
 
 // The nightly report: a fake page and a Claude that writes the report file it is asked for.
 const PAGE = { page: { name: 'Kwentong Bayan', followers: 24 }, reels: [{ id: 'r1', caption: 'May ahas daw?', insights: { blue_reels_play_count: 12000 } }] };
-const REPORT = { niche: 'Mga alamat na may tanong na hook.', summary: '- Bakunawa ang pinakapinanood.',
+const PLAN = { keep: { niche: 'Mga alamat na may tanong na hook.', why: 'Bakunawa 12,000.' }, try: { niche: 'Kasaysayan', why: 'Hula pa.' },
+  avoid: null, followers: 'Series na may bitin.' };
+const REPORT = { plan: PLAN, summary: '- Bakunawa ang pinakapinanood.',
   suggestions: [1, 2, 3].map(i => ({ topic: `Kwento ${i}`, why: 'Dahil.', length: '60s', kind: 'single' })) };
 const writeReport = (obj = REPORT) => prompt => {
   const path = prompt.match(/reels\/_reports\/[\d-]+\.json/)[0];
@@ -449,7 +451,8 @@ test("tick writes tonight's report when nothing else is waiting, from the page's
   const [r] = store.reports;
   assert.equal(r.for_date, '2026-12-11');
   assert.equal(r.followers, 24);
-  assert.equal(r.niche, REPORT.niche);
+  assert.equal(r.niche, PLAN.keep.niche);
+  assert.deepEqual(r.plan, PLAN);
   assert.equal(r.body, REPORT.summary);
   assert.equal(r.suggestions.length, 3);
   assert.equal(r.error, null);

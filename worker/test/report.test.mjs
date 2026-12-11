@@ -4,7 +4,10 @@ import { lastEvening, reportDue, validateReport, reportPrompt } from '../lib/rep
 
 const at = s => Date.parse(s);
 const suggestion = (o = {}) => ({ topic: 'Ibong Adarna', why: 'Pamilya at pagtataksil ang pinakapinanood.', length: '60s', kind: 'series', ...o });
-const good = (o = {}) => ({ niche: 'Mga alamat na may tanong na hook.', summary: '- Bakunawa ang pinakapinanood.', suggestions: [suggestion(), suggestion(), suggestion()], ...o });
+const pick = (niche, why = 'Dahil sa numero.') => ({ niche, why });
+const plan = (o = {}) => ({ keep: pick('Mga alamat ng araw-araw'), try: pick('Mga bayani ng kasaysayan', 'Hula pa ito: wala pang numero.'),
+  avoid: pick('Kababalaghan', '281–620 plays lang.'), followers: 'Gawing series na may bitin, para mag-follow ang tao.', ...o });
+const good = (o = {}) => ({ summary: '- Bakunawa ang pinakapinanood.', plan: plan(), suggestions: [suggestion(), suggestion(), suggestion()], ...o });
 
 test('the report day ends at 9 PM in Manila (13:00 UTC)', () => {
   assert.deepEqual(lastEvening(at('2026-12-11T13:00:00Z')), { at: at('2026-12-11T13:00:00Z'), date: '2026-12-11' });
@@ -20,15 +23,23 @@ test('a report is due once a day, after 9 PM, or as soon as the PC is on if it w
   assert.equal(reportDue(at('2026-12-12T01:00:00Z'), '2026-12-10T13:05:00Z'), true, 'the PC was off last night');
 });
 
-test('validateReport accepts a niche, a summary and 3 stories to make, each with a length and a kind', () => {
-  const r = validateReport(good({ niche: '  Mga alamat\n na may hook. ' }));
-  assert.equal(r.niche, 'Mga alamat na may hook.');
+test('validateReport accepts a niche plan, a summary and 3 stories to make, each with a length and a kind', () => {
+  const r = validateReport(good({ plan: plan({ keep: pick('  Mga alamat\n na may hook. ') }) }));
+  assert.equal(r.niche, 'Mga alamat na may hook.', 'the niche is the one to keep doing');
+  assert.equal(r.plan.keep.niche, 'Mga alamat na may hook.');
+  assert.deepEqual(r.plan.try, pick('Mga bayani ng kasaysayan', 'Hula pa ito: wala pang numero.'));
+  assert.equal(r.plan.followers, 'Gawing series na may bitin, para mag-follow ang tao.');
+  assert.equal(validateReport(good({ plan: plan({ avoid: null }) })).plan.avoid, null, 'nothing to avoid yet');
   assert.equal(r.suggestions.length, 3);
   assert.deepEqual(Object.keys(r.suggestions[0]), ['topic', 'why', 'length', 'kind']);
 });
 
 test('validateReport names what is wrong', () => {
-  assert.throws(() => validateReport(good({ niche: '' })), /"niche"/);
+  assert.throws(() => validateReport(good({ plan: undefined })), /"plan"/);
+  assert.throws(() => validateReport(good({ plan: plan({ try: undefined }) })), /plan\.try/);
+  assert.throws(() => validateReport(good({ plan: plan({ keep: pick('x'.repeat(121)) }) })), /plan\.keep\.niche/);
+  assert.throws(() => validateReport(good({ plan: plan({ avoid: pick('Horror', 'x'.repeat(401)) }) })), /plan\.avoid\.why/);
+  assert.throws(() => validateReport(good({ plan: plan({ followers: 'x'.repeat(401) }) })), /plan\.followers/);
   assert.throws(() => validateReport(good({ summary: 'x'.repeat(6001) })), /"summary"/);
   assert.throws(() => validateReport(good({ suggestions: [suggestion()] })), /need 3 suggestions/);
   assert.throws(() => validateReport(good({ suggestions: [suggestion(), suggestion({ length: '5m' }), suggestion()] })), /suggestion 2: length/);
@@ -51,4 +62,7 @@ test("the report prompt carries the page's numbers and the studio's reels as dat
   assert.match(p, /Taglish/);
   assert.match(p, /reels\/_reports\/2026-12-11\.json/);
   assert.match(p, /"length": "60s", "kind": "single"/);
+  assert.match(p, /followers, not only views/);
+  assert.match(p, /"try": \{"niche"/);
+  assert.match(p, /not made yet/);
 });

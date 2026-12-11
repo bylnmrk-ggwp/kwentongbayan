@@ -26,7 +26,7 @@ export default function StudioLayout({ children }: LayoutProps<'/'>) {
 // The newest report the owner hasn't closed yet pops up on any studio page.
 async function NewReport() {
   const supabase = await createClient();
-  const { data } = await supabase.from('reports').select('id,created_at,for_date,followers,niche,body,suggestions,error,seen_at')
+  const { data } = await supabase.from('reports').select('id,created_at,for_date,followers,niche,plan,body,suggestions,error,seen_at')
     .is('seen_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (!data) return null;
   const report = data as Report;

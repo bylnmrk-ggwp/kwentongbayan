@@ -20,7 +20,7 @@ export default function ReportsPage() {
 
 async function Reports() {
   const supabase = await createClient();
-  const { data } = await supabase.from('reports').select('id,created_at,for_date,followers,niche,body,suggestions,error,seen_at')
+  const { data } = await supabase.from('reports').select('id,created_at,for_date,followers,niche,plan,body,suggestions,error,seen_at')
     .order('for_date', { ascending: false }).limit(30);
   const reports = (data ?? []) as Report[];
   if (!reports.length) {

@@ -178,13 +178,13 @@ export async function runReportStage(deps, now = Date.now()) {
     output = res.output ?? '';
     if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
     if (!existsSync(file)) throw new Error(`report: Claude did not write ${rel}`);
-    const { niche, summary, suggestions } = validateReport(readJson(file, `report: ${rel}`));
-    await retrying(deps, () => store.saveReport({ for_date: date, followers: fb.page.followers, niche, body: summary,
+    const { niche, plan, summary, suggestions } = validateReport(readJson(file, `report: ${rel}`));
+    await retrying(deps, () => store.saveReport({ for_date: date, followers: fb.page.followers, niche, plan, body: summary,
       suggestions, data, error: null }));
   } catch (e) {
     deps.log?.('report:', e.message);
     await retrying(deps, () => store.saveReport({ for_date: date, followers: data?.page?.page?.followers ?? null,
-      niche: null, body: null, suggestions: null, data, error: failure(e, output) }));
+      niche: null, plan: null, body: null, suggestions: null, data, error: failure(e, output) }));
   }
 }
 
