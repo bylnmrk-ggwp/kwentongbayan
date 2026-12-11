@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, folderView, FOLDER_NAME_MAX } from './reel.ts';
+import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -172,11 +172,33 @@ test('folderName tidies the spaces and keeps 1 to 60 characters', () => {
   assert.equal(folderName(''), null);
 });
 
-test('folderView reads ?folder= as all reels, no folder, or one folder that exists', () => {
-  const folders = [{ id: 'f1', name: 'Alamat' }, { id: 'f2', name: 'Aswang' }];
-  assert.deepEqual(folderView(undefined, folders), { kind: 'all' });
-  assert.deepEqual(folderView('none', folders), { kind: 'none' });
-  assert.deepEqual(folderView('f2', folders), { kind: 'folder', folder: folders[1] });
-  assert.deepEqual(folderView(['f1', 'f2'], folders), { kind: 'folder', folder: folders[0] });
-  assert.deepEqual(folderView('deleted-folder', folders), { kind: 'all' });
+const TREE = [
+  { id: 'mito', name: 'Mito', parent: null },
+  { id: 'aswang', name: 'Aswang', parent: 'mito' },
+  { id: 'capiz', name: 'Capiz', parent: 'aswang' },
+  { id: 'alamat', name: 'Alamat', parent: null },
+];
+
+test('currentFolder reads ?folder= as a folder that exists, else the top', () => {
+  assert.equal(currentFolder(undefined, TREE), null);
+  assert.equal(currentFolder('aswang', TREE), TREE[1]);
+  assert.equal(currentFolder(['alamat', 'mito'], TREE), TREE[3]);
+  assert.equal(currentFolder('deleted-folder', TREE), null);
+});
+
+test('folderPath runs from the top down to the folder', () => {
+  assert.deepEqual(folderPath(TREE[2], TREE).map(f => f.name), ['Mito', 'Aswang', 'Capiz']);
+  assert.deepEqual(folderPath(TREE[3], TREE).map(f => f.name), ['Alamat']);
+  assert.deepEqual(folderPath(null, TREE), []);
+  const loop = [{ id: 'a', name: 'A', parent: 'b' }, { id: 'b', name: 'B', parent: 'a' }];
+  assert.deepEqual(folderPath(loop[0], loop).map(f => f.name), ['B', 'A'], 'stops instead of looping');
+});
+
+test('folderOptions labels every folder with its full path, in path order', () => {
+  assert.deepEqual(folderOptions(TREE), [
+    { id: 'alamat', label: 'Alamat' },
+    { id: 'mito', label: 'Mito' },
+    { id: 'aswang', label: 'Mito / Aswang' },
+    { id: 'capiz', label: 'Mito / Aswang / Capiz' },
+  ]);
 });

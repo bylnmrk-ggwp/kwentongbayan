@@ -1,14 +1,28 @@
 'use client';
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { createReel } from '@/app/actions';
 import { ENGINES, KINDS, LANGUAGES, LENGTHS } from '@/lib/reel';
 
-export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
+// Folded behind one button until it is needed, so on a phone the reels are on the first screen. It starts open when
+// there are no reels yet.
+export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice: string; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const [state, action, pending] = useActionState(createReel, null);
   const v = state?.values;
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="btn-gold w-full py-3 text-base">
+        ＋ Bagong reel
+      </button>
+    );
+  }
   return (
     <form action={action} className="card space-y-4">
-      <h2 className="font-serif text-xl font-bold text-gold">Bagong reel</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-serif text-xl font-bold text-gold">Bagong reel</h2>
+        <button type="button" onClick={() => setOpen(false)} disabled={pending} aria-label="Isara ang form"
+          className="grid h-10 w-10 place-items-center rounded-full text-xl text-cream/60 hover:bg-white/10 hover:text-gold">✕</button>
+      </div>
       <div>
         <label htmlFor="topic" className="label">Topic o prompt</label>
         <input id="topic" name="topic" required maxLength={300} className="field" defaultValue={v?.topic}
@@ -72,7 +86,7 @@ export function NewReelForm({ defaultVoice }: { defaultVoice: string }) {
           placeholder="Para sa mga bata, mas nakakatakot, banggitin ang Bicol…" />
       </div>
       {state?.error && <p role="alert" className="text-sm text-[#f0a49b]">{state.error}</p>}
-      <button type="submit" disabled={pending} className="btn-gold">{pending ? 'Sending…' : 'Gumawa ng script'}</button>
+      <button type="submit" disabled={pending} className="btn-gold w-full sm:w-auto">{pending ? 'Sending…' : 'Gumawa ng script'}</button>
       <p className="text-xs text-cream/50">Your PC writes the script first (2 to 5 minutes; a minute or two more with a video link). You approve it, then it makes the video.</p>
     </form>
   );

@@ -61,7 +61,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length }:
             {ENGINES.filter(e => e.value !== 'auto').map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
           </select>
         </div>
-        <button type="button" disabled={pending} onClick={() => run(() => approveReel(id, lines, hook, style))} className="btn-gold">
+        <button type="button" disabled={pending} onClick={() => run(() => approveReel(id, lines, hook, style))} className="btn-gold w-full sm:w-auto">
           {pending ? 'Sending…' : 'Approve and make the video'}
         </button>
       </div>
@@ -70,7 +70,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length }:
         <h2 className="font-serif text-lg font-bold text-gold">Or ask for a new version</h2>
         <textarea value={feedback} onChange={e => setFeedback(e.target.value)} rows={2} maxLength={2000} className="field"
           placeholder="Mas nakakatakot, mas maikli, dagdagan ng Tagalog…" aria-label="What to change" />
-        <button type="button" disabled={pending || !feedback.trim()} onClick={() => run(() => requestChanges(id, feedback))} className="btn-ghost">
+        <button type="button" disabled={pending || !feedback.trim()} onClick={() => run(() => requestChanges(id, feedback))} className="btn-ghost w-full sm:w-auto">
           Rewrite the script
         </button>
       </div>
