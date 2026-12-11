@@ -491,3 +491,62 @@ test("the report follows up on the last one's niche and followers", async () => 
   assert.match(claude.prompts[0], /since the last report \(20 then\)/);
   assert.ok(claude.prompts[0].includes('"niche":"Mga alamat"'));
 });
+
+// The page's numbers every hour, for the dashboard: only when nothing else is waiting and tonight's report is written.
+const DONE_TONIGHT = { created_at: '2026-12-11T13:10:00Z', for_date: '2026-12-11', followers: 24, niche: 'Mga alamat', suggestions: [] };
+
+test("an idle tick saves the page's numbers once an hour", async () => {
+  const store = memoryStore([]);
+  store.reports.push(DONE_TONIGHT);
+  let now = NIGHT;
+  store.clock = () => now;
+  const deps = { store, claude: fakeClaude(), root, readPage: async () => PAGE, now: () => now };
+  assert.equal(await tick(deps), 'stats');
+  assert.equal(store.stats.length, 1);
+  assert.equal(store.stats[0].followers, 24);
+  assert.equal(store.stats[0].plays, 12000);
+  assert.equal(store.stats[0].reels[0].plays, 12000);
+  now += 59 * 60_000;
+  assert.equal(await tick(deps), 'idle', 'not again within the hour');
+  now += 60_000;
+  assert.equal(await tick(deps), 'stats');
+  assert.equal(store.stats.length, 2);
+});
+
+test("a page that can't be read is logged and tried again an hour later, not on every tick", async () => {
+  const store = memoryStore([]);
+  store.reports.push(DONE_TONIGHT);
+  let now = NIGHT, reads = 0;
+  const logs = [];
+  const deps = { store, claude: fakeClaude(), root, log: (...a) => logs.push(a.join(' ')), now: () => now,
+    readPage: async () => { reads++; throw new Error('facebook: fetch failed'); } };
+  assert.equal(await tick(deps), 'stats');
+  assert.match(logs.join('\n'), /page stats: facebook: fetch failed/);
+  assert.equal(store.stats.length, 0);
+  now += 15_000;
+  assert.equal(await tick(deps), 'idle');
+  now += 3_600_000;
+  assert.equal(await tick(deps), 'stats');
+  assert.equal(reads, 2);
+});
+
+test("the nightly report saves the page's numbers it read too, and reels still come first", async () => {
+  const store = memoryStore([]);
+  await runReportStage({ store, claude: fakeClaude(writeReport()), root, readPage: async () => PAGE }, NIGHT);
+  assert.equal(store.stats.length, 1);
+  assert.equal(store.stats[0].followers, 24);
+  const busy = memoryStore([reelRow({ status: 'queued' })]);
+  busy.reports.push(DONE_TONIGHT);
+  const claude = fakeClaude(writeDraft({ hooks: ['h1', 'h2', 'h3'], script: LINES }));
+  assert.equal(await tick({ store: busy, claude, root, readPage: async () => PAGE, now: () => NIGHT }), 'script');
+  assert.equal(busy.stats.length, 0);
+});
+
+test("a snapshot that can't be saved is logged and doesn't stop the report", async () => {
+  const store = memoryStore([]);
+  store.saveStats = async () => { throw new Error('fetch failed'); };
+  const logs = [];
+  await runReportStage({ store, claude: fakeClaude(writeReport()), root, readPage: async () => PAGE, log: (...a) => logs.push(a.join(' ')) }, NIGHT);
+  assert.equal(store.reports[0].error, null);
+  assert.match(logs.join('\n'), /page stats: fetch failed/);
+});

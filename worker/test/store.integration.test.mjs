@@ -141,3 +141,18 @@ test('a reel stays "auto" only until its script is written, and a chosen title i
   const after = (await admin.from('reels').select('engine,title,status').eq('id', r.id).single()).data;
   assert.deepEqual(after, { engine: 'stick-figure', title: 'Ang Nuno sa Punso', status: 'script_ready' });
 });
+
+test("saveStats keeps one snapshot per call, latestStatsAt finds the newest, and old rows drop their reels", { skip }, async () => {
+  assert.equal(await store.latestStatsAt(), null);
+  const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  await admin.from('page_stats').insert({ owner: user.id, taken_at: old, followers: 20, plays: 100, reels: [{ id: 'x' }] });
+  await admin.from('page_stats').insert({ owner: stranger.id, taken_at: old, followers: 1, plays: 1, reels: [{ id: 'y' }] });
+  await store.saveStats({ followers: 24, plays: 20400, reels: [{ id: '1', plays: 10348 }] });
+  const mine = (await admin.from('page_stats').select('taken_at,followers,plays,reels').eq('owner', user.id).order('taken_at')).data;
+  assert.equal(mine.length, 2);
+  assert.deepEqual([mine[0].followers, mine[0].plays, mine[0].reels], [20, 100, null], 'the old row keeps its totals only');
+  assert.deepEqual([mine[1].followers, mine[1].plays, mine[1].reels], [24, 20400, [{ id: '1', plays: 10348 }]]);
+  assert.equal(await store.latestStatsAt(), mine[1].taken_at);
+  const theirs = (await admin.from('page_stats').select('reels').eq('owner', stranger.id).single()).data;
+  assert.deepEqual(theirs.reels, [{ id: 'y' }], "another account's rows are left alone");
+});

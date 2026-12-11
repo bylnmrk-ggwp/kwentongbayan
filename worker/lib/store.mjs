@@ -74,6 +74,21 @@ export function supabaseStore(db, { owner } = {}) {
       must(await db.from('reports').upsert({ ...row, owner }, { onConflict: 'owner,for_date' }), 'saveReport');
     },
 
+    // When the page's numbers were last saved (or null), so the worker reads them about once an hour.
+    async latestStatsAt() {
+      const rows = must(await db.from('page_stats').select('taken_at').eq('owner', owner)
+        .order('taken_at', { ascending: false }).limit(1), 'latestStatsAt');
+      return rows[0]?.taken_at ?? null;
+    },
+
+    // One snapshot of the page's numbers. Rows older than 2 days drop their per-reel numbers and keep only the
+    // followers and plays the charts draw, so the table stays small.
+    async saveStats(row) {
+      must(await db.from('page_stats').insert({ ...row, owner }), 'saveStats');
+      const old = new Date(Date.now() - 2 * 86_400_000).toISOString();
+      must(await db.from('page_stats').update({ reels: null }).eq('owner', owner).lt('taken_at', old).not('reels', 'is', null), 'saveStats prune');
+    },
+
     async upload(objectPath, localFile, contentType) {
       must(await db.storage.from('reels').upload(objectPath, readFileSync(localFile), { contentType, upsert: true }), `upload ${objectPath}`);
     },

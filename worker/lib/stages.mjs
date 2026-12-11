@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn, lengthOf } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
 import { lastEvening, reportDue, reportPrompt, validateReport } from './report.mjs';
+import { compactPage, statsDue } from './stats.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 // How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale).
@@ -169,6 +170,7 @@ export async function runReportStage(deps, now = Date.now()) {
   try {
     const previous = await store.latestReport();
     const fb = await deps.readPage();
+    await saveStats(deps, fb);
     const ours = await store.studioReels();
     data = { page: fb, ours };
     mkdirSync(dirname(file), { recursive: true });
@@ -188,9 +190,33 @@ export async function runReportStage(deps, now = Date.now()) {
   }
 }
 
+// A snapshot for the dashboard, written once: losing one is not worth failing the report or holding up a reel over
+// retries, since the next comes within the hour.
+async function saveStats(deps, fb) {
+  try {
+    await deps.store.saveStats(compactPage(fb));
+  } catch (e) {
+    deps.log?.('page stats:', e.message);
+  }
+}
+
+// The hourly snapshot. A failed read is tried again an hour later (deps.statsTriedAt), not on every 15-second tick.
+export async function runStatsStage(deps, now = Date.now()) {
+  deps.statsTriedAt = now;
+  let fb;
+  try {
+    fb = await deps.readPage();
+  } catch (e) {
+    deps.log?.('page stats:', e.message);
+    return;
+  }
+  await saveStats(deps, fb);
+}
+
 // One pass of the worker: say the PC is on, put back any reel a lost save left mid-job (this is the only worker on
 // the PC, see lock.mjs, and it is between jobs, so nothing is really in progress), then take a script job, else a
-// render job, else write the page report if it is due (only when the page is connected: deps.readPage).
+// render job, else write the page report if it is due, else save the page's hourly numbers (both only when the page
+// is connected: deps.readPage).
 export async function tick(deps) {
   await deps.store.heartbeat();
   await deps.store.recover();
@@ -204,9 +230,14 @@ export async function tick(deps) {
     await runRenderStage(reel, deps);
     return 'render';
   }
-  if (deps.readPage && reportDue(deps.now?.() ?? Date.now(), (await deps.store.latestReport())?.created_at)) {
-    await runReportStage(deps, deps.now?.() ?? Date.now());
+  const now = deps.now?.() ?? Date.now();
+  if (deps.readPage && reportDue(now, (await deps.store.latestReport())?.created_at)) {
+    await runReportStage(deps, now);
     return 'report';
+  }
+  if (deps.readPage && statsDue(now, await deps.store.latestStatsAt(), deps.statsTriedAt)) {
+    await runStatsStage(deps, now);
+    return 'stats';
   }
   return 'idle';
 }
