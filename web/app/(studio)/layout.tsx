@@ -7,15 +7,17 @@ import { ReportBody } from '@/components/ReportBody';
 import { ReportWatcher } from '@/components/ReportWatcher';
 import type { Report } from '@/lib/reel';
 
+const navItem = 'block shrink-0 whitespace-nowrap rounded-full px-3 py-2 hover:bg-white/10 hover:text-gold';
+
 export default function StudioLayout({ children }: LayoutProps<'/'>) {
   return (
     <>
-      <nav className="mb-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm text-cream/70">
-        <Link href="/" className="hover:text-gold">Mga reel</Link>
-        <Link href="/dashboard" className="hover:text-gold">Dashboard</Link>
-        <Link href="/reports" className="hover:text-gold">Mga report</Link>
-        <Link href="/account" className="hover:text-gold">Account</Link>
-        <form action={signOut}><button type="submit" className="hover:text-gold">Sign out</button></form>
+      <nav className="-mx-4 mb-6 flex items-center gap-1 overflow-x-auto px-4 text-sm text-cream/70 sm:mx-0 sm:justify-end sm:px-0">
+        <Link href="/" className={navItem}>Mga reel</Link>
+        <Link href="/dashboard" className={navItem}>Dashboard</Link>
+        <Link href="/reports" className={navItem}>Mga report</Link>
+        <Link href="/account" className={navItem}>Account</Link>
+        <form action={signOut} className="shrink-0"><button type="submit" className={navItem}>Sign out</button></form>
       </nav>
       {children}
       <Suspense fallback={null}>

@@ -151,3 +151,48 @@ test("an owner reads only their own page stats and can't write any", { skip }, a
   await A.client.from('page_stats').delete().eq('owner', A.id);
   assert.deepEqual((await admin.from('page_stats').select('followers').eq('owner', A.id)).data, [{ followers: 24 }], 'nor change or delete them');
 });
+
+// Folders inside folders (supabase/migrations/20261211040000_nested_folders.sql).
+test('a folder can go inside one of your folders, not inside someone else\'s', { skip }, async () => {
+  const mito = await A.client.from('folders').insert({ name: 'Mito' }).select('id').single();
+  assert.ifError(mito.error);
+  const aswang = await A.client.from('folders').insert({ name: 'Aswang', parent: mito.data.id }).select('parent').single();
+  assert.ifError(aswang.error);
+  assert.equal(aswang.data.parent, mito.data.id);
+  const sneak = await B.client.from('folders').insert({ name: 'sneak', parent: mito.data.id });
+  assert.equal(sneak.error?.code, '23503');   // foreign_key_violation
+  // A folder's place is set when it is made: the website can't move it afterwards.
+  const move = await A.client.from('folders').update({ parent: null }).eq('id', mito.data.id);
+  assert.ok(move.error, 'changing the parent must be refused');
+});
+
+test('names are unique per place: the same name is fine in another folder, not twice in one', { skip }, async () => {
+  const a = await A.client.from('folders').insert({ name: 'Lugar A' }).select('id').single();
+  const b = await A.client.from('folders').insert({ name: 'Lugar B' }).select('id').single();
+  assert.ifError(a.error); assert.ifError(b.error);
+  assert.ifError((await A.client.from('folders').insert({ name: 'Episode 1', parent: a.data.id })).error);
+  assert.ifError((await A.client.from('folders').insert({ name: 'Episode 1', parent: b.data.id })).error);
+  const again = await A.client.from('folders').insert({ name: 'episode 1', parent: a.data.id });
+  assert.equal(again.error?.code, '23505');
+});
+
+test('delete_folder moves the reels and folders inside up a level, and only for the owner', { skip }, async () => {
+  const top = await A.client.from('folders').insert({ name: 'Taas' }).select('id').single();
+  const mid = await A.client.from('folders').insert({ name: 'Gitna', parent: top.data.id }).select('id').single();
+  const low = await A.client.from('folders').insert({ name: 'Baba', parent: mid.data.id }).select('id').single();
+  assert.ifError(low.error);
+  assert.ifError((await A.client.from('reels').update({ folder: mid.data.id }).eq('id', reel.id)).error);
+
+  // B can't delete it: nothing happens.
+  assert.ifError((await B.client.rpc('delete_folder', { target: mid.data.id })).error);
+  assert.equal((await admin.from('folders').select('id').eq('id', mid.data.id)).data.length, 1);
+
+  assert.ifError((await A.client.rpc('delete_folder', { target: mid.data.id })).error);
+  assert.equal((await admin.from('folders').select('id').eq('id', mid.data.id)).data.length, 0);
+  assert.equal((await admin.from('reels').select('folder').eq('id', reel.id).single()).data.folder, top.data.id, 'the reel moved up');
+  assert.equal((await admin.from('folders').select('parent').eq('id', low.data.id).single()).data.parent, top.data.id, 'the folder moved up');
+
+  // The anonymous role can't call it at all.
+  const anon = await createClient(URL, publishable, opts).rpc('delete_folder', { target: top.data.id });
+  assert.ok(anon.error, 'anon must not run delete_folder');
+});

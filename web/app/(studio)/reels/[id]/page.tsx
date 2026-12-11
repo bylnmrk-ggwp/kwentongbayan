@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canContinue, canDelete, headline, lengthOf, retryStatus, type Folder, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -45,8 +45,9 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
     : { data: null };
   const episodes = (series ?? []) as Pick<Reel, 'id' | 'episode' | 'status'>[];
   const latest = episodes.every(e => (e.episode ?? 0) <= (reel.episode ?? 0));
-  const { data: folderRows } = await supabase.from('folders').select('id,name').order('name');
-  const folders = (folderRows ?? []) as Folder[];
+  const { data: folderRows } = await supabase.from('folders').select('id,name,parent').order('name');
+  const options = folderOptions((folderRows ?? []) as Folder[]);
+  const inFolder = options.find(o => o.id === reel.folder);
 
   return (
     <article className="space-y-6">
@@ -69,7 +70,8 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         )}
         {headline(reel).prompt && <p className="text-sm text-cream/60">Prompt mo: “{headline(reel).prompt}”</p>}
         <p className="text-sm font-semibold">{STATUS_LABEL[reel.status]}</p>
-        {folders.length > 0 && <FolderPicker id={reel.id} folder={reel.folder} folders={folders} />}
+        {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-block text-sm text-cream/60 hover:text-gold">📁 {inFolder.label}</Link>}
+        {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
 
       {working && (
@@ -150,7 +152,7 @@ async function Done({ reel }: { reel: Reel }) {
         </figure>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="grid gap-3 sm:flex sm:flex-wrap">
         <a href={videoFile} className="btn-gold">⬇ Download video</a>
         <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
         <a href={postFile} className="btn-ghost">⬇ Download post kit</a>

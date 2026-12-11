@@ -84,8 +84,9 @@ export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value
 export const canContinue = (r: Pick<Reel, 'series' | 'episode' | 'script' | 'status'>) =>
   !!r.series && !!r.episode && !!r.script && (['approved', 'rendering', 'done'] as Status[]).includes(r.status);
 
-// Folders the owner sorts reels into (supabase/migrations/20261211030000_reel_folders.sql). A reel is in one or none.
-export type Folder = { id: string; name: string };
+// Folders the owner sorts reels into (supabase/migrations/20261211030000_reel_folders.sql and
+// 20261211040000_nested_folders.sql). A reel is in one folder or none, and a folder can sit inside another.
+export type Folder = { id: string; name: string; parent: string | null };
 export const FOLDER_NAME_MAX = 60;
 
 // A folder name as it is saved: spaces tidied, 1 to 60 characters. null when it can't be one.
@@ -94,14 +95,25 @@ export function folderName(raw: string): string | null {
   return name && name.length <= FOLDER_NAME_MAX ? name : null;
 }
 
-// Which reels the list shows, from ?folder= in the address: all of them, those in no folder, or one folder's.
-// A folder that no longer exists (deleted on another phone, an old link) shows all.
-export type FolderView = { kind: 'all' } | { kind: 'none' } | { kind: 'folder'; folder: Folder };
-export function folderView(param: string | string[] | undefined, folders: Folder[]): FolderView {
+// The folder the list is open at, from ?folder= in the address; null is the top (Lahat). A folder that no longer
+// exists (deleted on another phone, an old link) opens the top.
+export function currentFolder(param: string | string[] | undefined, folders: Folder[]): Folder | null {
   const value = Array.isArray(param) ? param[0] : param;
-  if (value === 'none') return { kind: 'none' };
-  const folder = folders.find(f => f.id === value);
-  return folder ? { kind: 'folder', folder } : { kind: 'all' };
+  return folders.find(f => f.id === value) ?? null;
+}
+
+// The folders from the top down to `folder`, for the path above the list (Lahat › Mito › Aswang).
+export function folderPath(folder: Folder | null, folders: Folder[]): Folder[] {
+  const byId = new Map(folders.map(f => [f.id, f]));
+  const path: Folder[] = [];
+  for (let f = folder; f && !path.includes(f); f = f.parent ? byId.get(f.parent) ?? null : null) path.unshift(f);
+  return path;
+}
+
+// Every folder labelled with its full path ("Mito / Aswang"), in that order, for the Folder picker.
+export function folderOptions(folders: Folder[]): { id: string; label: string }[] {
+  return folders.map(f => ({ id: f.id, label: folderPath(f, folders).map(p => p.name).join(' / ') }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 // The nightly report on the Facebook page (supabase/migrations/20261211010000_reports.sql), written by the worker.

@@ -186,19 +186,25 @@ export async function deleteReel(id: string): Promise<FormState> {
   redirect('/');
 }
 
-// Folders. Row-level security keeps each owner to their own, and the database refuses a second folder with the same
-// name (any case) and a reel in another owner's folder.
+// Folders. Row-level security keeps each owner to their own, and the database refuses two folders with the same name
+// (any case) in the same place, and a reel or a folder in another owner's folder.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const nameProblem = `Write the folder name (1 to ${FOLDER_NAME_MAX} characters).`;
-const sameName = 'You already have a folder with that name.';
+const sameName = 'May folder na na ganyan ang pangalan dito.';
 
+// A new folder inside `parent` (empty: at the top). The list stays where it is and shows the new folder.
 export async function createFolder(_: FormState, form: FormData): Promise<FormState> {
-  const name = folderName(text(form, 'name'));
+  const name = folderName(text(form, 'name')), parent = text(form, 'parent') || null;
   if (!name) return { error: nameProblem, values: { name: text(form, 'name') } };
+  if (parent !== null && !UUID.test(parent)) return { error: 'This folder no longer exists. Reload the page.' };
   const supabase = await createClient();
-  const { data, error } = await supabase.from('folders').insert({ name }).select('id').single();
-  if (error) return { error: error.code === '23505' ? sameName : error.message, values: { name } };
-  redirect(`/?folder=${data.id}`);
+  const { error } = await supabase.from('folders').insert({ name, parent });
+  if (error) {
+    return { error: error.code === '23505' ? sameName : error.code === '23503' ? 'This folder no longer exists. Reload the page.' : error.message,
+      values: { name } };
+  }
+  refresh();
+  return { ok: 'Created.' };
 }
 
 export async function renameFolder(id: string, _: FormState, form: FormData): Promise<FormState> {
@@ -212,12 +218,14 @@ export async function renameFolder(id: string, _: FormState, form: FormData): Pr
   return { ok: 'Renamed.' };
 }
 
-// The reels inside stay: the database moves them back to "no folder".
+// What is inside moves up to the folder it was in (supabase/migrations/20261211040000_nested_folders.sql).
 export async function deleteFolder(id: string): Promise<FormState> {
+  if (!UUID.test(String(id))) return { error: 'This folder no longer exists. Reload the page.' };
   const supabase = await createClient();
-  const { error } = await supabase.from('folders').delete().eq('id', id);
+  const { error } = await supabase.rpc('delete_folder', { target: id });
   if (error) return { error: error.message };
-  redirect('/');
+  refresh();
+  return null;
 }
 
 // Puts a reel in a folder, or in none when `folder` is null.
