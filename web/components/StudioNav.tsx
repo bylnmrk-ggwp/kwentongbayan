@@ -1,0 +1,67 @@
+'use client';
+import { useRef } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { signOut } from '@/app/actions';
+import { Brand } from '@/components/Brand';
+import { NAV, isCurrent } from '@/lib/nav';
+
+// The studio's menu as a sidebar. On a computer (lg and up) it stays on the left. On a phone it waits behind the ☰
+// button in a top bar and slides in as a native <dialog>: Escape, ✕, a tap outside it or picking a page closes it,
+// and focus stays inside while it is open.
+export function StudioNav() {
+  const pathname = usePathname();
+  const menu = useRef<HTMLDialogElement>(null);
+  const close = () => menu.current?.close();
+  return (
+    <>
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-white/10 bg-night/85 px-2 py-2 backdrop-blur lg:hidden">
+        <button type="button" onClick={() => menu.current?.showModal()} aria-label="Buksan ang menu" aria-haspopup="dialog"
+          aria-controls="studio-menu" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-2xl text-cream/80 hover:bg-white/10 hover:text-gold">
+          ☰
+        </button>
+        <Brand size={40} />
+      </header>
+
+      <dialog id="studio-menu" ref={menu} aria-label="Menu" onClick={e => { if (e.target === e.currentTarget) close(); }}
+        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-white/10 bg-[#0d1033] p-0 text-cream transition-transform duration-200 ease-out backdrop:bg-black/60 starting:-translate-x-full lg:hidden">
+        <div className="flex h-full flex-col gap-6 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <Brand size={44} onClick={close} />
+            <button type="button" onClick={close} aria-label="Isara ang menu"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl text-cream/60 hover:bg-white/10 hover:text-gold">✕</button>
+          </div>
+          <Pages pathname={pathname} onPick={close} />
+        </div>
+      </dialog>
+
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-8 self-start overflow-y-auto border-r border-white/10 bg-night/60 p-5 backdrop-blur lg:flex">
+        <Brand size={48} />
+        <Pages pathname={pathname} />
+      </aside>
+    </>
+  );
+}
+
+function Pages({ pathname, onPick }: { pathname: string; onPick?: () => void }) {
+  return (
+    <nav aria-label="Studio" className="flex flex-1 flex-col gap-1">
+      {NAV.map(page => {
+        const here = isCurrent(page.href, pathname);
+        return (
+          <Link key={page.href} href={page.href} onClick={onPick} aria-current={here ? 'page' : undefined}
+            className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] transition ${here ? 'bg-gold/15 font-semibold text-gold' : 'text-cream/75 hover:bg-white/10 hover:text-gold'}`}>
+            <span aria-hidden="true" className="text-lg">{page.icon}</span>
+            {page.label}
+          </Link>
+        );
+      })}
+      <form action={signOut} className="mt-auto border-t border-white/10 pt-3">
+        <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-cream/60 transition hover:bg-white/10 hover:text-gold">
+          <span aria-hidden="true" className="text-lg">🚪</span>
+          Sign out
+        </button>
+      </form>
+    </nav>
+  );
+}

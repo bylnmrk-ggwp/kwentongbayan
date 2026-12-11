@@ -19,6 +19,9 @@ body {
   color: var(--color-cream);
 }
 
+/* While a modal (the phone menu, the nightly report) is open, the page behind it stays put. */
+html:has(dialog:modal) { overflow: hidden; }
+
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition
     disabled:cursor-not-allowed disabled:opacity-50;
