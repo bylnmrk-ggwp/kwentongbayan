@@ -1,7 +1,7 @@
 // What the website knows about a reel. The columns match supabase/migrations/20261210000000_reels.sql.
 
 export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'approved' | 'rendering' | 'done' | 'failed';
-export type Engine = 'auto' | 'stick-figure' | 'zach-d-films';
+export type Engine = 'auto' | 'stick-figure' | 'zach-d-films' | 'bayan';
 export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
 export type Length = 'short' | '60s' | '90s' | 'long';
@@ -40,6 +40,7 @@ export const ENGINES: { value: Engine; label: string }[] = [
   { value: 'auto', label: 'Ikaw na ang bahala (pipili si Claude)' },
   { value: 'stick-figure', label: 'Stick figure (2D cartoon)' },
   { value: 'zach-d-films', label: '3D cartoon' },
+  { value: 'bayan', label: '3D na barangay, 2D na tauhan' },
 ];
 
 // The voiceover language, picked per reel. The worker writes the script, captions and post kit in it.
@@ -55,8 +56,10 @@ export const headline = (r: Pick<Reel, 'topic' | 'title'>) =>
   r.title ? { title: r.title, prompt: bare(r.title) === bare(r.topic) ? null : r.topic } : { title: r.topic, prompt: null };
 
 // A style the video can be made in: never 'auto', which only means Claude hasn't picked one yet.
-export const parseStyle = (value: string): Exclude<Engine, 'auto'> | null =>
-  value === 'stick-figure' || value === 'zach-d-films' ? value : null;
+export const parseStyle = (value: string): Exclude<Engine, 'auto'> | null => {
+  const found = ENGINES.find(e => e.value === value && e.value !== 'auto')?.value;
+  return found && found !== 'auto' ? found : null;
+};
 
 export const parseLanguage = (value: string): Language | null => LANGUAGES.find(l => l.value === value)?.value ?? null;
 
