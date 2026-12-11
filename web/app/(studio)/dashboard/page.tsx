@@ -24,17 +24,20 @@ const clock = () => Date.now();
 async function Dashboard() {
   const supabase = await createClient();
   const now = clock();
-  const dayAgo = new Date(now - 24 * HOUR).toISOString();
   // Supabase hands back at most 1,000 rows: 30 days of hourly readings fit.
   const since = new Date(now - 30 * 24 * HOUR).toISOString();
-  const [{ data: rows }, { data: latest }, { data: older }, { data: report }] = await Promise.all([
+  const [{ data: rows }, { data: latest }, { data: report }] = await Promise.all([
     supabase.from('page_stats').select('taken_at,followers,plays').gte('taken_at', since).order('taken_at', { ascending: false }).limit(1000),
     supabase.from('page_stats').select('taken_at,followers,plays,reels').not('reels', 'is', null)
-      .order('taken_at', { ascending: false }).limit(1).maybeSingle(),
-    supabase.from('page_stats').select('taken_at,reels').not('reels', 'is', null).lte('taken_at', dayAgo)
       .order('taken_at', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('reports').select('id,for_date,niche,plan,suggestions').is('error', null)
       .order('for_date', { ascending: false }).limit(1).maybeSingle(),
   ]);
+  // The reading a day before the latest one, not a day before now: the PC may have been off since the latest.
+  const dayBefore = latest && new Date(Date.parse(latest.taken_at) - 24 * HOUR).toISOString();
+  const { data: older } = dayBefore
+    ? await supabase.from('page_stats').select('taken_at,reels').not('reels', 'is', null).lte('taken_at', dayBefore)
+      .order('taken_at', { ascending: false }).limit(1).maybeSingle()
+    : { data: null };
   return <DashboardView data={{ now, rows: (rows ?? []).reverse(), latest, older, report } as DashboardData} />;
 }

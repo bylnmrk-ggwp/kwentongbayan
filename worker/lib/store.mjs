@@ -81,6 +81,13 @@ export function supabaseStore(db, { owner } = {}) {
       return rows[0]?.taken_at ?? null;
     },
 
+    // The newest snapshot that still has its reels, for the next one to carry its numbers forward; null before the first.
+    async latestStats() {
+      const rows = must(await db.from('page_stats').select('plays,reels').eq('owner', owner).not('reels', 'is', null)
+        .order('taken_at', { ascending: false }).limit(1), 'latestStats');
+      return rows[0] ?? null;
+    },
+
     // One snapshot of the page's numbers. Rows older than 2 days drop their per-reel numbers and keep only the
     // followers and plays the charts draw, so the table stays small.
     async saveStats(row) {

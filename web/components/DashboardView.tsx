@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { byPostHour, change, fixes, gained, holdAt, perThousand, top, watched, HOOK_AT, MIN_PLAYS, WEAK_HOOK, WEAK_WATCH, type Point, type ReelStat } from '@/lib/dashboard';
+import { byPostHour, change, comparable, fixes, gained, holdAt, perThousand, top, watchRanking, watched, HOOK_AT, MIN_PLAYS, WEAK_HOOK, WEAK_WATCH, type Point, type ReelStat } from '@/lib/dashboard';
 import type { Report } from '@/lib/reel';
 import { LineChart } from '@/components/LineChart';
 import { Retention } from '@/components/Retention';
@@ -7,7 +7,7 @@ import { BarList } from '@/components/BarList';
 import { NicheSuggestion, Suggestions } from '@/components/ReportBody';
 
 // What the dashboard page reads from Supabase: the last 30 days of readings (oldest first), the newest reading with
-// its reels, the newest one from at least 24 hours ago (for each reel's new plays), and the latest report.
+// its reels, the newest one from at least 24 hours before it (for each reel's new plays), and the latest report.
 export type DashboardData = {
   now: number;
   rows: { taken_at: string; followers: number | null; plays: number | null }[];
@@ -41,7 +41,8 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
   const totalPlays = latest.plays ?? 0;
   const fromReels = reels.reduce((s, r) => s + (r.followers ?? 0), 0);
   const comments = reels.reduce((s, r) => s + (r.comments ?? 0), 0);
-  const new24 = gained(reels, older?.reels ?? null);
+  // Each reel's new plays over the day before the latest reading, when there is a reading close to a day before it.
+  const new24 = gained(reels, older && comparable(latest.taken_at, older.taken_at, 24) ? older.reels : null);
   const todo = fixes(reels, now);
   const stale = now - Date.parse(latest.taken_at) > 2 * HOUR;
   const chartable = (p: Point[]) => p.filter((x): x is { at: string; value: number } => x.value !== null);
@@ -49,7 +50,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
   const weak = (r: ReelStat, x: number | null, line: number) => judged(r) && x !== null && x < line;
   const perK = (x: number) => perThousand(x, totalPlays);
   const delta = (p: Point[], hours: number, what: string) => {
-    const d = signed(change(p, now, hours));
+    const d = signed(change(p, hours));
     return d ? `${d} sa ${what}` : '';
   };
 
@@ -94,12 +95,12 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
         </div>
         <div className="card">
           <BarList title="Gaano katagal pinanood" max={1}
-            caption={`% ng reel na napapanood bawat play (mga reel na may ${MIN_PLAYS}+ plays). ⚠ = wala pang ${pct(WEAK_WATCH)}.`}
-            bars={top(reels.filter(judged), r => watched(r), 8).map(({ reel: r, value }) => ({
+            caption={`% ng reel na napapanood bawat play: ang 8 pinakamataas at lahat ng mahina (mga reel na may ${MIN_PLAYS}+ plays). ⚠ = wala pang ${pct(WEAK_WATCH)}.`}
+            bars={watchRanking(reels, 8).map(({ reel: r, value }) => ({
               key: r.id, label: r.title || 'Reel', value: Math.min(1, value), figure: pct(value), weak: value < WEAK_WATCH, href: r.link }))} />
         </div>
         <div className="card">
-          <BarList title="Followers na dinala" caption="Ilang followers ang dinala ng bawat reel"
+          <BarList title="Followers na dinala" caption="Ang 8 reel na pinakamaraming followers na dinala"
             bars={top(reels, r => r.followers, 8).map(({ reel: r, value }) => ({ key: r.id, label: r.title || 'Reel', value, figure: num.format(value), href: r.link }))} />
         </div>
         <div className="card">

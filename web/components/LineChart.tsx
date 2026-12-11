@@ -39,7 +39,7 @@ export function LineChart({ points, label }: { points: P[]; label: string }) {
     <figure className="space-y-2">
       <figcaption className="text-sm font-semibold text-cream/80">{label}</figcaption>
       <div className="relative">
-        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="w-full touch-none select-none" role="img"
+        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="w-full touch-pan-y select-none" role="img"
           aria-label={`${label}: mula ${num.format(ys[0])} hanggang ${num.format(ys.at(-1)!)}`}
           onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
           {ticks.map((t, i) => (

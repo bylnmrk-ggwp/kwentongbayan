@@ -194,7 +194,7 @@ export async function runReportStage(deps, now = Date.now()) {
 // retries, since the next comes within the hour.
 async function saveStats(deps, fb) {
   try {
-    await deps.store.saveStats(compactPage(fb));
+    await deps.store.saveStats(compactPage(fb, await deps.store.latestStats()));
   } catch (e) {
     deps.log?.('page stats:', e.message);
   }

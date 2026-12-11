@@ -28,11 +28,23 @@ export const HOOK_AT = 6;
 export const WEAK_HOOK = 0.6;
 export const FEW_COMMENTS = 1;     // per 1,000 plays
 
-// The latest value minus the one from `hours` ago (the last point at or before then); null with nothing that old.
-export function change(points: Point[], now: number, hours: number): number | null {
-  const latest = points.at(-1)?.value;
-  const then = points.filter(p => Date.parse(p.at) <= now - hours * HOUR).at(-1)?.value;
-  return latest == null || then == null ? null : latest - then;
+// Whether a reading taken at `thenAt` can stand for `hours` before the latest reading: at or before that moment, and
+// no more than an eighth of the window past it (3 hours for a day, 21 for a week). Counting from the latest reading,
+// not from now, keeps a PC that was off from showing +0; the limit keeps a gap in the readings from passing a 4-day
+// change off as "24 oras".
+export function comparable(latestAt: string, thenAt: string, hours: number): boolean {
+  const target = Date.parse(latestAt) - hours * HOUR, then = Date.parse(thenAt);
+  return then <= target && target - then <= (hours * HOUR) / 8;
+}
+
+// The latest value minus the one from `hours` before it (the last reading with a value at or before then); null when
+// there is no such reading close enough (see comparable).
+export function change(points: Point[], hours: number): number | null {
+  const latest = points.at(-1);
+  if (latest?.value == null) return null;
+  const target = Date.parse(latest.at) - hours * HOUR;
+  const then = points.filter(p => p.value != null && Date.parse(p.at) <= target).at(-1);
+  return then && comparable(latest.at, then.at, hours) ? latest.value - then.value! : null;
 }
 
 // The share of the reel an average play lasts.
@@ -90,6 +102,15 @@ export function gained(latest: ReelStat[], older: ReelStat[] | null): Map<string
 export function top(reels: ReelStat[], value: (r: ReelStat) => number | null, n: number): { reel: ReelStat; value: number }[] {
   return reels.map(reel => ({ reel, value: value(reel) ?? 0 })).filter(x => x.value > 0)
     .sort((a, b) => b.value - a.value).slice(0, n);
+}
+
+// The "how long watched" bars: the n reels watched longest plus every weak one (under WEAK_WATCH), longest first, so
+// a weak reel is never cut from the chart. Only reels with MIN_PLAYS plays are judged.
+export function watchRanking(reels: ReelStat[], n: number): { reel: ReelStat; value: number }[] {
+  return reels.filter(r => (r.plays ?? 0) >= MIN_PLAYS)
+    .flatMap(reel => { const value = watched(reel); return value === null ? [] : [{ reel, value }]; })
+    .sort((a, b) => b.value - a.value)
+    .filter((x, i) => i < n || x.value < WEAK_WATCH);
 }
 
 // Time slots of the day in Manila, by the hour they start.

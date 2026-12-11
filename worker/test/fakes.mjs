@@ -28,6 +28,7 @@ export function memoryStore(rows = []) {
     async latestReport() { return s.reports.at(-1) ?? null; },
     stats: [],
     async latestStatsAt() { return s.stats.at(-1)?.taken_at ?? null; },
+    async latestStats() { const r = s.stats.findLast(x => x.reels); return r ? { plays: r.plays, reels: r.reels } : null; },
     async saveStats(row) { s.stats.push({ taken_at: new Date(s.clock?.() ?? Date.now()).toISOString(), ...row }); },
     async saveReport(row) {
       s.reports = s.reports.filter(r => r.for_date !== row.for_date);

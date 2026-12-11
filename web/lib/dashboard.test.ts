@@ -1,7 +1,7 @@
 // node --test lib/dashboard.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, watched, holdAt, fixes, perThousand, gained, top, byPostHour, type ReelStat } from './dashboard.ts';
+import { change, comparable, watched, holdAt, fixes, perThousand, gained, top, watchRanking, byPostHour, WEAK_WATCH, type ReelStat } from './dashboard.ts';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
 const H = 3_600_000;
@@ -9,12 +9,36 @@ const ago = (hours: number) => new Date(NOW - hours * H).toISOString();
 const reel = (o: Partial<ReelStat> = {}): ReelStat => ({ id: 'r', posted: ago(48), title: 'Bakunawa', seconds: 40, link: null, plays: 1000,
   avg_ms: 20_000, followers: 1, reactions: 10, comments: 5, shares: 0, retention: [], ...o });
 
-test('change is the latest value minus the one from that many hours ago', () => {
-  const points = [{ at: ago(30), value: 24 }, { at: ago(23), value: 26 }, { at: ago(0), value: 30 }];
-  assert.equal(change(points, NOW, 24), 6, 'from the last point at or before 24 hours ago');
-  assert.equal(change(points, NOW, 72), null, 'no point that old');
-  assert.equal(change([{ at: ago(30), value: null }, { at: ago(0), value: 30 }], NOW, 24), null);
-  assert.equal(change([], NOW, 24), null);
+test('change is the latest value minus the one from that many hours before it', () => {
+  const points = [{ at: ago(25), value: 24 }, { at: ago(23), value: 26 }, { at: ago(0), value: 30 }];
+  assert.equal(change(points, 24), 6, 'from the last point at or before 24 hours before the latest');
+  assert.equal(change(points, 72), null, 'no point that old');
+  assert.equal(change([{ at: ago(25), value: null }, { at: ago(0), value: 30 }], 24), null);
+  assert.equal(change([{ at: ago(24), value: 20 }, { at: ago(0), value: null }], 24), null, 'no latest value');
+  assert.equal(change([], 24), null);
+});
+
+test('change counts from the latest reading, so a PC that was off shows the real change, not +0', () => {
+  // The PC went off 30 hours ago: the latest reading is that old, and so is everything before it.
+  const points = [{ at: ago(55), value: 10 }, { at: ago(54), value: 12 }, { at: ago(31), value: 18 }, { at: ago(30), value: 20 }];
+  assert.equal(change(points, 24), 8, '20 at the last reading minus 12 a day before it');
+});
+
+test('change gives no number when the reading before is far older than the window (the PC was off then)', () => {
+  // Off for 3 days, back an hour ago: the reading before the gap is 4 days old, so "24 oras" would cover 4 days.
+  const points = [{ at: ago(96), value: 10 }, { at: ago(1), value: 30 }, { at: ago(0), value: 31 }];
+  assert.equal(change(points, 24), null);
+  assert.equal(change(points, 168), null, 'nothing a week back');
+  // A week back is a wider window, so a gap of a few hours there still counts.
+  const week = [{ at: ago(180), value: 5 }, { at: ago(0), value: 30 }];
+  assert.equal(change(week, 168), 25, '12 hours past the week');
+});
+
+test('comparable says whether an older reading stands for that many hours before the latest', () => {
+  assert.equal(comparable(ago(0), ago(25), 24), true);
+  assert.equal(comparable(ago(0), ago(23), 24), false, 'not old enough');
+  assert.equal(comparable(ago(0), ago(28), 24), false, 'more than 3 hours past the day');
+  assert.equal(comparable(ago(30), ago(54), 24), true, 'measured from the latest reading, not from now');
 });
 
 test('watched is the share of the reel an average play lasts', () => {
@@ -91,4 +115,15 @@ test('byPostHour averages plays per Manila time slot, only for reels a day old o
     { label: '6–9 PM', avg: 2_600, count: 1 },
     { label: '9 PM–12 AM', avg: 15, count: 1 },
   ]);
+});
+
+test('watchRanking keeps the longest-watched reels and every weak one, so a weak reel is never cut', () => {
+  // 12 reels with enough plays: 10 watched 40-85%, 2 under 30%, and one weak reel with too few plays to judge.
+  const good = Array.from({ length: 10 }, (_, i) => reel({ id: `g${i}`, seconds: 40, avg_ms: 16_000 + i * 2_000 }));
+  const weak = [reel({ id: 'w1', seconds: 40, avg_ms: 10_000 }), reel({ id: 'w2', seconds: 40, avg_ms: 4_000 })];
+  const few = reel({ id: 'few', plays: 10, seconds: 40, avg_ms: 1_000 });
+  const ranked = watchRanking([...weak, few, ...good], 8);
+  assert.deepEqual(ranked.map(x => x.reel.id), ['g9', 'g8', 'g7', 'g6', 'g5', 'g4', 'g3', 'g2', 'w1', 'w2']);
+  assert.ok(ranked.slice(-2).every(x => x.value < WEAK_WATCH));
+  assert.deepEqual(watchRanking([reel({ id: 'a', avg_ms: null })], 8), [], 'no watch time, no bar');
 });
