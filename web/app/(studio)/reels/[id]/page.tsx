@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canContinue, canDelete, headline, lengthOf, retryStatus, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canContinue, canDelete, headline, lengthOf, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -10,6 +10,7 @@ import { ScriptEditor } from '@/components/ScriptEditor';
 import { CopyButton } from '@/components/CopyButton';
 import { ActionButton } from '@/components/ActionButton';
 import { NextEpisode } from '@/components/NextEpisode';
+import { FolderPicker } from '@/components/Folders';
 import Link from 'next/link';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,6 +45,8 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
     : { data: null };
   const episodes = (series ?? []) as Pick<Reel, 'id' | 'episode' | 'status'>[];
   const latest = episodes.every(e => (e.episode ?? 0) <= (reel.episode ?? 0));
+  const { data: folderRows } = await supabase.from('folders').select('id,name').order('name');
+  const folders = (folderRows ?? []) as Folder[];
 
   return (
     <article className="space-y-6">
@@ -66,6 +69,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         )}
         {headline(reel).prompt && <p className="text-sm text-cream/60">Prompt mo: “{headline(reel).prompt}”</p>}
         <p className="text-sm font-semibold">{STATUS_LABEL[reel.status]}</p>
+        {folders.length > 0 && <FolderPicker id={reel.id} folder={reel.folder} folders={folders} />}
       </header>
 
       {working && (

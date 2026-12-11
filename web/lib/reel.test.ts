@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue } from './reel.ts';
+import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, folderView, FOLDER_NAME_MAX } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -161,4 +161,22 @@ test('the next episode can be made once this episode has an approved script, and
   for (const status of ['queued', 'scripting', 'script_ready', 'revise', 'failed'] as const) assert.ok(!canContinue({ ...ep, status }), status);
   assert.ok(!canContinue({ series: null, episode: null, script: ['Isa.'], status: 'done' }), 'a single story has no next episode');
   assert.ok(!canContinue({ ...ep, script: null, status: 'done' }));
+});
+
+test('folderName tidies the spaces and keeps 1 to 60 characters', () => {
+  assert.equal(folderName('  Mga   Aswang  '), 'Mga Aswang');
+  assert.equal(folderName('Tikbalang\nseries'), 'Tikbalang series');
+  assert.equal(folderName('x'.repeat(FOLDER_NAME_MAX)), 'x'.repeat(60));
+  assert.equal(folderName('x'.repeat(FOLDER_NAME_MAX + 1)), null);
+  assert.equal(folderName('   '), null);
+  assert.equal(folderName(''), null);
+});
+
+test('folderView reads ?folder= as all reels, no folder, or one folder that exists', () => {
+  const folders = [{ id: 'f1', name: 'Alamat' }, { id: 'f2', name: 'Aswang' }];
+  assert.deepEqual(folderView(undefined, folders), { kind: 'all' });
+  assert.deepEqual(folderView('none', folders), { kind: 'none' });
+  assert.deepEqual(folderView('f2', folders), { kind: 'folder', folder: folders[1] });
+  assert.deepEqual(folderView(['f1', 'f2'], folders), { kind: 'folder', folder: folders[0] });
+  assert.deepEqual(folderView('deleted-folder', folders), { kind: 'all' });
 });

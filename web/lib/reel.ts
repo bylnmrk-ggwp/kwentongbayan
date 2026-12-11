@@ -31,6 +31,7 @@ export type Reel = {
   length: Length;                                      // how long the reel runs, picked on the website
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
+  folder: string | null;                               // the folder the owner put it in, or none
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -82,6 +83,26 @@ export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value
 // The next episode can be started once this one's script is approved: the worker writes it from the scripts before it.
 export const canContinue = (r: Pick<Reel, 'series' | 'episode' | 'script' | 'status'>) =>
   !!r.series && !!r.episode && !!r.script && (['approved', 'rendering', 'done'] as Status[]).includes(r.status);
+
+// Folders the owner sorts reels into (supabase/migrations/20261211030000_reel_folders.sql). A reel is in one or none.
+export type Folder = { id: string; name: string };
+export const FOLDER_NAME_MAX = 60;
+
+// A folder name as it is saved: spaces tidied, 1 to 60 characters. null when it can't be one.
+export function folderName(raw: string): string | null {
+  const name = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  return name && name.length <= FOLDER_NAME_MAX ? name : null;
+}
+
+// Which reels the list shows, from ?folder= in the address: all of them, those in no folder, or one folder's.
+// A folder that no longer exists (deleted on another phone, an old link) shows all.
+export type FolderView = { kind: 'all' } | { kind: 'none' } | { kind: 'folder'; folder: Folder };
+export function folderView(param: string | string[] | undefined, folders: Folder[]): FolderView {
+  const value = Array.isArray(param) ? param[0] : param;
+  if (value === 'none') return { kind: 'none' };
+  const folder = folders.find(f => f.id === value);
+  return folder ? { kind: 'folder', folder } : { kind: 'all' };
+}
 
 // The nightly report on the Facebook page (supabase/migrations/20261211010000_reports.sql), written by the worker.
 export type Suggestion = { topic: string; why: string; length: Length; kind: Kind };

@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, canContinue, canDelete, cleanScript, parseKind, parseLanguage, parseLength, parseStyle, retryStatus, type Kind, type Status, type Suggestion } from '@/lib/reel';
+import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, parseKind, parseLanguage, parseLength, parseStyle, retryStatus, type Kind, type Status, type Suggestion } from '@/lib/reel';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> } | null;
@@ -103,13 +103,13 @@ export async function nextEpisode(id: string, notes: string): Promise<FormState>
   if (note.length > 1000) return { error: tooLong('The notes', 1000) };
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels')
-    .select('topic,title,engine,language,voice,length,series,episode,script,status').eq('id', id).maybeSingle();
+    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
   if (!canContinue(reel)) return { error: 'Approve this episode\'s script first.' };
   const episode = reel.episode + 1;
   const { data, error } = await supabase.from('reels').insert({
     topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
-    voice: reel.voice, length: reel.length, notes: note, series: reel.series, episode,
+    voice: reel.voice, length: reel.length, notes: note, series: reel.series, episode, folder: reel.folder,
   }).select('id').single();
   if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };
   redirect(`/reels/${data.id}`);
@@ -176,4 +176,49 @@ export async function deleteReel(id: string): Promise<FormState> {
   const { error } = await supabase.from('reels').delete().eq('id', id).not('status', 'in', `(${BUSY.join(',')})`);
   if (error) return { error: error.message };
   redirect('/');
+}
+
+// Folders. Row-level security keeps each owner to their own, and the database refuses a second folder with the same
+// name (any case) and a reel in another owner's folder.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const nameProblem = `Write the folder name (1 to ${FOLDER_NAME_MAX} characters).`;
+const sameName = 'You already have a folder with that name.';
+
+export async function createFolder(_: FormState, form: FormData): Promise<FormState> {
+  const name = folderName(text(form, 'name'));
+  if (!name) return { error: nameProblem, values: { name: text(form, 'name') } };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('folders').insert({ name }).select('id').single();
+  if (error) return { error: error.code === '23505' ? sameName : error.message, values: { name } };
+  redirect(`/?folder=${data.id}`);
+}
+
+export async function renameFolder(id: string, _: FormState, form: FormData): Promise<FormState> {
+  const name = folderName(text(form, 'name'));
+  if (!name) return { error: nameProblem, values: { name: text(form, 'name') } };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('folders').update({ name }).eq('id', id).select('id');
+  if (error) return { error: error.code === '23505' ? sameName : error.message, values: { name } };
+  if (!data.length) return { error: 'This folder no longer exists. Reload the page.' };
+  refresh();
+  return { ok: 'Renamed.' };
+}
+
+// The reels inside stay: the database moves them back to "no folder".
+export async function deleteFolder(id: string): Promise<FormState> {
+  const supabase = await createClient();
+  const { error } = await supabase.from('folders').delete().eq('id', id);
+  if (error) return { error: error.message };
+  redirect('/');
+}
+
+// Puts a reel in a folder, or in none when `folder` is null.
+export async function moveReel(id: string, folder: string | null): Promise<FormState> {
+  if (folder !== null && !UUID.test(String(folder))) return { error: 'Pick a folder.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('reels').update({ folder }).eq('id', id).select('id');
+  if (error) return { error: error.code === '23503' ? 'That folder no longer exists. Reload the page.' : error.message };
+  if (!data.length) return { error: 'This reel no longer exists. Reload the page.' };
+  refresh();
+  return null;
 }

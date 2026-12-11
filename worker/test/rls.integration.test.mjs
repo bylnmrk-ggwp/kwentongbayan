@@ -87,3 +87,57 @@ test('only signed-in users can see the PC heartbeat', { skip }, async () => {
   assert.ifError(a.error);
   assert.equal(a.data.length, 1);
 });
+
+// Folders (supabase/migrations/20261211030000_reel_folders.sql).
+test("folders are the owner's own: another user can't see, rename, delete or fill one", { skip }, async () => {
+  const made = await A.client.from('folders').insert({ name: 'Mga Aswang' }).select().single();
+  assert.ifError(made.error);
+  const folder = made.data;
+  assert.equal(folder.owner, A.id);
+
+  const read = await B.client.from('folders').select('*').eq('id', folder.id);
+  assert.ifError(read.error);
+  assert.equal(read.data.length, 0);
+  const rename = await B.client.from('folders').update({ name: 'hacked' }).eq('id', folder.id).select();
+  assert.ifError(rename.error);
+  assert.equal(rename.data.length, 0);
+  const del = await B.client.from('folders').delete().eq('id', folder.id).select();
+  assert.ifError(del.error);
+  assert.equal(del.data.length, 0);
+
+  // B knows the folder's id but still can't put B's own reel in it.
+  const bReel = await B.client.from('reels').insert({ topic: 'b', engine: 'stick-figure', voice: 'v' }).select('id').single();
+  assert.ifError(bReel.error);
+  const sneak = await B.client.from('reels').update({ folder: folder.id }).eq('id', bReel.data.id);
+  assert.equal(sneak.error?.code, '23503');   // foreign_key_violation
+
+  // The owner can't hand the folder to someone else: only its name changes.
+  const steal = await A.client.from('folders').update({ owner: B.id }).eq('id', folder.id);
+  assert.ok(steal.error, 'changing the owner must be refused');
+
+  const still = await admin.from('folders').select('name,owner').eq('id', folder.id).single();
+  assert.deepEqual(still.data, { name: 'Mga Aswang', owner: A.id });
+});
+
+test('a second folder with the same name, in any case, is refused', { skip }, async () => {
+  const first = await A.client.from('folders').insert({ name: 'Alamat' });
+  assert.ifError(first.error);
+  const again = await A.client.from('folders').insert({ name: ' alamat ' });
+  assert.equal(again.error?.code, '23505');   // unique_violation
+  const blank = await A.client.from('folders').insert({ name: '   ' });
+  assert.equal(blank.error?.code, '23514');   // check_violation
+});
+
+test('deleting a folder keeps its reels, now in no folder', { skip }, async () => {
+  const folder = await A.client.from('folders').insert({ name: 'Buburahin' }).select('id').single();
+  assert.ifError(folder.error);
+  const move = await A.client.from('reels').update({ folder: folder.data.id }).eq('id', reel.id).select('folder').single();
+  assert.ifError(move.error);
+  assert.equal(move.data.folder, folder.data.id);
+
+  const del = await A.client.from('folders').delete().eq('id', folder.data.id).select();
+  assert.ifError(del.error);
+  assert.equal(del.data.length, 1);
+  const after = await admin.from('reels').select('id,owner,folder').eq('id', reel.id).single();
+  assert.deepEqual(after.data, { id: reel.id, owner: A.id, folder: null });
+});
