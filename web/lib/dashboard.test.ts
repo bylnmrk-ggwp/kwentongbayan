@@ -1,7 +1,7 @@
 // node --test lib/dashboard.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, watched, holdAt, fixes, perThousand, gained, type ReelStat } from './dashboard.ts';
+import { change, watched, holdAt, fixes, perThousand, gained, top, byPostHour, type ReelStat } from './dashboard.ts';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
 const H = 3_600_000;
@@ -68,4 +68,27 @@ test("gained is each reel's plays since the older snapshot, or all of them if it
   assert.equal(g.get('a'), 60);
   assert.equal(g.get('b'), 40, 'posted since then');
   assert.equal(gained([reel({ id: 'a' })], null).get('a'), null, 'nothing to compare with yet');
+});
+
+test('top ranks reels by a number, largest first, leaving out missing and zero', () => {
+  const reels = [reel({ id: 'a', plays: 5 }), reel({ id: 'b', plays: null }), reel({ id: 'c', plays: 900 }), reel({ id: 'd', plays: 0 }), reel({ id: 'e', plays: 40 })];
+  assert.deepEqual(top(reels, r => r.plays, 2).map(x => [x.reel.id, x.value]), [['c', 900], ['e', 40]]);
+  assert.deepEqual(top(reels, r => r.plays, 10).map(x => x.reel.id), ['c', 'e', 'a']);
+});
+
+test('byPostHour averages plays per Manila time slot, only for reels a day old or more', () => {
+  const at = (manila: string) => new Date(`${manila}+08:00`).toISOString();
+  const reels = [
+    reel({ id: 'a', posted: at('2026-12-10T15:22:00'), plays: 10_000 }),   // 3:22 PM
+    reel({ id: 'b', posted: at('2026-12-10T15:54:00'), plays: 2_000 }),    // 3:54 PM
+    reel({ id: 'c', posted: at('2026-12-10T19:01:00'), plays: 2_600 }),    // 7:01 PM
+    reel({ id: 'd', posted: at('2026-12-09T23:30:00'), plays: 15 }),       // 11:30 PM
+    reel({ id: 'e', posted: at('2026-12-11T19:30:00'), plays: 1 }),        // too new
+    reel({ id: 'f', posted: at('2026-12-10T08:00:00'), plays: null }),     // no number
+  ];
+  assert.deepEqual(byPostHour(reels, NOW), [
+    { label: '3–6 PM', avg: 6_000, count: 2 },
+    { label: '6–9 PM', avg: 2_600, count: 1 },
+    { label: '9 PM–12 AM', avg: 15, count: 1 },
+  ]);
 });

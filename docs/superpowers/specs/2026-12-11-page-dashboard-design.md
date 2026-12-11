@@ -110,3 +110,28 @@ How the worker takes them:
 ## Left to the builder
 
 The thresholds above are starting points, and the exact layout and colours follow the site's theme.
+
+## Follow-up: built for the phone, with bar charts
+
+The owner opens the website only on a phone. They asked for charts "like a pie chart" ("or whatever fits better").
+
+**Why bars, not pies.** Pies are hard to compare on a small screen. I chose ranked horizontal bars, one gold hue, with the name and figure on one line and the bar under it.
+
+**The charts:**
+- **Pinakapinanood:** the top 8 reels by plays.
+- **Gaano katagal pinanood:** % of each reel an average play lasts, for reels with 50+ plays. Each bar runs against 100%, and a reel under 30% is marked ⚠.
+- **Followers na dinala:** reels that brought followers.
+- **Plays ayon sa oras ng post:** average plays per reel by the Manila time slot it was posted in, counting only reels at least 24 hours old, with how many reels are in each slot.
+
+**Order on a phone (one column):**
+1. last read
+2. tiles (2×2)
+3. what to fix
+4. the bar charts
+5. the line charts
+6. the latest report's suggestion
+7. the reels
+
+The reels show as cards on a phone and as the table from `md` up.
+
+**Studio nav:** wraps instead of running off the screen.

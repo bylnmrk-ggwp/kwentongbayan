@@ -10,7 +10,7 @@ import type { Report } from '@/lib/reel';
 export default function StudioLayout({ children }: LayoutProps<'/'>) {
   return (
     <>
-      <nav className="mb-6 flex items-center justify-end gap-4 text-sm text-cream/70">
+      <nav className="mb-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm text-cream/70">
         <Link href="/" className="hover:text-gold">Mga reel</Link>
         <Link href="/dashboard" className="hover:text-gold">Dashboard</Link>
         <Link href="/reports" className="hover:text-gold">Mga report</Link>

@@ -85,3 +85,30 @@ export function gained(latest: ReelStat[], older: ReelStat[] | null): Map<string
   const before = new Map((older ?? []).map(r => [r.id, r.plays ?? 0]));
   return new Map(latest.map(r => [r.id, older === null || r.plays == null ? null : r.plays - (before.get(r.id) ?? 0)]));
 }
+
+// The reels with the most of a number, largest first, leaving out reels without it or at zero.
+export function top(reels: ReelStat[], value: (r: ReelStat) => number | null, n: number): { reel: ReelStat; value: number }[] {
+  return reels.map(reel => ({ reel, value: value(reel) ?? 0 })).filter(x => x.value > 0)
+    .sort((a, b) => b.value - a.value).slice(0, n);
+}
+
+// Time slots of the day in Manila, by the hour they start.
+const SLOTS = [
+  { from: 0, label: '12–6 AM' }, { from: 6, label: '6–9 AM' }, { from: 9, label: '9 AM–12 PM' }, { from: 12, label: '12–3 PM' },
+  { from: 15, label: '3–6 PM' }, { from: 18, label: '6–9 PM' }, { from: 21, label: '9 PM–12 AM' },
+];
+const manilaHour = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Manila' });
+
+// Average plays per reel by the Manila time slot it was posted in, for reels at least a day old (a newer reel has had
+// less time), in the order of the day; slots with no reel are left out.
+export function byPostHour(reels: ReelStat[], now: number): { label: string; avg: number; count: number }[] {
+  const sums = SLOTS.map(() => ({ plays: 0, count: 0 }));
+  for (const r of reels) {
+    if (!r.posted || r.plays == null || now - Date.parse(r.posted) < 24 * HOUR) continue;
+    const hour = Number(manilaHour.format(new Date(r.posted)));
+    const slot = SLOTS.findLastIndex(s => s.from <= hour);
+    sums[slot].plays += r.plays;
+    sums[slot].count++;
+  }
+  return SLOTS.flatMap((s, i) => (sums[i].count ? [{ label: s.label, avg: Math.round(sums[i].plays / sums[i].count), count: sums[i].count }] : []));
+}

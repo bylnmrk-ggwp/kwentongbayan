@@ -1,0 +1,38 @@
+// Ranked horizontal bars for a phone screen: each row is the name and its figure on one line, then a thin gold bar
+// under it, all on one baseline so the lengths compare. Bars run against `max` (the largest value by default, or a
+// fixed whole such as 1 for a share). A row marked weak shows ⚠ beside its figure, so it isn't told by colour alone.
+export type Bar = { key: string; label: string; note?: string; value: number; figure: string; weak?: boolean; href?: string | null };
+
+export function BarList({ title, caption, bars, max }: { title: string; caption?: string; bars: Bar[]; max?: number }) {
+  const whole = max ?? Math.max(...bars.map(b => b.value), 1);
+  return (
+    <figure className="space-y-3">
+      <figcaption>
+        <span className="block font-semibold text-cream">{title}</span>
+        {caption && <span className="block text-xs text-cream/50">{caption}</span>}
+      </figcaption>
+      {bars.length ? (
+        <ol className="space-y-2.5">
+          {bars.map(b => (
+            <li key={b.key}>
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate">
+                  {b.href ? <a href={b.href} target="_blank" rel="noreferrer" className="hover:text-gold">{b.label}</a> : b.label}
+                  {b.note && <span className="ml-1 text-xs text-cream/50">{b.note}</span>}
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  {b.weak && <span aria-label="mahina">⚠ </span>}{b.figure}
+                </span>
+              </div>
+              <div className="mt-1 h-2 rounded-full bg-white/10" aria-hidden>
+                <div className="h-2 rounded-full bg-gold" style={{ width: `${Math.max(1.5, Math.min(100, (b.value / whole) * 100))}%` }} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-cream/50">Wala pang sapat na numero.</p>
+      )}
+    </figure>
+  );
+}
