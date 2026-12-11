@@ -10,8 +10,9 @@ import { runClaude } from './lib/claude.mjs';
 import * as media from './lib/media.mjs';
 import { singleInstance } from './lib/lock.mjs';
 import { listen } from './lib/listen.mjs';
+import { readPage } from './lib/facebook.mjs';
 
-const { SUPABASE_URL, SUPABASE_SECRET_KEY, OWNER_ID } = process.env;
+const { SUPABASE_URL, SUPABASE_SECRET_KEY, OWNER_ID, FB_PAGE_ID, FB_PAGE_TOKEN } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !OWNER_ID) {
   console.error('worker/.env needs SUPABASE_URL, SUPABASE_SECRET_KEY and OWNER_ID (the owner account\'s user id)');
   process.exit(1);
@@ -32,7 +33,9 @@ const claude = async (prompt, { stage, timeoutMs }) => {
   log(`claude: exited with code ${res.code}`);
   return res;
 };
-const deps = { store, claude, media, root, log, listen: url => listen(url, { root }) };
+// The nightly page report runs only once the owner has connected the page (docs/facebook-page-token.md).
+const page = FB_PAGE_ID && FB_PAGE_TOKEN ? () => readPage({ pageId: FB_PAGE_ID, token: FB_PAGE_TOKEN }) : null;
+const deps = { store, claude, media, root, log, listen: url => listen(url, { root }), readPage: page };
 
 try {
   await singleInstance();
@@ -40,7 +43,7 @@ try {
   log(`not started: ${e.message}`);
   process.exit(1);    // the logon task retries every minute, so it takes over once the other worker stops
 }
-log(`worker started in ${root}`);
+log(`worker started in ${root}${page ? '' : ' (no Facebook page connected: no nightly report)'}`);
 const recovered = await store.recover();
 if (recovered) log(`put ${recovered} interrupted reel(s) back in line`);
 

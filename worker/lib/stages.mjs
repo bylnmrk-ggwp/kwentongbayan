@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn, lengthOf } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
+import { lastEvening, reportDue, reportPrompt, validateReport } from './report.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 // How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale).
@@ -11,17 +12,18 @@ const RENDER_MS = 3_600_000;
 // A result is saved again after a short wait if the network drops: a reel must never stay "in progress" because
 // the one write that ends it was lost. Tests pass retryMs: [0, 0, 0].
 const RETRY_MS = [2_000, 10_000, 30_000, 60_000];
-async function save(deps, id, fields) {
+async function retrying(deps, write) {
   const waits = deps.retryMs ?? RETRY_MS;
   for (let i = 0; ; i++) {
     try {
-      return await deps.store.update(id, fields);
+      return await write();
     } catch (e) {
       if (i >= waits.length) throw e;
       await new Promise(r => setTimeout(r, waits[i]));
     }
   }
 }
+const save = (deps, id, fields) => retrying(deps, () => deps.store.update(id, fields));
 
 // Saves the step a video has reached, for the website's progress bar: in order, one try each, errors only logged, so
 // progress never holds up or fails a render. done() waits for the saves already sent, so none lands after the result.
@@ -155,9 +157,40 @@ export async function runRenderStage(reel, deps) {
   }
 }
 
+// The nightly page report (lib/report.mjs): read the page (deps.readPage, lib/facebook.mjs), have Claude compare the
+// reels and pick the niche and the next stories, and save it for the website to pop up. A page that can't be read is
+// saved as that day's report with the reason, so the owner sees what to fix; so is a report Claude couldn't write.
+export async function runReportStage(deps, now = Date.now()) {
+  const { store, claude, root } = deps;
+  const { date } = lastEvening(now);
+  const rel = `reels/_reports/${date}.json`, file = join(root, rel);
+  let output = '';
+  let data = null;
+  try {
+    const previous = await store.latestReport();
+    const fb = await deps.readPage();
+    const ours = await store.studioReels();
+    data = { page: fb, ours };
+    mkdirSync(dirname(file), { recursive: true });
+    rmSync(file, { force: true });
+    const last = previous && { niche: previous.niche, suggestions: previous.suggestions, followers: previous.followers };
+    const res = await claude(reportPrompt({ date, now, page: fb, ours, previous: last }, rel), { stage: 'report' });
+    output = res.output ?? '';
+    if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
+    if (!existsSync(file)) throw new Error(`report: Claude did not write ${rel}`);
+    const { niche, summary, suggestions } = validateReport(readJson(file, `report: ${rel}`));
+    await retrying(deps, () => store.saveReport({ for_date: date, followers: fb.page.followers, niche, body: summary,
+      suggestions, data, error: null }));
+  } catch (e) {
+    deps.log?.('report:', e.message);
+    await retrying(deps, () => store.saveReport({ for_date: date, followers: data?.page?.page?.followers ?? null,
+      niche: null, body: null, suggestions: null, data, error: failure(e, output) }));
+  }
+}
+
 // One pass of the worker: say the PC is on, put back any reel a lost save left mid-job (this is the only worker on
 // the PC, see lock.mjs, and it is between jobs, so nothing is really in progress), then take a script job, else a
-// render job.
+// render job, else write the page report if it is due (only when the page is connected: deps.readPage).
 export async function tick(deps) {
   await deps.store.heartbeat();
   await deps.store.recover();
@@ -170,6 +203,10 @@ export async function tick(deps) {
   if (reel) {
     await runRenderStage(reel, deps);
     return 'render';
+  }
+  if (deps.readPage && reportDue(deps.now?.() ?? Date.now(), (await deps.store.latestReport())?.created_at)) {
+    await runReportStage(deps, deps.now?.() ?? Date.now());
+    return 'report';
   }
   return 'idle';
 }

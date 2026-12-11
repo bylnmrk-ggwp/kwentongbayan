@@ -83,6 +83,20 @@ export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value
 export const canContinue = (r: Pick<Reel, 'series' | 'episode' | 'script' | 'status'>) =>
   !!r.series && !!r.episode && !!r.script && (['approved', 'rendering', 'done'] as Status[]).includes(r.status);
 
+// The nightly report on the Facebook page (supabase/migrations/20261211010000_reports.sql), written by the worker.
+export type Suggestion = { topic: string; why: string; length: Length; kind: Kind };
+export type Report = {
+  id: string;
+  created_at: string;
+  for_date: string;
+  followers: number | null;
+  niche: string | null;
+  body: string | null;
+  suggestions: Suggestion[] | null;
+  error: string | null;
+  seen_at: string | null;
+};
+
 export const STATUS_LABEL: Record<Status, string> = {
   queued: 'Waiting for your PC',
   scripting: 'Writing the script',

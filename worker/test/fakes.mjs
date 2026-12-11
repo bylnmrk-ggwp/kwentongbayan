@@ -20,6 +20,16 @@ export function memoryStore(rows = []) {
       return stuck.length;
     },
     async upload(objectPath, localFile, contentType) { s.uploads.push({ objectPath, localFile, contentType }); },
+    reports: [],
+    async studioReels() {
+      return rows.filter(r => r.status === 'done').map(r => ({ story: r.title || r.topic, style: r.engine, length: r.length,
+        episode: r.episode ?? null, caption: r.post?.caption ?? null, made: r.created_at }));
+    },
+    async latestReport() { return s.reports.at(-1) ?? null; },
+    async saveReport(row) {
+      s.reports = s.reports.filter(r => r.for_date !== row.for_date);
+      s.reports.push({ created_at: new Date(s.clock?.() ?? Date.now()).toISOString(), ...row });   // the database stamps now()
+    },
     async pastStories(except, series = null) {
       return rows.filter(r => r.id !== except && r.status !== 'failed' && !(series && r.series === series))
         .sort((a, b) => b.created_at.localeCompare(a.created_at)).map(r => r.title || r.topic);
