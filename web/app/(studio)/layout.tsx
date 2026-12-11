@@ -1,25 +1,20 @@
 import { Suspense } from 'react';
-import Link from 'next/link';
-import { signOut } from '@/app/actions';
 import { createClient } from '@/lib/supabase/server';
 import { ReportModal } from '@/components/ReportModal';
 import { ReportBody } from '@/components/ReportBody';
 import { ReportWatcher } from '@/components/ReportWatcher';
+import { StudioNav } from '@/components/StudioNav';
 import type { Report } from '@/lib/reel';
-
-const navItem = 'block shrink-0 whitespace-nowrap rounded-full px-3 py-2 hover:bg-white/10 hover:text-gold';
 
 export default function StudioLayout({ children }: LayoutProps<'/'>) {
   return (
     <>
-      <nav className="-mx-4 mb-6 flex items-center gap-1 overflow-x-auto px-4 text-sm text-cream/70 sm:mx-0 sm:justify-end sm:px-0">
-        <Link href="/" className={navItem}>Mga reel</Link>
-        <Link href="/dashboard" className={navItem}>Dashboard</Link>
-        <Link href="/reports" className={navItem}>Mga report</Link>
-        <Link href="/account" className={navItem}>Account</Link>
-        <form action={signOut} className="shrink-0"><button type="submit" className={navItem}>Sign out</button></form>
-      </nav>
-      {children}
+      <div className="lg:flex">
+        <StudioNav />
+        <main className="min-w-0 flex-1 px-4 py-6 lg:px-8 lg:py-8">
+          <div className="mx-auto max-w-4xl">{children}</div>
+        </main>
+      </div>
       <Suspense fallback={null}>
         <NewReport />
       </Suspense>
