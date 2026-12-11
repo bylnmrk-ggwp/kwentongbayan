@@ -80,6 +80,14 @@ export async function closeReport(id: string): Promise<FormState> {
   return null;
 }
 
+// The newest report the owner hasn't closed yet, for the pop-up watcher on an open page.
+export async function newestUnseenReport(): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.from('reports').select('id').is('seen_at', null)
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  return data?.id ?? null;
+}
+
 // "Gawin ito": makes one of a report's suggested stories, left to Claude to style ("Ikaw na ang bahala") with the
 // length and kind the report suggested. The suggestion is read from the report itself, not from the browser.
 export async function makeSuggestion(reportId: string, index: number): Promise<FormState> {
