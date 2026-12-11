@@ -1,16 +1,16 @@
 ---
 name: viral-short
-description: Makes a finished, narrated vertical short (9:16, 30 to 40 s) from a topic or a niche - a hook-first script, a voiceover in the user's own cloned voice from Voicebox, captions timed word by word, a code-animated explainer (2D stick-figure or 3D cartoon) and a post kit (titles, caption, hashtags). Use when the user runs /viral-short or asks for a viral short, reel or TikTok with a voiceover.
+description: Makes a finished, narrated vertical short (9:16, 30 to 40 s) from a topic or a niche - a hook-first script, a voiceover in the user's own cloned voice from Voicebox, captions timed word by word, a code-animated explainer (2D stick-figure, 3D cartoon, or a 3D barangay with 2D people) and a post kit (titles, caption, hashtags). Use when the user runs /viral-short or asks for a viral short, reel or TikTok with a voiceover.
 ---
 
 # /viral-short
 
 ```
 topic ─▶ hook + script ─▶ Voicebox voiceover ─▶ word timings ─▶ animated shots ─▶ mp4 + post.md
-         (you write)      (voicebox_tts.py)     (engine align)  (stick-figure / zach-d-films)
+         (you write)      (voicebox_tts.py)     (engine align)  (stick-figure / zach-d-films / bayan)
 ```
 
-This skill drives two engines from `claude-animation-skills` and swaps their voice for Voicebox. The engines' own `SKILL.md` files are the authority on shots, stills and rendering: read the one you pick and follow it, with the paths and voice below.
+This skill drives two engines from `claude-animation-skills`, and the channel's own `bayan` engine (`$ROOT/.claude/skills/bayan`), and swaps their voice for Voicebox. The engines' own `SKILL.md` files are the authority on shots, stills and rendering: read the one you pick and follow it, with the paths and voice below.
 
 ## Paths (Git Bash on Windows; run once per session)
 This skill's folder is the "Base directory" Claude Code shows when it loads it.
@@ -34,6 +34,7 @@ Use these instead of the engines' own "First use" blocks (those assume macOS: `p
 - Given a niche instead of a topic: propose 5 topics, ranked by curiosity gap and by how easily they can be drawn, and let the user pick.
 - **`stick-figure`** (default): 2D cartoon world, fast to render. Good for history, psychology, "why do people…", everyday mysteries.
 - **`zach-d-films`**: 3D cartoon with slow-motion impacts. Good for physical "could X stop Y" or "what happens if" topics. Renders are slower.
+- **`bayan`**: a 3D Filipino barangay of today (street, houses with grilled windows, sari-sari store, posts and wires, motorcycles, tricycles, rooms) acted by 2D cartoon people. Good for everyday stories: neighbours, gossip, family, the store, barangay life, a folk belief happening on a street today.
 - Topics that fit the props an engine already has (stick-figure: sea, ships, deck, barrels, cannon; zach-d-films: people, armour, guns, swords, arrows, stands) need the least new drawing code.
 
 ### 3. Script (the part that makes it travel)
@@ -51,14 +52,16 @@ Draft it, check it against every rule, then show the user the hook options and t
 - stick-figure: `cp -r "$ANIM/skills/stick-figure/engine/template" "$ROOT/reels/<slug>"`, then `rm -f audio/*` in it (that includes `words_ref.json`: a new script needs new timing).
 - zach-d-films: `cp -R "$ANIM/skills/zach-d-films/engine" "$ROOT/reels/<slug>"`, then link the packages (a junction needs no admin rights):
   `powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(cygpath -w "$ROOT/reels/<slug>/node_modules")' -Target '$(cygpath -w "$KIT/node_modules")'"`.
+- bayan: `cp -R "$ROOT/.claude/skills/bayan/engine" "$ROOT/reels/<slug>"`, then link the packages the same way.
 - Write `script.json` (a list of sentences; add `captions.json` for swaps such as `{"twenty five": "25"}`).
 - From the reel folder: `"$PY" "$VS/voicebox_tts.py" "<voice>"` (also `--speed`, and `--instructions "fast, curious, punchy"` for Qwen voices) writes `audio/vo_voicebox.wav`. Then `ffmpeg -v error -y -i audio/vo_voicebox.wav -ac 1 -ar 44100 audio/vo.wav`.
 - If the take is over 40 s, cut words from the script. Don't push the speed past 1.2.
 
 ### 5. Animate and render
-Read the engine's `SKILL.md` (`$ANIM/skills/<engine>/SKILL.md`) and follow it from its timing step to the render, with `audio/vo.wav` as the voice:
+Read the engine's `SKILL.md` (`$ANIM/skills/<engine>/SKILL.md`; for bayan `$ROOT/.claude/skills/bayan/SKILL.md`) and follow it from its timing step to the render, with `audio/vo.wav` as the voice:
 - stick-figure: `"$PY" "$ANIM/skills/stick-figure/engine/tools/align.py" audio/vo.wav` for word times, then shots, stills, sound, and `bash "$ANIM/skills/stick-figure/engine/make.sh" "$ROOT/reels/<slug>"` (no voice argument: it keeps `audio/vo.wav`).
 - zach-d-films: `"$PY" "$KIT/words.py" audio/vo.wav script.json`, then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
+- bayan: `"$PY" tl_timing.py` (Tagalog and English), then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
 Always look at the stills before a full render.
 
 ### 6. Check
@@ -77,6 +80,7 @@ Hand over the mp4 path, `sheet.jpg`, `post.md` and the duration.
 ## Channel: Kwentong Bayan
 The default channel is **Kwentong Bayan**: Filipino stories and culture for YouTube Shorts and Facebook Reels.
 - Topics: alamat (origin legends), mito, pabula, and folk creatures (aswang, kapre, tikbalang, diwata, engkanto, the bakunawa), plus customs and history. Say where a story comes from (region, people), and when versions differ, say so ("sa isang bersyon…").
+- In the `bayan` style the stories are of barangay life today: your own story with new characters (the store owner, the neighbour who sees everything, the tricycle driver, the new family on the street), or a folk belief that plays out on a street today. It still needs a real turn and a lesson or question at the end. Don't present an invented story as a real event.
 - Narration is **Taglish**, voiced through Voicebox. Voicebox has no Filipino engine yet, so Tagalog words come out accented: keep the Tagalog sentences short and common, and put names in `captions.json` if the captions misspell them. The word-timing model is English-only: check the captions on the Tagalog lines in the stills.
 - Story shape: the hook (the strangest moment of the tale) → the setting → the turn → the payoff, then a one-line "aral" (lesson) or a question that leads back to the hook.
 - Brand art is in `$ROOT/brand/`: the logo, the profile icon, the reel background, the YouTube banner and the Facebook cover (`brand.html` draws them, and `node render.js` re-saves them). Use the same palette in new props: night indigo, moon cream, gold `#ecbd52`, weave red `#93302a`.

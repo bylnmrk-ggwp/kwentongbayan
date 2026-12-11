@@ -54,6 +54,7 @@ To see what it's doing, open `worker\worker.log`. Only one worker runs at a time
 | `.claude/skills/viral-short/voicebox_tts.py` | Voices `script.json` line by line through Voicebox and writes `audio/vo_voicebox.wav` |
 | `.claude/skills/viral-short/test_voicebox_tts.py` | Its test, against a fake Voicebox (`python test_voicebox_tts.py`) |
 | `.claude/skills/<name>` | The 11 animation skills (`/stick-figure`, `/zach-d-films`, `/graph`, `/map-route` …), linked to `claude-animation-skills/skills` |
+| `.claude/skills/bayan` | The channel's own style, `/bayan`: a 3D Filipino barangay (street, houses, sari-sari store, posts and wires, motorcycles, tricycles, rooms) acted by 2D cartoon people |
 | `claude-animation-skills/` | The animation engines ([artemnovitckii/claude-animation-skills](https://github.com/artemnovitckii/claude-animation-skills), MIT) |
 | `reels/` | Your shorts, one folder each |
 | `setup.ps1` | One-time setup (already run). Safe to run again |

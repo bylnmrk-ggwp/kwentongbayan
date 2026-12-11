@@ -2,6 +2,7 @@
 claude-animation-skills/
 .claude/skills/*
 !.claude/skills/viral-short/
+!.claude/skills/bayan/
 .claude/settings.local.json
 
 # your videos

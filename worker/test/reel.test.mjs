@@ -175,6 +175,7 @@ test('validateDraft takes the style Claude picked only for an "Ikaw na ang bahal
   assert.equal(d.title, 'Ang Nuno sa Punso', 'one line, so a title can never break the prompts it is repeated in');
   // the owner sees the style before approving and can change it there, so a missing or odd one isn't worth a failed run
   assert.equal(validateDraft({ ...base, engine: ' Stick Figure ' }, { auto: true }).engine, 'stick-figure');
+  assert.equal(validateDraft({ ...base, engine: 'bayan' }, { auto: true }).engine, 'bayan');
   assert.equal(validateDraft(base, { auto: true }).engine, 'stick-figure');
   assert.equal(validateDraft({ ...base, engine: 'auto' }, { auto: true }).engine, 'stick-figure');
   assert.equal(validateDraft({ ...base, engine: 'zach-d-films' }).engine, undefined, "the owner's own style stands");
@@ -191,7 +192,8 @@ test('an "Ikaw na ang bahala" prompt lets Claude pick the story and the style, a
   assert.match(p, /Topic or prompt: gumawa ka ng reel na pang-1M views/);
   assert.match(p, /choose one specific Filipino story yourself.*instead of proposing topics \(skill step 2\)/s);
   assert.match(p, /Style: yours to choose/);
-  assert.match(p, /"engine": "stick-figure" or "zach-d-films"/);
+  assert.match(p, /"engine": "stick-figure", "zach-d-films" or "bayan"/);
+  assert.match(p, /"bayan" \(a 3D Filipino barangay today/);
   assert.match(p, /already has[^\n]*\n- Ang Manananggal\n- gayahin mo ito pero ibang tauhan\n- Alamat ng Pinya\n(?!- )/);
   assert.ok(p.indexOf('Language:') < p.indexOf('already has'), 'the list comes after the style and the language');
 });

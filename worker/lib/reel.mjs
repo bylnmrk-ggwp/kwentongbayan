@@ -20,7 +20,7 @@ const oneLine = s => String(s).replace(/\s+/g, ' ').trim();
 // The styles a reel can be made in. A reel the owner left to Claude ("Ikaw na ang bahala") is 'auto' until its script
 // is written, and the draft then names one of these; a missing or odd one is stick figure, the skill's default (the
 // owner sees the style before approving and can change it there).
-export const ENGINES = ['stick-figure', 'zach-d-films'];
+export const ENGINES = ['stick-figure', 'zach-d-films', 'bayan'];
 const MAX_TITLE = 120;
 const styleOf = engine => {
   const named = oneLine(engine ?? '').toLowerCase().replace(/ /g, '-');
@@ -146,7 +146,7 @@ Continue the story from where Episode ${n - 1} stopped; don't tell it again. scr
 function topicLines(reel) {
   const story = reel.title ? `\nStory: ${reel.title} (the story the last script told; keep it unless the feedback asks for another)` : '';
   const style = reel.engine === 'auto'
-    ? 'Style: yours to choose: "stick-figure" (a bright 2D cartoon with stick people; it suits most legends, everyday stories and feelings) or "zach-d-films" (a 3D cartoon; for action, creatures and spectacle).'
+    ? 'Style: yours to choose: "stick-figure" (a bright 2D cartoon with stick people; it suits most legends, everyday stories and feelings), "zach-d-films" (a 3D cartoon; for action, creatures and spectacle) or "bayan" (a 3D Filipino barangay today, with its street, houses, sari-sari store, motorcycles and tricycles, acted by 2D cartoon people; for stories of neighbours, gossip, family and barangay life).'
     : `Style (engine): ${reel.engine}`;
   return `Topic or prompt: ${reel.topic}
 If it names a specific story, that is the story. If it only asks for a kind of reel (for example "gumawa ka ng reel na pang-1M views" or "nakakatakot na alamat"), choose one specific Filipino story yourself that fits it and that would make people stop and watch, instead of proposing topics (skill step 2).${story}
@@ -164,7 +164,7 @@ function pastLines(past) {
 
 export function scriptPrompt(reel, draftPath, source = null, past = [], earlier = []) {
   const auto = reel.engine === 'auto';
-  const extra = `${auto ? ', "engine": "stick-figure" or "zach-d-films"' : ''}, "title": "<the title of the story this script tells, in the narration language, at most 80 characters>"`;
+  const extra = `${auto ? ', "engine": "stick-figure", "zach-d-films" or "bayan"' : ''}, "title": "<the title of the story this script tells, in the narration language, at most 80 characters>"`;
   const revise = reel.feedback
     ? `\nThe owner sent back the last script with this feedback:\n${reel.feedback}\n\nThe last script was:\n${JSON.stringify(reel.script ?? [], null, 1)}\n\nWrite a new version that follows the feedback.\n`
     : '';
