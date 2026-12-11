@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canDelete, headline, retryStatus, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canContinue, canDelete, headline, lengthOf, retryStatus, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -9,6 +9,8 @@ import { RenderProgress } from '@/components/RenderProgress';
 import { ScriptEditor } from '@/components/ScriptEditor';
 import { CopyButton } from '@/components/CopyButton';
 import { ActionButton } from '@/components/ActionButton';
+import { NextEpisode } from '@/components/NextEpisode';
+import Link from 'next/link';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
@@ -36,22 +38,39 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   if (!data) notFound();
   const reel = data as Reel;
   const working = WORKING.includes(reel.status);
+  // The other episodes of the story, to move between them; the next one can be made only from the latest.
+  const { data: series } = reel.series
+    ? await supabase.from('reels').select('id,episode,status').eq('series', reel.series).order('episode')
+    : { data: null };
+  const episodes = (series ?? []) as Pick<Reel, 'id' | 'episode' | 'status'>[];
+  const latest = episodes.every(e => (e.episode ?? 0) <= (reel.episode ?? 0));
 
   return (
     <article className="space-y-6">
       <header className="space-y-2">
         <p className="text-sm text-cream/50">
           {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
-          {' · '}{when.format(new Date(reel.created_at))}
+          {' · '}{lengthOf(reel.length).label}{' · '}{when.format(new Date(reel.created_at))}
         </p>
-        <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">{headline(reel).title}</h1>
+        <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">
+          {reel.episode && <span className="mr-2 rounded-md bg-gold px-2 py-0.5 align-middle text-base text-night">EPISODE {reel.episode}</span>}
+          {headline(reel).title}
+        </h1>
+        {episodes.length > 1 && (
+          <nav aria-label="Mga episode" className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-cream/50">Mga episode:</span>
+            {episodes.map(e => (e.id === reel.id
+              ? <span key={e.id} aria-current="page" className="rounded-full bg-gold/20 px-2.5 py-0.5 font-semibold text-gold">{e.episode}</span>
+              : <Link key={e.id} href={`/reels/${e.id}`} className="rounded-full bg-white/10 px-2.5 py-0.5 hover:bg-white/20">{e.episode}</Link>))}
+          </nav>
+        )}
         {headline(reel).prompt && <p className="text-sm text-cream/60">Prompt mo: “{headline(reel).prompt}”</p>}
         <p className="text-sm font-semibold">{STATUS_LABEL[reel.status]}</p>
       </header>
 
       {working && (
         <div className="card space-y-3">
-          {reel.status === 'rendering' ? <RenderProgress step={reel.step} times={reel.step_times} /> : (
+          {reel.status === 'rendering' ? <RenderProgress step={reel.step} times={reel.step_times} length={reel.length} /> : (
             <p className="flex items-center gap-3">
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent" />
               {WAITING[reel.status]}
@@ -64,10 +83,13 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {reel.status === 'script_ready' && reel.hooks && reel.script && (
-        <ScriptEditor id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} engine={reel.engine} />
+        <ScriptEditor id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} engine={reel.engine}
+          length={reel.length} />
       )}
 
       {reel.status === 'done' && <Done reel={reel} />}
+
+      {reel.episode && canContinue(reel) && latest && <NextEpisode id={reel.id} episode={reel.episode} />}
 
       {reel.status === 'failed' && (
         <div className="card space-y-3 border-banig/60">

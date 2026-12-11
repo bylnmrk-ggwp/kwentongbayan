@@ -27,14 +27,27 @@ const styleOf = engine => {
   return ENGINES.includes(named) ? named : 'stick-figure';
 };
 
-export function validateDraft(obj, { auto = false } = {}) {
+// How long a reel runs, as the owner picked it on the website (web/lib/reel.ts LENGTHS has the same values). Reels
+// from before the choice have none and are short. Tagalog words run longer and the Tagalog voice speaks at a
+// storyteller's pace (about 2.4 words a second, English about 2.75), so fewer words fill the same time. scale is how
+// much longer than a short reel the video takes to make.
+export const LENGTHS = {
+  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '70 to 90', english: '85 to 110' }, scale: 1 },
+  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '130 to 160', english: '150 to 180' }, scale: 1.6 },
+  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '200 to 240', english: '225 to 265' }, scale: 2.4 },
+  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '300 to 420', english: '340 to 480' }, scale: 4 },
+};
+export const lengthOf = reel => LENGTHS[reel?.length] ?? LENGTHS.short;
+
+export function validateDraft(obj, { auto = false, length } = {}) {
   if (obj && typeof obj.error === 'string') throw new Error(`draft: ${obj.error}`);
   const { hooks, script, engine, title } = obj ?? {};
   if (title != null && typeof title !== 'string') throw new Error('draft: "title" must be text');
   if (!Array.isArray(hooks) || hooks.length !== 3) throw new Error('draft: need 3 hooks');
   hooks.forEach((h, i) => { if (!nonEmpty(h)) throw new Error(`draft: hook ${i + 1} is empty`); });
   const n = Array.isArray(script) ? script.length : 0;
-  if (n < 6 || n > 20) throw new Error(`draft: need 6 to 20 script lines, got ${n}`);
+  const [min, max] = lengthOf({ length }).lines;
+  if (n < min || n > max) throw new Error(`draft: need ${min} to ${max} script lines, got ${n}`);
   script.forEach((l, i) => { if (!nonEmpty(l)) throw new Error(`draft: script line ${i + 1} is empty`); });
   return { hooks: hooks.map(h => h.trim()), script: script.map(l => l.trim()),
     ...(auto && { engine: styleOf(engine) }), ...(nonEmpty(title) && { title: oneLine(title).slice(0, MAX_TITLE) }) };
@@ -65,13 +78,13 @@ const SKILL = '.claude/skills/viral-short/SKILL.md';
 // reel is read by the channel's Tagalog voice (voice/tagalog_voice_server.py, which voicebox_tts.py reaches for any
 // voxcpm:* voice) and an English one by the owner's Voicebox voice.
 const LANGUAGES = {
-  // Tagalog words run longer and the Tagalog voice speaks at a storyteller's pace, so fewer words fill the same time.
-  tagalog: { name: 'Tagalog', rule: 'pure Tagalog. Every word of every line is Tagalog: no English words and no Taglish.', words: '70 to 90',
+  tagalog: { name: 'Tagalog', rule: 'pure Tagalog. Every word of every line is Tagalog: no English words and no Taglish.',
     voice: "voxcpm:lalaki (the channel's Tagalog storyteller voice, served on this PC by voice/tagalog_voice_server.py; voicebox_tts.py reaches it by itself)" },
-  english: { name: 'English', rule: 'English. Every line is in English.', words: '85 to 110',
+  english: { name: 'English', rule: 'English. Every line is in English.',
     voice: "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael" },
 };
 const languageOf = reel => LANGUAGES[reel.language] ?? LANGUAGES.tagalog;
+const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : 'tagalog'];
 const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
 
@@ -99,6 +112,33 @@ Whatever you take from it, retell it, don't copy it:
 // What makes people watch a short to the end, for every reel. The owner's notes and feedback, and the story's facts,
 // come first.
 const HOLD = "Unless the owner's notes or feedback say otherwise, hold the viewer to the end: The first line stops the scroll within 2 seconds. Open a question early that only the ending answers. Build to a turn the story really has; never invent one. End on the lesson, or a line that leads back to the hook, that viewers want to answer in the comments.";
+// A reel longer than most shorts loses viewers at every calm stretch, so it has to earn each extra second.
+const holdFor = reel => (lengthOf(reel) === LENGTHS.short ? HOLD
+  : `${HOLD} This reel runs longer than most shorts, so it must earn every second: re-hook about every 15 seconds with a new question, danger or turn the story really has, never two calm lines in a row, and no padding or slow setup.`);
+
+// A story told in episodes. Episode 1 starts the story and stops at a real turn; each later one gets the scripts the
+// owner approved for the episodes before it (data, newest last, at most the last 6 so the prompt stays a sensible
+// size) and picks up where the last one stopped.
+const EARLIER_KEPT = 6;
+function episodeLines(reel, earlier) {
+  if (!reel.episode) return '';
+  const n = reel.episode;
+  const end = `Unless the owner's notes say this is the last episode, end this one at a real turn of the story, left open (a cliffhanger), never at the story's ending; the last line makes viewers want Episode ${n + 1}: a question about what happens next, or a line telling them to wait for Episode ${n + 1}, in the narration language. If the notes say it is the last episode, end the story with its lesson.`;
+  if (n === 1) {
+    return `
+Episodes: this is Episode 1 of a story told in episodes (the owner picked "May episodes"). Choose or tell a story with enough turns for several episodes, and tell only its beginning. ${end} "title" is the name of the whole story, not of this episode.
+`;
+  }
+  const kept = earlier.slice(-EARLIER_KEPT).map(e => ({ episode: e.episode, script: e.script }));
+  const data = JSON.stringify(kept).replace(/</g, '\\u003c');
+  return `
+Episodes: this is Episode ${n} of "${reel.title ?? reel.topic}". The scripts of the episodes before it, as the owner approved them:
+<earlier_episodes>
+${data}
+</earlier_episodes>
+Continue the story from where Episode ${n - 1} stopped; don't tell it again. script[0] is still the hook: the strongest moment of this episode, or the question the last one left open. The next line sums up the story so far in one short sentence for viewers who missed it (such as "Sa nakaraang episode…" in Tagalog or "Previously…" in English). Keep the characters, their names and the setting. ${end} "title" stays "${reel.title ?? reel.topic}".
+`;
+}
 
 // "Ikaw na ang bahala": the owner may type only a prompt (a kind of reel, not a story) and leave the style to Claude.
 function topicLines(reel) {
@@ -120,7 +160,7 @@ function pastLines(past) {
     : '';
 }
 
-export function scriptPrompt(reel, draftPath, source = null, past = []) {
+export function scriptPrompt(reel, draftPath, source = null, past = [], earlier = []) {
   const auto = reel.engine === 'auto';
   const extra = `${auto ? ', "engine": "stick-figure" or "zach-d-films"' : ''}, "title": "<the title of the story this script tells, in the narration language, at most 80 characters>"`;
   const revise = reel.feedback
@@ -131,13 +171,26 @@ export function scriptPrompt(reel, draftPath, source = null, past = []) {
 ${topicLines(reel)}
 ${languageLine(reel)}${pastLines(past)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
-${sourceLines(source)}${revise}
+${sourceLines(source)}${episodeLines(reel, earlier)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
-${HOLD}
-Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]${extra}} with 6 to 20 sentences and ${languageOf(reel).words} words in total.
+${holdFor(reel)}
+Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]${extra}} with ${lengthOf(reel).lines.join(' to ')} sentences and ${wordsFor(reel)} words in total (about ${lengthOf(reel).seconds.join(' to ')} seconds read aloud).
 Stop after writing that file: do not create the reel folder, record a voiceover or render.
 ${UNATTENDED} If this topic can't become a Kwentong Bayan script, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
 }
+
+// A longer reel: the owner's length replaces the skill's 30 to 40 s limits.
+function lengthLines(reel) {
+  const len = lengthOf(reel);
+  if (len === LENGTHS.short) return '';
+  const [lo, hi] = len.seconds;
+  return `\nLength: about ${lo} to ${hi} seconds, as the owner picked on the website. It replaces the skill's 30 to 40 s: the take may run up to ${hi} s (cut words only if it runs over, and never push the speed past 1.2), and the finished video is ${lo} to ${hi + 5} s. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds.`;
+}
+
+// An episode's post kit says which episode it is, and its caption asks what happens next.
+const episodePost = reel => (reel.episode
+  ? `\nThis is Episode ${reel.episode} of "${reel.title ?? reel.topic}": the first title starts with "EPISODE ${reel.episode}: ", thumbnail_text starts with "EP ${reel.episode}", and the caption's last line asks viewers what they think happens in Episode ${reel.episode + 1}.`
+  : '');
 
 export function renderPrompt(reel, dir) {
   const voice = reel.voice?.trim() || languageOf(reel).voice;
@@ -146,7 +199,7 @@ export function renderPrompt(reel, dir) {
 Engine: ${reel.engine}
 Voice: ${voice}
 ${languageLine(reel)} The captions show the script's words; the titles and caption are in the same language.
-Owner's notes: ${reel.notes?.trim() || 'none'}
+Owner's notes: ${reel.notes?.trim() || 'none'}${lengthLines(reel)}
 Never download or use footage, sound or pictures from a linked video: the script already retells its story, the animation is drawn in code and the voice is the one above.
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
 
@@ -156,6 +209,7 @@ ${JSON.stringify(reel.script, null, 1)}
 Name the finished video ${dir}/${reel.slug}.mp4.
 Write ${dir}/post.md as step 7 says, and ${dir}/post.json in ${languageOf(reel).name}:
 {"titles": ["3 titles, 60 characters or fewer"], "caption": "1 to 2 lines ending in a question", "hashtags": ["#kwentongbayan", "3 to 5 in total"], "cover_time": <seconds of the most striking frame>, "thumbnail_text": "<2 to 4 words for the thumbnail>"}
+The caption's first line is a hook of its own, because it shows before anyone presses play: a question or a startling moment from the story, never only its title.${episodePost(reel)}
 
 ${UNATTENDED} If anything blocks you (for example Voicebox is not reachable, or a render keeps failing), write the reason to ${dir}/FAILED.txt and stop.`;
 }

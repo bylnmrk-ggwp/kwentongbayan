@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, canDelete, cleanScript, parseLanguage, parseStyle, retryStatus, type Status } from '@/lib/reel';
+import { ENGINES, canContinue, canDelete, cleanScript, parseKind, parseLanguage, parseLength, parseStyle, retryStatus, type Status } from '@/lib/reel';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> } | null;
@@ -42,34 +42,61 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
 
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
   const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
-    notes = text(form, 'notes');
+    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind');
   const problem = !topic ? 'Write a topic first.'
     : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
     : !parseLanguage(language) ? 'Pick the voiceover language.'
+    : !parseLength(length) ? 'Pick how long the reel is.'
+    : !parseKind(kind) ? 'Pick one story or episodes.'
     : voice.length > 100 ? tooLong('The voice name', 100)
     : notes.length > 1000 ? tooLong('The notes', 1000)
     : null;
-  const values = { topic, engine, language, voice, notes };
+  const values = { topic, engine, language, voice, notes, length, kind };
   if (problem) return { error: problem, values };
+  // Episode 1 of a story told in episodes: the story is named by its first episode's id, so that id is made here.
+  const id = crypto.randomUUID();
+  const series = kind === 'series' ? { series: id, episode: 1 } : {};
   const supabase = await createClient();
-  const { data, error } = await supabase.from('reels').insert(values).select('id').single();
+  const { error } = await supabase.from('reels').insert({ id, topic, engine, language, voice, notes, length, ...series });
   if (error) return { error: error.message, values };
+  redirect(`/reels/${id}`);
+}
+
+// The next episode of a story told in episodes, made with the same style, language, voice and length. The worker
+// writes its script from the scripts the owner approved for the episodes before it. Each number exists once per story
+// (a unique index), so a double tap makes one episode.
+export async function nextEpisode(id: string, notes: string): Promise<FormState> {
+  const note = String(notes ?? '').trim();
+  if (note.length > 1000) return { error: tooLong('The notes', 1000) };
+  const supabase = await createClient();
+  const { data: reel } = await supabase.from('reels')
+    .select('topic,title,engine,language,voice,length,series,episode,script,status').eq('id', id).maybeSingle();
+  if (!reel) return { error: 'This reel no longer exists.' };
+  if (!canContinue(reel)) return { error: 'Approve this episode\'s script first.' };
+  const episode = reel.episode + 1;
+  const { data, error } = await supabase.from('reels').insert({
+    topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
+    voice: reel.voice, length: reel.length, notes: note, series: reel.series, episode,
+  }).select('id').single();
+  if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };
   redirect(`/reels/${data.id}`);
 }
 
 // Only a script that is still waiting for approval can be approved, so a double tap starts one video, not two.
 // The owner may change the style Claude picked (or their own) here, before the video is made.
 export async function approveReel(id: string, script: string[], hookIndex: number, style: string): Promise<FormState> {
+  const supabase = await createClient();
+  const { data: reel } = await supabase.from('reels').select('length').eq('id', id).maybeSingle();
+  if (!reel) return { error: 'This reel no longer exists.' };
   let lines: string[];
   try {
-    lines = cleanScript(Array.isArray(script) ? script.map(String) : []);
+    lines = cleanScript(Array.isArray(script) ? script.map(String) : [], reel.length);
   } catch (e) {
     return { error: (e as Error).message };
   }
   const engine = parseStyle(String(style));
   if (!engine) return { error: 'Pick a style.' };
-  const supabase = await createClient();
   const { data, error } = await supabase.from('reels')
     .update({ status: 'approved', script: lines, hook_index: Number.isInteger(hookIndex) ? hookIndex : 0, engine, error: null })
     .eq('id', id).eq('status', 'script_ready').select('id');

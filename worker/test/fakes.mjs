@@ -20,9 +20,13 @@ export function memoryStore(rows = []) {
       return stuck.length;
     },
     async upload(objectPath, localFile, contentType) { s.uploads.push({ objectPath, localFile, contentType }); },
-    async pastStories(except) {
-      return rows.filter(r => r.id !== except && r.status !== 'failed').sort((a, b) => b.created_at.localeCompare(a.created_at))
-        .map(r => r.title || r.topic);
+    async pastStories(except, series = null) {
+      return rows.filter(r => r.id !== except && r.status !== 'failed' && !(series && r.series === series))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)).map(r => r.title || r.topic);
+    },
+    async episodes(series, before) {
+      return rows.filter(r => r.series === series && r.episode < before && r.script).sort((a, b) => a.episode - b.episode)
+        .map(({ episode, title, script }) => ({ episode, title, script }));
     },
   };
   return s;
@@ -39,7 +43,7 @@ export function fakeClaude(write = () => {}, { code = 0, output = '{"result":"ok
 export function fakeMedia({ seconds = 35.5 } = {}) {
   const m = {
     calls: [],
-    async compress(src, dst) { m.calls.push(['compress', src, dst]); copyFileSync(src, dst); },
+    async compress(src, dst, sec) { m.calls.push(['compress', src, dst, sec]); copyFileSync(src, dst); },
     async still(src, sec, dst) { m.calls.push(['still', src, sec, dst]); writeFileSync(dst, 'jpg'); },
     async thumbnail(frame, text, dst) { m.calls.push(['thumbnail', frame, text, dst]); writeFileSync(dst, 'jpg'); },
     async duration(file) { m.calls.push(['duration', file]); return seconds; },

@@ -4,6 +4,7 @@ export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'appro
 export type Engine = 'auto' | 'stick-figure' | 'zach-d-films';
 export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
+export type Length = 'short' | '60s' | '90s' | 'long';
 
 export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string };
 
@@ -27,6 +28,9 @@ export type Reel = {
   error: string | null;
   step: Step | null;                                   // how far the video has got, while it is being made
   step_times: Partial<Record<Step, string>> | null;    // when each step started, stamped by the database
+  length: Length;                                      // how long the reel runs, picked on the website
+  series: string | null;                               // a story told in episodes: the first episode's id
+  episode: number | null;                              // this reel's episode number in that story
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -54,6 +58,30 @@ export const parseStyle = (value: string): Exclude<Engine, 'auto'> | null =>
   value === 'stick-figure' || value === 'zach-d-films' ? value : null;
 
 export const parseLanguage = (value: string): Language | null => LANGUAGES.find(l => l.value === value)?.value ?? null;
+
+// How long the reel runs (worker/lib/reel.mjs LENGTHS has the same values): the script's lines and the seconds it
+// aims for, and how much longer than a short reel the video takes to make. Reels from before the choice are short.
+export const LENGTHS: { value: Length; label: string; seconds: [number, number]; lines: [number, number]; scale: number }[] = [
+  { value: 'short', label: '30–45 segundo (gaya ngayon)', seconds: [30, 45], lines: [6, 20], scale: 1 },
+  { value: '60s', label: '~1 minuto', seconds: [50, 70], lines: [8, 30], scale: 1.6 },
+  { value: '90s', label: '~1.5 minuto', seconds: [80, 100], lines: [12, 45], scale: 2.4 },
+  { value: 'long', label: '~2–3 minuto', seconds: [120, 180], lines: [16, 70], scale: 4 },
+];
+export const parseLength = (value: string): Length | null => LENGTHS.find(l => l.value === value)?.value ?? null;
+export const lengthOf = (value: Length | null | undefined) => LENGTHS.find(l => l.value === value) ?? LENGTHS[0];
+
+// A single story, or a story told in episodes: Episode 1 stops at a real turn, and each next episode is made from the
+// reel page and picks up where the last one stopped.
+export const KINDS = [
+  { value: 'single', label: 'Isang kwento' },
+  { value: 'series', label: 'May episodes (Episode 1, may bitin sa dulo)' },
+] as const;
+export type Kind = (typeof KINDS)[number]['value'];
+export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value === value)?.value ?? null;
+
+// The next episode can be started once this one's script is approved: the worker writes it from the scripts before it.
+export const canContinue = (r: Pick<Reel, 'series' | 'episode' | 'script' | 'status'>) =>
+  !!r.series && !!r.episode && !!r.script && (['approved', 'rendering', 'done'] as Status[]).includes(r.status);
 
 export const STATUS_LABEL: Record<Status, string> = {
   queued: 'Waiting for your PC',
@@ -91,9 +119,10 @@ export function pcState(seenAt: string | null | undefined, now: number): { onlin
 }
 
 // The same limits the worker puts on Claude's drafts (worker/lib/reel.mjs validateDraft).
-export function cleanScript(lines: string[]): string[] {
+export function cleanScript(lines: string[], length: Length = 'short'): string[] {
   const out = lines.map(l => l.trim()).filter(Boolean);
-  if (out.length < 6 || out.length > 20) throw new Error(`A script needs 6 to 20 lines; this one has ${out.length}.`);
+  const [min, max] = lengthOf(length).lines;
+  if (out.length < min || out.length > max) throw new Error(`A script needs ${min} to ${max} lines; this one has ${out.length}.`);
   const long = out.findIndex(l => l.length > 500);
   if (long >= 0) throw new Error(`Line ${long + 1} is too long (over 500 characters).`);
   return out;
@@ -118,20 +147,23 @@ export type Progress = {
 
 // The progress bar for a video being made. The current step counts toward the percent up to 90% of its usual length,
 // so the bar never claims a step is done early and stays under 100% until the reel is done. With no step yet (a
-// worker from before steps existed), it shows the first step with no times.
-export function renderProgress(step: Step | null, times: Reel['step_times'], now: number): Progress {
-  const at = Math.max(0, STEPS.findIndex(s => s.value === step));
-  const start = (i: number) => (times?.[STEPS[i]?.value] ? Date.parse(times[STEPS[i].value]!) : null);
+// worker from before steps existed), it shows the first step with no times. A longer reel takes longer at every step.
+export function renderProgress(step: Step | null, times: Reel['step_times'], now: number, length: Length = 'short'): Progress {
+  const { scale } = lengthOf(length);
+  const plan = STEPS.map(s => ({ ...s, minutes: s.minutes * scale }));
+  const total = TOTAL * scale;
+  const at = Math.max(0, plan.findIndex(s => s.value === step));
+  const start = (i: number) => (times?.[plan[i]?.value] ? Date.parse(times[plan[i].value]!) : null);
   const minutes = (ms: number) => Math.round(ms / 60_000);
   const begun = start(at);
   const elapsed = begun === null ? 0 : Math.max(0, now - begun) / 60_000;
-  const before = STEPS.slice(0, at).reduce((n, s) => n + s.minutes, 0);
-  const after = STEPS.slice(at + 1).reduce((n, s) => n + s.minutes, 0);
-  const current = STEPS[at].minutes;
+  const before = plan.slice(0, at).reduce((n, s) => n + s.minutes, 0);
+  const after = plan.slice(at + 1).reduce((n, s) => n + s.minutes, 0);
+  const current = plan[at].minutes;
   return {
-    percent: Math.min(99, Math.round((100 * (before + Math.min(elapsed, 0.9 * current))) / TOTAL)),
+    percent: Math.min(99, Math.round((100 * (before + Math.min(elapsed, 0.9 * current))) / total)),
     minutesLeft: Math.max(1, Math.ceil(Math.max(0, current - elapsed) + after)),
-    steps: STEPS.map((s, i) => {
+    steps: plan.map((s, i) => {
       const from = start(i), to = start(i + 1);
       return i < at
         ? { label: s.done, state: 'done', took: from !== null && to !== null ? minutes(to - from) : null, ago: null }

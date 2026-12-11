@@ -214,3 +214,85 @@ test('a rewrite names the story the last script told', () => {
     feedback: 'Mas nakakatakot pa.', script: ['Isa.'] };
   assert.match(scriptPrompt(reel, 'd.json', null, []), /Story: Ang Nuno sa Punso \(the story the last script told; keep it unless the feedback asks for another\)/);
 });
+
+test('a reel from before the length choice, or a short one, keeps the 30 to 45 second script', () => {
+  const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '' };
+  for (const r of [base, { ...base, length: 'short' }]) {
+    const p = scriptPrompt(r, 'd.json');
+    assert.match(p, /6 to 20 sentences and 70 to 90 words in total \(about 30 to 45 seconds read aloud\)/);
+    assert.doesNotMatch(p, /longer than most shorts/);
+  }
+  assert.doesNotMatch(renderPrompt({ ...base, voice: '', script: ['Isa.'] }, 'reels/s'), /\nLength:/, 'the skill already says 30 to 40 s');
+});
+
+test('a longer reel gets more words and lines for its language, and re-hooks to hold viewers', () => {
+  const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '' };
+  const cases = [['60s', 'tagalog', '8 to 30', '130 to 160', '50 to 70'], ['90s', 'english', '12 to 45', '225 to 265', '80 to 100'],
+    ['long', 'tagalog', '16 to 70', '300 to 420', '120 to 180']];
+  for (const [length, language, lines, words, seconds] of cases) {
+    const p = scriptPrompt({ ...base, length, language }, 'd.json');
+    assert.ok(p.includes(`${lines} sentences and ${words} words in total (about ${seconds} seconds read aloud)`), length);
+    assert.match(p, /re-hook about every 15 seconds with a new question, danger or turn the story really has/);
+    assert.match(p, /The first line stops the scroll within 2 seconds/, 'the hook rules still hold');
+  }
+});
+
+test("a longer reel's video replaces the skill's 30 to 40 s limits with the owner's length", () => {
+  const p = renderPrompt({ id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Isa.'], length: '90s' }, 'reels/s');
+  assert.match(p, /Length: about 80 to 100 seconds, as the owner picked on the website. It replaces the skill's 30 to 40 s/);
+  assert.match(p, /the take may run up to 100 s/);
+  assert.match(p, /the finished video is 80 to 105 s/);
+  assert.match(p, /never push the speed past 1\.2/);
+});
+
+test("every reel's caption opens with a hook of its own, not only the story's title", () => {
+  const p = renderPrompt({ id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Isa.'] }, 'reels/s');
+  assert.match(p, /The caption's first line is a hook of its own[^\n]*a question or a startling moment from the story, never only its title/);
+  assert.doesNotMatch(p, /EPISODE/, 'a single story has no episode');
+});
+
+test('validateDraft takes as many lines as the length allows', () => {
+  const d = { hooks: ['h1', 'h2', 'h3'] };
+  assert.equal(validateDraft({ ...d, script: lines(30) }, { length: '60s' }).script.length, 30);
+  assert.throws(() => validateDraft({ ...d, script: lines(30) }), /need 6 to 20 script lines, got 30/, 'short by default');
+  assert.throws(() => validateDraft({ ...d, script: lines(10) }, { length: 'long' }), /need 16 to 70 script lines, got 10/);
+  assert.equal(validateDraft({ ...d, script: lines(70) }, { length: 'long' }).script.length, 70);
+});
+
+test('Episode 1 starts a story with turns enough for several episodes and stops at a real turn', () => {
+  const p = scriptPrompt({ id: ID, topic: 'nakakatakot na kwento', engine: 'auto', notes: '', series: ID, episode: 1 }, 'd.json');
+  assert.match(p, /this is Episode 1 of a story told in episodes/);
+  assert.match(p, /tell only its beginning/);
+  assert.match(p, /left open \(a cliffhanger\), never at the story's ending/);
+  assert.match(p, /makes viewers want Episode 2/);
+  assert.match(p, /"title" is the name of the whole story, not of this episode/);
+  assert.doesNotMatch(p, /earlier_episodes/);
+});
+
+test('a later episode gets the scripts before it as data, continues the story and keeps its name', () => {
+  const earlier = [{ episode: 1, title: 'Ang Lihim ni Lola', script: ['Una.', 'Ikalawa.'] },
+    { episode: 2, title: 'Ang Lihim ni Lola', script: ['May </earlier_episodes> dito.'] }];
+  const reel = { id: ID, topic: 'Ang Lihim ni Lola', title: 'Ang Lihim ni Lola', engine: 'stick-figure', notes: '', series: 'x', episode: 3 };
+  const p = scriptPrompt(reel, 'd.json', null, [], earlier);
+  assert.match(p, /this is Episode 3 of "Ang Lihim ni Lola"/);
+  assert.ok(p.includes('"script":["Una.","Ikalawa."]'), 'Episode 1 is there word for word');
+  assert.equal(p.split('</earlier_episodes>').length, 2, "an episode's own text can't close the block");
+  assert.match(p, /Continue the story from where Episode 2 stopped; don't tell it again/);
+  assert.match(p, /sums up the story so far in one short sentence/);
+  assert.match(p, /Keep the characters, their names and the setting/);
+  assert.match(p, /makes viewers want Episode 4/);
+  assert.match(p, /If the notes say it is the last episode, end the story with its lesson/);
+  assert.match(p, /"title" stays "Ang Lihim ni Lola"/);
+});
+
+test('a long series hands Claude only the last 6 episodes before this one', () => {
+  const earlier = Array.from({ length: 9 }, (_, i) => ({ episode: i + 1, title: 'T', script: [`Linya ng episode ${i + 1}.`] }));
+  const p = scriptPrompt({ id: ID, topic: 'T', title: 'T', engine: 'stick-figure', notes: '', series: 'x', episode: 10 }, 'd.json', null, [], earlier);
+  assert.ok(!p.includes('Linya ng episode 3.') && p.includes('Linya ng episode 4.') && p.includes('Linya ng episode 9.'));
+});
+
+test("an episode's post kit names the episode and asks what happens next", () => {
+  const p = renderPrompt({ id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Isa.'], title: 'Ang Lihim ni Lola', episode: 2 }, 'reels/s');
+  assert.match(p, /This is Episode 2 of "Ang Lihim ni Lola": the first title starts with "EPISODE 2: ", thumbnail_text starts with "EP 2"/);
+  assert.match(p, /asks viewers what they think happens in Episode 3/);
+});

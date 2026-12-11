@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle } from './reel.ts';
+import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -122,4 +122,43 @@ test('a style to make the video in is one of the real styles, never "Ikaw na ang
   assert.equal(parseStyle('stick-figure'), 'stick-figure');
   assert.equal(parseStyle('auto'), null);
   assert.equal(parseStyle('3d'), null);
+});
+
+test('LENGTHS offer the short reel first (the default, as before) and three longer ones, each with more lines', () => {
+  assert.deepEqual(LENGTHS.map(l => l.value), ['short', '60s', '90s', 'long']);
+  assert.deepEqual(LENGTHS.map(l => l.seconds), [[30, 45], [50, 70], [80, 100], [120, 180]]);
+  for (let i = 1; i < LENGTHS.length; i++) assert.ok(LENGTHS[i].lines[1] > LENGTHS[i - 1].lines[1] && LENGTHS[i].scale > LENGTHS[i - 1].scale);
+  assert.equal(parseLength('90s'), '90s');
+  assert.equal(parseLength('3m'), null);
+  assert.equal(lengthOf(undefined).value, 'short', 'a reel from before the choice is short');
+});
+
+test('KINDS are one story (the default) or episodes, and parseKind accepts only those', () => {
+  assert.deepEqual(KINDS.map(k => k.value), ['single', 'series']);
+  assert.equal(parseKind('series'), 'series');
+  assert.equal(parseKind('season'), null);
+});
+
+test('cleanScript checks the line count for the reel length', () => {
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `Linya ${i + 1}.`);
+  assert.throws(() => cleanScript(lines(25)), /A script needs 6 to 20 lines; this one has 25/);
+  assert.equal(cleanScript(lines(25), '60s').length, 25);
+  assert.throws(() => cleanScript(lines(10), 'long'), /A script needs 16 to 70 lines; this one has 10/);
+});
+
+test('renderProgress: a longer reel takes longer at every step, so the bar moves slower and more time is left', () => {
+  const now = Date.parse('2026-12-11T10:00:00Z');
+  const times = { voice: '2026-12-11T09:58:00Z' };
+  const short = renderProgress('voice', times, now), long = renderProgress('voice', times, now, 'long');
+  assert.equal(short.minutesLeft, 18);
+  assert.equal(long.minutesLeft, 78);
+  assert.ok(long.percent < short.percent);
+});
+
+test('the next episode can be made once this episode has an approved script, and only for a story in episodes', () => {
+  const ep = { series: 's', episode: 1, script: ['Isa.'] };
+  for (const status of ['approved', 'rendering', 'done'] as const) assert.ok(canContinue({ ...ep, status }), status);
+  for (const status of ['queued', 'scripting', 'script_ready', 'revise', 'failed'] as const) assert.ok(!canContinue({ ...ep, status }), status);
+  assert.ok(!canContinue({ series: null, episode: null, script: ['Isa.'], status: 'done' }), 'a single story has no next episode');
+  assert.ok(!canContinue({ ...ep, script: null, status: 'done' }));
 });
