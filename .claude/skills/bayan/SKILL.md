@@ -41,8 +41,9 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
 6. **Stills.** `node render.mjs stills 1.5,4.2,… stills` (one or two per shot) and look at every one before rendering: faces and key props sit above the captions and inside the frame, nobody stands inside a wall, the camera is not inside a house.
 7. **Render.** `node render.mjs video silent.mp4 30` (about 0.2 to 0.4 s a frame), then:
    ```bash
-   ffmpeg -i silent.mp4 -i audio/vo.wav -map 0:v -map 1:a -vf scale=1080:1920:flags=lanczos -c:v libx264 -crf 17 -pix_fmt yuv420p -af "apad,loudnorm=I=-14:TP=-1.5" -c:a aac -b:a 192k -shortest <name>.mp4
+   ffmpeg -i silent.mp4 -i audio/mix.wav -map 0:v -map 1:a -vf scale=1080:1920:flags=lanczos -c:v libx264 -crf 17 -pix_fmt yuv420p -af "apad,loudnorm=I=-14:TP=-1.5" -c:a aac -b:a 192k -shortest <name>.mp4
    ```
+   `audio/mix.wav` is the voice with any sound effects and, when the render prompt says Background music: ON, the music from `/viral-short` step 5 (`music.py`); with neither, it is a copy of `audio/vo.wav`.
 
 ## The world: `src/bayan.js` (metres, +Y up)
 - `bayanStage({ oras, sentro, laki, langit })`: scene with sky, fog, sky light and the sun or moon casting shadows over `laki` m around `sentro`. `oras`: `'araw'` day, `'hapon'` dusk, `'gabi'` night (stars, moon, lamps on, warm windows), `'madaling'` dawn, `'bagyo'` storm, `'tuyo'` a hot drought day. `langit: { ... }` overrides any value of the sky preset (`SKIES` is exported; `moonDir: [x, y, z]` moves the moon).

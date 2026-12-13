@@ -329,3 +329,15 @@ test('an English script has no voice tags: the character voices speak Tagalog on
   const p = scriptPrompt({ id: ID, topic: 'The knock', engine: 'bayan', notes: '', language: 'english' }, 'd.json');
   assert.doesNotMatch(p, /\[lola\]/);
 });
+
+test('the render puts the music the owner picked under the voice, or none', () => {
+  const base = { id: ID, slug: 's', engine: 'bayan', notes: '', voice: '', script: ['Isa.'], language: 'tagalog' };
+  const on = renderPrompt({ ...base, music: true }, 'reels/s');
+  assert.match(on, /Background music: ON/);
+  assert.match(on, /music\.py/);
+  assert.match(on, /pamilya.*sad family.*pag-ibig.*couple/s);
+  const off = renderPrompt({ ...base, music: false }, 'reels/s');
+  assert.match(off, /Background music: OFF/);
+  assert.doesNotMatch(off, /music\.py/);
+  assert.match(renderPrompt(base, 'reels/s'), /Background music: ON/, 'a reel from before the choice has music');
+});

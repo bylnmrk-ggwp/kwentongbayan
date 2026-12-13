@@ -1,7 +1,7 @@
 'use client';
 import { useActionState, useState } from 'react';
 import { createReel } from '@/app/actions';
-import { ENGINES, KINDS, LANGUAGES, LENGTHS } from '@/lib/reel';
+import { ENGINES, KINDS, LANGUAGES, LENGTHS, MUSIC } from '@/lib/reel';
 
 // Folded behind one button until it is needed, so on a phone the reels are on the first screen. It starts open when
 // there are no reels yet.
@@ -77,6 +77,17 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
           <p id="kind-hint" className="mt-1.5 text-xs text-cream/50">
             May episodes: Episode 1 muna, na may bitin sa dulo. Pag na-approve mo ang script nito, may button sa reel para
             gawin ang susunod na episode, na tuloy ang kwento at pareho ang mga tauhan.
+          </p>
+        </div>
+        <div>
+          <label htmlFor="music" className="label">Background music</label>
+          <select id="music" name="music" className="field" defaultValue={v?.music ?? 'on'} key={v?.music} aria-describedby="music-hint">
+            {MUSIC.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+          </select>
+          <p id="music-hint" className="mt-1.5 text-xs text-cream/50">
+            ON: gagawa ang PC ng sariling music na bagay sa kwento (piano kung malungkot at tungkol sa pamilya, gitara kung
+            sa mag-jowa o mag-asawa, kaba kung nakakatakot), mahina sa ilalim ng boses. OFF: kung magdadagdag ka ng kanta
+            mula sa music ng Facebook pag-post (hal. Panaginip o Alice).
           </p>
         </div>
       </div>
