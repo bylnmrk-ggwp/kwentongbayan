@@ -5,7 +5,10 @@ behind the same POST /v1/audio/speech API as Voicebox. voicebox_tts.py sends eve
 
 A voice is a reference clip in voices/: <name>.wav plus <name>.txt, the clip's exact words, and optionally <name>.json
 with {"pace": 0.78}: the voice's own speed, multiplied into every request's speed. Ask for it as "voxcpm:<name>".
-Every line is cloned from that clip, so every reel sounds like the same person.
+Every line is cloned from its voice's clip, so a voice sounds like the same person in every reel. lalaki is the narrator.
+The character voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each) were made once with
+VoxCPM2's Voice Design, from a description alone such as "An elderly Filipino woman in her seventies, gentle, soft and
+slightly shaky voice", and kept as clips; voicebox_tts.py gives a script line tagged [lola] the voice voxcpm:lola.
 The model loads on the first request and leaves the graphics card after VOICE_IDLE_SECONDS (default 600) of quiet.
 """
 import gc, io, json, os, shutil, subprocess, sys, tempfile, threading, time, warnings

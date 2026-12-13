@@ -316,3 +316,16 @@ test("an episode's post kit names the episode and asks what happens next", () =>
   assert.match(p, /This is Episode 2 of "Ang Lihim ni Lola": the first title starts with "EPISODE 2: ", thumbnail_text starts with "EP 2"/);
   assert.match(p, /asks viewers what they think happens in Episode 3/);
 });
+
+test('a Tagalog script gives each speaking character a voice tag, and never invents what a real person said', () => {
+  const p = scriptPrompt({ id: ID, topic: 'Ang kumakatok', engine: 'bayan', notes: '', language: 'tagalog' }, 'd.json');
+  for (const v of ['[lolo]', '[lola]', '[batang-lalaki]', '[batang-babae]', '[babae]', '[ginoo]']) assert.ok(p.includes(v), v);
+  assert.match(p, /-2.*second/s);
+  assert.match(p, /narrator's lines have no tag/);
+  assert.match(p, /real person.*only words a source shows they said/s);
+});
+
+test('an English script has no voice tags: the character voices speak Tagalog only', () => {
+  const p = scriptPrompt({ id: ID, topic: 'The knock', engine: 'bayan', notes: '', language: 'english' }, 'd.json');
+  assert.doesNotMatch(p, /\[lola\]/);
+});

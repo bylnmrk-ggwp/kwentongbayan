@@ -11,7 +11,8 @@ import numpy as np, soundfile as sf
 vo = sys.argv[1] if len(sys.argv) > 1 else 'audio/vo.wav'
 lines = json.load(open('audio/lines.json', encoding='utf-8'))
 script = json.load(open('script.json', encoding='utf-8'))
-assert [l['text'] for l in lines] == [s.strip() for s in script], 'audio/lines.json is from another script: make the voice again'
+untag = lambda s: re.sub(r'^\s*\[[A-Za-z0-9-]+\]\s*', '', s).strip()     # "[lola] Sino?" is read by Lola's voice
+assert [l['text'] for l in lines] == [untag(s) for s in script if s.strip()], 'audio/lines.json is from another script: make the voice again'
 a, sr = sf.read(vo, dtype='float32')
 if a.ndim > 1: a = a.mean(1)
 dur = len(a) / sr
@@ -50,7 +51,7 @@ for li, L in enumerate(lines):
     wt = [weight(w) for w in ws]
     cum = np.cumsum([0] + wt) / sum(wt)
     # breaks after punctuation, each with the time it would fall at if the sentence were spoken evenly
-    brk = [k for k, w in enumerate(ws[:-1]) if re.search(r'[,.:;?!]["”]?$', w)]
+    brk = [k for k, w in enumerate(ws[:-1]) if re.search(r'[,.:;?!…]["”]?$', w)]
     cand = pauses(t0, t1)
     # breaks take pauses in order (a later break never gets an earlier pause), each pause within .6 s of
     # where its break would fall if the sentence were spoken evenly: miss as few breaks as possible, then stay closest

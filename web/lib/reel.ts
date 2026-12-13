@@ -154,7 +154,10 @@ export const WORKING: Status[] = ['queued', 'scripting', 'revise', 'approved', '
 // While the PC is writing or rendering a reel it may still upload files for it, so it stays until that ends.
 export const canDelete = (s: Status) => s !== 'scripting' && s !== 'rendering';
 
-const words = (lines: string[]) => lines.join(' ').split(/\s+/).filter(Boolean).length;
+// A line a character says starts with their voice tag ("[lola] Sino 'yan?"): the PC reads it in that voice and never
+// says the tag, so it isn't a word.
+export const VOICE_TAG = /^\s*\[[A-Za-z0-9-]+\]\s*/;
+const words = (lines: string[]) => lines.map(l => l.replace(VOICE_TAG, '')).join(' ').split(/\s+/).filter(Boolean).length;
 export const estimateSeconds = (lines: string[]) => Math.round(words(lines) / 2.75);
 export const wordCount = words;
 

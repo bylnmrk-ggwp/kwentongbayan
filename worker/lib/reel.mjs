@@ -86,6 +86,13 @@ const LANGUAGES = {
     voice: "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael" },
 };
 const languageOf = reel => LANGUAGES[reel.language] ?? LANGUAGES.tagalog;
+
+// The Tagalog voice server has a voice for each kind of character (voice/voices). A line a character says starts with
+// a tag that voicebox_tts.py reads and leaves out of the speech and the captions; the narrator reads the rest.
+const CAST = '[lolo] an old man, [lola] an old woman, [batang-lalaki] a boy, [batang-babae] a girl, [babae] a woman, [ginoo] a man';
+const voicesLine = reel => (languageOf(reel) === LANGUAGES.tagalog
+  ? `\nVoices: when a character speaks, put their words on a line of their own that starts with their voice tag: ${CAST}; add -2 for a second character of the same kind ([lola-2]). Example: "[lola] Sino ’yan? Anong oras na, ah!". The narrator's lines have no tag. Give the characters real lines to say where the story has people talking, short ones, without "sabi niya" after them. For a real person, use only words a source shows they said (translated is fine); never invent their lines.`
+  : '');
 const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : 'tagalog'];
 const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
@@ -173,7 +180,7 @@ export function scriptPrompt(reel, draftPath, source = null, past = [], earlier 
   return `You are the Kwentong Bayan worker. Read ${SKILL} and follow it for the Kwentong Bayan channel, but only its steps 2 and 3 (topic and script).
 
 ${topicLines(reel)}
-${languageLine(reel)}${pastLines(past)}
+${languageLine(reel)}${voicesLine(reel)}${pastLines(past)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${sourceLines(source)}${episodeLines(reel, earlier)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
