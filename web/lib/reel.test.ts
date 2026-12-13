@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX } from './reel.ts';
+import { STATUS_LABEL, WORKING, estimateSeconds, wordCount, MUSIC, parseMusic, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -202,4 +202,17 @@ test('folderOptions labels every folder with its full path, in path order', () =
     { id: 'aswang', label: 'Mito / Aswang' },
     { id: 'capiz', label: 'Mito / Aswang / Capiz' },
   ]);
+});
+
+test("a character's voice tag is not a spoken word", () => {
+  assert.equal(wordCount(['[lola] Sino ’yan?', 'Walang tao.']), 4);
+  assert.equal(wordCount(['Sabi niya [raw] totoo.']), 4, 'only a tag at the start of a line is a voice tag');
+});
+
+test('background music is on or off, and anything else is not a choice', () => {
+  assert.deepEqual(MUSIC.map(m => m.value), ['on', 'off']);
+  assert.equal(parseMusic('on'), true);
+  assert.equal(parseMusic('off'), false);
+  assert.equal(parseMusic(''), null);
+  assert.equal(parseMusic('yes'), null);
 });

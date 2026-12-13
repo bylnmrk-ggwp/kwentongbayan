@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, parseKind, parseLanguage, parseLength, parseStyle, retryStatus, type Kind, type Status, type Suggestion } from '@/lib/reel';
+import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, parseKind, parseLanguage, parseLength, parseMusic, parseStyle, retryStatus, type Kind, type Status, type Suggestion } from '@/lib/reel';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> } | null;
@@ -42,20 +42,21 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
 
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
   const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
-    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind');
+    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), music = text(form, 'music');
   const problem = !topic ? 'Write a topic first.'
     : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
     : !parseLanguage(language) ? 'Pick the voiceover language.'
     : !parseLength(length) ? 'Pick how long the reel is.'
     : !parseKind(kind) ? 'Pick one story or episodes.'
+    : parseMusic(music) === null ? 'Pick background music on or off.'
     : voice.length > 100 ? tooLong('The voice name', 100)
     : notes.length > 1000 ? tooLong('The notes', 1000)
     : null;
-  const values = { topic, engine, language, voice, notes, length, kind };
+  const values = { topic, engine, language, voice, notes, length, kind, music };
   if (problem) return { error: problem, values };
   const supabase = await createClient();
-  const { id, error } = await queueReel(supabase, { topic, engine, language, voice, notes, length, kind: kind as Kind });
+  const { id, error } = await queueReel(supabase, { topic, engine, language, voice, notes, length, kind: kind as Kind, music: parseMusic(music)! });
   if (error) return { error, values };
   redirect(`/reels/${id}`);
 }
@@ -63,11 +64,11 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
 // Puts a new reel in line for the PC. Episode 1 of a story told in episodes is named by its own id, so that id is
 // made here.
 async function queueReel(supabase: Awaited<ReturnType<typeof createClient>>,
-  r: { topic: string; engine: string; language: string; voice: string; notes: string; length: string; kind: Kind }) {
+  r: { topic: string; engine: string; language: string; voice: string; notes: string; length: string; kind: Kind; music: boolean }) {
   const id = crypto.randomUUID();
   const series = r.kind === 'series' ? { series: id, episode: 1 } : {};
-  const { topic, engine, language, voice, notes, length } = r;
-  const { error } = await supabase.from('reels').insert({ id, topic, engine, language, voice, notes, length, ...series });
+  const { topic, engine, language, voice, notes, length, music } = r;
+  const { error } = await supabase.from('reels').insert({ id, topic, engine, language, voice, notes, length, music, ...series });
   return { id, error: error?.message ?? null };
 }
 
@@ -97,7 +98,7 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
   if (!s || !parseLength(s.length) || !parseKind(s.kind)) return { error: 'This suggestion is no longer there. Reload the page.' };
   const { id, error } = await queueReel(supabase, { topic: s.topic.slice(0, 300), engine: 'auto', language: 'tagalog',
     voice: process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? '', notes: `Mula sa report ng ${report!.for_date}: ${s.why}`.slice(0, 1000),
-    length: s.length, kind: s.kind });
+    length: s.length, kind: s.kind, music: true });
   if (error) return { error };
   await supabase.from('reports').update({ seen_at: new Date().toISOString() }).eq('id', reportId).is('seen_at', null);
   redirect(`/reels/${id}`);
@@ -112,13 +113,14 @@ export async function nextEpisode(id: string, notes: string, length: string): Pr
   if (note.length > 1000) return { error: tooLong('The notes', 1000) };
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels')
-    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder').eq('id', id).maybeSingle();
+    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder,music').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
   if (!canContinue(reel)) return { error: 'Approve this episode\'s script first.' };
   const episode = reel.episode + 1;
   const { data, error } = await supabase.from('reels').insert({
     topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
     voice: reel.voice, length: parseLength(String(length ?? '')) ?? 'short', notes: note, series: reel.series, episode, folder: reel.folder,
+    music: reel.music,
   }).select('id').single();
   if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };
   redirect(`/reels/${data.id}`);

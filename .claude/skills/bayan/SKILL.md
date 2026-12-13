@@ -35,13 +35,15 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
 2. **Voice.** As `/viral-short` step 4 says (`voicebox_tts.py` writes `audio/vo_voicebox.wav` and `audio/lines.json`; convert to `audio/vo.wav`).
 3. **Timing.** From the reel folder: `"$PY" tl_timing.py`. It works for Tagalog and English (the English-only aligners fail on Tagalog) and writes `audio/vo.words.json` and `src/words.js` (every word with `s`, `e` and its script `line`).
 4. **Captions.** `python captions.py audio/vo.words.json` prints `CAPTIONS` and `DURATION`; paste them over the ones in `src/shots.js`. Keep the `DURATION` it prints (the last word's end + 0.5 s) and no fade at the end: the reel stops on its last shot and the replay starts on the hook (`/viral-short` step 3). `FADES` is only for a dip to black inside the reel, such as a jump in time.
+   For a Tagalog script use `python captions_tl.py` instead (same output, from `src/words.js`): it never ends a caption on a particle (`ng`, `sa`, `ang`, `mga`, `na`…) and never joins two script lines.
 5. **Shots.** Rewrite `src/shots.js` for the script, keeping its helpers (`lugar`, `put`, `talk`, `LS`, `WS`). A new shot every 2 to 4 s, cut on caption beats; time them from the words with `LS(line)` (when script line `line` starts) and `WS(line, k)` so they follow the voice. Every `update(t)` depends only on `t` (a render can start mid-shot).
-   Show every line literally: what a line names (the prop, the face, the place) is on screen when its word is said. Each doubter's quoted line gets a quick shot of that person talking (`talk(t)`) or a speech bubble (`bula`). The last shot is the striking one: the cover is grabbed from it.
+   Show every line literally: what a line names (the prop, the face, the place) is on screen when its word is said. Each doubter's quoted line gets a quick shot of that person talking (`talk(t)`) or a speech bubble (`bula`). A line spoken in a character's voice (its `voice` in `audio/lines.json` is not the narrator's) shows that character talking, matched to the voice: a `lola` line is an old woman, a `batang-lalaki` line a boy. The last shot is the striking one: the cover is grabbed from it.
 6. **Stills.** `node render.mjs stills 1.5,4.2,… stills` (one or two per shot) and look at every one before rendering: faces and key props sit above the captions and inside the frame, nobody stands inside a wall, the camera is not inside a house.
 7. **Render.** `node render.mjs video silent.mp4 30` (about 0.2 to 0.4 s a frame), then:
    ```bash
-   ffmpeg -i silent.mp4 -i audio/vo.wav -map 0:v -map 1:a -vf scale=1080:1920:flags=lanczos -c:v libx264 -crf 17 -pix_fmt yuv420p -af "apad,loudnorm=I=-14:TP=-1.5" -c:a aac -b:a 192k -shortest <name>.mp4
+   ffmpeg -i silent.mp4 -i audio/mix.wav -map 0:v -map 1:a -vf scale=1080:1920:flags=lanczos -c:v libx264 -crf 17 -pix_fmt yuv420p -af "apad,loudnorm=I=-14:TP=-1.5" -c:a aac -b:a 192k -shortest <name>.mp4
    ```
+   `audio/mix.wav` is the voice with any sound effects and, when the render prompt says Background music: ON, the music from `/viral-short` step 5 (`music.py`); with neither, it is a copy of `audio/vo.wav`.
 
 ## The world: `src/bayan.js` (metres, +Y up)
 - `bayanStage({ oras, sentro, laki, langit })`: scene with sky, fog, sky light and the sun or moon casting shadows over `laki` m around `sentro`. `oras`: `'araw'` day, `'hapon'` dusk, `'gabi'` night (stars, moon, lamps on, warm windows), `'madaling'` dawn, `'bagyo'` storm, `'tuyo'` a hot drought day. `langit: { ... }` overrides any value of the sky preset (`SKIES` is exported; `moonDir: [x, y, z]` moves the moon).
@@ -61,12 +63,27 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
   - `mukha`: `mata` (normal, masaya, pikit, gulat, duda, antok, galit, x), `tingin: [x, y]` (where the eyes look, −1..1), `kilay` (> 0 worried or sad, < 0 angry), `bibig` (ngiti, tuwa, seryoso, simangot, o, ngisi, salita + `buka` 0..1, sigaw), `lingon` (−1..1 turns the face), `pawis`, `luha`, `galit` (anger mark), `pula` (0..1 red rising), `pisngi` (blush), `tilt`.
   - `hawak` (right hand): `telepono`, `walis`, `plastik`, `tasa`, `pera`, `payong`.
   - Talking: `mukha: { bibig: 'salita', buka: talk(t) }`. Seated: `root.y = seat height − p.upoTaas`.
-- Ifugao and other people of long ago: looks `ifugaoLalaki`, `ifugaoBabae`, `ifugaoMatanda`, `wigan`, `bugan`, `maknongan`; or build them with `damit: 'wala'` (bare chest), `ibaba: 'bahag'` (loincloth) or `'tapis'` (woven wrap skirt), `disenyo: 'habi'` / `'habiPuti'` (woven bands), `buhok: 'bao'` (bowl cut), `yapak` (barefoot), `pudong` (headband colour), `balbas` (long beard colour). More poses: `iyak` (crying into the hands), `tanaw` (shading the eyes), `tiyan` (hands on the belly), `lamig` (hugging himself, cold), `yakap` (hug, side view), `luhod` (kneeling, side view), `upoYakap` (seated, hugging the knees). More `hawak`: `tulos` (a staff, `state.tulosAng`), `sulo` (torch), `kawayan` (bamboo tube), `prutas`, `patpat` (stick).
+- Ifugao and other people of long ago: looks `ifugaoLalaki`, `ifugaoBabae`, `ifugaoMatanda`, `wigan`, `bugan`, `maknongan`; or build them with `damit: 'wala'` (bare chest), `ibaba: 'bahag'` (loincloth) or `'tapis'` (woven wrap skirt), `disenyo: 'habi'` / `'habiPuti'` (woven bands), `buhok: 'bao'` (bowl cut), `yapak` (barefoot), `pudong` (headband colour), `balbas` (long beard colour). More poses: `iyak` (crying into the hands), `tanaw` (shading the eyes), `tiyan` (hands on the belly), `lamig` (hugging himself, cold), `yakap` (hug, side view), `luhod` (kneeling, side view), `upoYakap` (seated, hugging the knees), `palakpak` (clapping, a function of `t`: `POSES.palakpak(t)`). More `hawak`: `tulos` (a staff, `state.tulosAng`), `sulo` (torch), `kawayan` (bamboo tube), `prutas`, `patpat` (stick).
 - Eyes blink by themselves every 0.5 to 2.3 s (4 frames: half, shut, shut, half), each person on their own rhythm; `mukha.kurap` (0, .5, 1) overrides.
-- Signs: `bula('PSST!', { laki, isip })` (speech or thought bubble sprite: set `.position`, fade with `.material.opacity`), `marka('!' | '?' | '...' | 'puso' | 'galit')`.
+- Signs: `bula('PSST!', { laki, isip })` (speech or thought bubble sprite: set `.position`, fade with `.material.opacity`; it hangs from its tail, 24% from its left edge, so place it left of where it should centre; long lines shrink to fit), `marka('!' | '?' | '...' | 'puso' | 'galit')`.
 
 ## A world of long ago: `src/ifugao.js`
-From the Ifugao flood reel, for legends set before towns: `lupaPatag` (flat land with a river: `RIVER(x)`, `RW`), `lupaLambak` and `bundok` (valleys and mountains, rice terraces), `gubat` / `pino` (pine forest), `kawayanan` (bamboo), `damuhan` (grass tufts), `bale` and `nayon` (a village of houses on posts), `tubig`, `bitak` (cracked drought ground), `ulan` (rain: `userData.update(t, centre)`), `kidlat` (lightning), `ulapan` (storm clouds), `apoy` (fire), `bulwak` (a spring bursting out), `batoMalaki`, `kawayanBigas`, `tatak` (a floating label). Read the file's exports for their options.
+From the Ifugao flood reel, for legends set before towns: `lupaPatag` (flat land with a river: `RIVER(x)`, `RW`), `lupaLambak` and `bundok` (valleys and mountains, rice terraces), `gubat` / `pino` (pine forest), `kawayanan` (bamboo), `damuhan` (grass tufts), `bale` and `nayon` (a village of houses on posts), `tubig`, `bitak` (cracked drought ground), `ulan` (rain: `userData.update(t, centre)`), `kidlat` (lightning), `ulapan` (storm clouds), `apoy` (fire), `bulwak` (a spring bursting out), `batoMalaki`, `kawayanBigas`, `tatak` (a floating label; its canvas is a fixed 1400 px, so past about 11 capitals the text is clipped: for longer labels, and to hold a label in frame while the camera moves, copy `label2` and `hud` from `reels/si-efren-penaflorida-ang-ganti-ng-batang-cac1c4/src/shots.js`). Read the file's exports for their options.
+
+## The street school: `src/eskwela.js`
+From the Efren Peñaflorida reel (the kariton classroom): `kariton({ laman, kulay, kulay2, sulat })` (a wooden pushcart on two
+bicycle wheels, handles toward +X; `laman`: `'pisara'` blackboard, `'libro'` shelf of books, `'mesa'`, `'upuan'` stacked
+stools, `'basura'` a scavenger's load; `userData.laman[name]` scales from 0 to pop each in, `userData.gulong` wheels roll
+with `rotation.z`), `bangkito` (child's stool, `userData.upuan`), `mesita`, `pisara({ sulat })` (blackboard on an A-frame),
+`pisaraTex(lines)` (chalk writing), `tambakan({ w, d, taas })` (a garbage mountain; `userData.taas(x, z)` its height),
+`barongBarong` (a shanty), `puwesto` / `palengke` (market stalls and a covered market lane), `nitso`, `apartment`,
+`kandila`, `sementeryo` (tombs, a wall of niches, candles), `entablado({ teksto, taon })` (an award stage with a screen,
+truss and confetti: call `userData.update(t, on)`), `watawat({ guhit, taas, lapad })` (a waving flag), and `HAWAK.libro`,
+`HAWAK.tropeo`, `HAWAK.tisa`, `HAWAK.mangkok`, `HAWAK.gamot`, `HAWAK.medalya` (hand props: `p.set({ hawak: HAWAK.libro })`).
+From the second Efren reel: kariton `laman` `'panulat'` (a cup of pencils), `supot({ libro })` (a plastic bag of books),
+`kaldero()` (a pot, lid `userData.takip`), `mangkok`, `kahonGamot` (a first-aid box) and `mukhaPader({ cols, rows, laki, bida })`
+(a wall of portrait tiles: `userData.tile(k)` a tile's spot, `userData.update(out, T)` darkens tile k after `out[k]`,
+gold rings on the tiles in `userData.piling`, `userData.hero` the hero's big tile).
 
 ## Framing and look
 - The street is narrow: between the facades z is −4.3 to 4.3. Keep cameras inside that (z −4 to 4) at street level, or above the roofs (y > 9) for top shots: anywhere else the camera is inside a house.

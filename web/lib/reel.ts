@@ -32,6 +32,7 @@ export type Reel = {
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
   folder: string | null;                               // the folder the owner put it in, or none
+  music: boolean;                                      // background music under the voice, picked on the website
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -76,6 +77,15 @@ export const lengthOf = (value: Length | null | undefined) => LENGTHS.find(l => 
 
 // A single story, or a story told in episodes: Episode 1 stops at a real turn, and each next episode is made from the
 // reel page and picks up where the last one stopped.
+// Background music under the voice: the PC makes it in code to suit the story (piano for a sad family story, guitar
+// for a sad couple, suspense, hope), so nothing in it can be claimed. Off leaves the voice and sound effects alone,
+// for instance to add a song from Facebook's music library when posting.
+export const MUSIC = [
+  { value: 'on', label: 'ON: may background music' },
+  { value: 'off', label: 'OFF: boses at sound effects lang' },
+] as const;
+export const parseMusic = (value: string): boolean | null => (value === 'on' ? true : value === 'off' ? false : null);
+
 export const KINDS = [
   { value: 'single', label: 'Isang kwento' },
   { value: 'series', label: 'May episodes (Episode 1, may bitin sa dulo)' },
@@ -154,7 +164,10 @@ export const WORKING: Status[] = ['queued', 'scripting', 'revise', 'approved', '
 // While the PC is writing or rendering a reel it may still upload files for it, so it stays until that ends.
 export const canDelete = (s: Status) => s !== 'scripting' && s !== 'rendering';
 
-const words = (lines: string[]) => lines.join(' ').split(/\s+/).filter(Boolean).length;
+// A line a character says starts with their voice tag ("[lola] Sino 'yan?"): the PC reads it in that voice and never
+// says the tag, so it isn't a word.
+export const VOICE_TAG = /^\s*\[[A-Za-z0-9-]+\]\s*/;
+const words = (lines: string[]) => lines.map(l => l.replace(VOICE_TAG, '')).join(' ').split(/\s+/).filter(Boolean).length;
 export const estimateSeconds = (lines: string[]) => Math.round(words(lines) / 2.75);
 export const wordCount = words;
 

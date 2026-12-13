@@ -55,6 +55,10 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length }:
           </div>
         ))}
         <p className="text-xs text-cream/50">Clear a line to remove it. {minLines} to {maxLines} lines.</p>
+        <p className="text-xs text-cream/50">
+          Boses ng tauhan: a line that starts with [lolo], [lola], [batang-lalaki], [batang-babae], [babae] or [ginoo] is
+          said in that character&rsquo;s own voice (add -2 for a second one, like [lola-2]). Lines without one are the narrator.
+        </p>
         <div>
           <label htmlFor="style" className="label">Style of the video</label>
           <select id="style" value={style} onChange={e => setStyle(parseStyle(e.target.value) ?? 'stick-figure')} className="field">

@@ -1,8 +1,8 @@
-// The studio's pages, as the sidebar lists them.
+// The studio's pages, as the sidebar lists them. The reports page (/reports) is left off for now, at the owner's
+// request: it still opens from the dashboard's "Basahin ang buong report" and a new report still pops up.
 export const NAV = [
   { href: '/', label: 'Mga reel', icon: '🎬' },
   { href: '/dashboard', label: 'Dashboard', icon: '📊' },
-  { href: '/reports', label: 'Mga report', icon: '📜' },
   { href: '/account', label: 'Account', icon: '👤' },
 ] as const;
 

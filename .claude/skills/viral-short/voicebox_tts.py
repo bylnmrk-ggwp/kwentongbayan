@@ -1,13 +1,25 @@
 """Voiceover from Voicebox (local voice cloning), run from a reel folder.
 
-Reads script.json (a list of sentences) and writes audio/vo_voicebox.wav plus audio/lines.json,
-the same way the stick-figure engine's tts_kokoro.py does: one take per line, silence trimmed,
-near-gapless, with a short beat after the hook and after questions.
+Reads script.json (a list of sentences) and writes audio/vo_voicebox.wav plus audio/lines.json (each line's words
+without its voice tag, where its speech starts and how long it lasts, and the voice that read it).
+
+It reads like a person telling a story, not lines pasted end to end:
+- Lines in a row in the same voice are read in one take (up to 3 lines and 40 words), so the voice carries from one
+  sentence to the next with its own pauses and breaths. The hook is a take of its own. Where a take can't be split
+  back into its lines (no pause where a line should end), its lines are read one by one instead.
+- Between takes: 0.3 s, a beat after the hook, more after a question or a trailing "…", and up to 0.5 s where the
+  story turns ("Pero…", "Kasi…", "Kinabukasan…"), a little uneven as a person speaks.
+- The quiet breath before a take's first word is kept; only plain silence is cut.
+- Every take is brought to the same loudness (at most 3 dB either way) and eased in and out, so nothing clicks.
+
+A line that starts with a voice tag, such as "[lola] Sino ’yan?", is read by that character's voice: voxcpm:lola,
+one of the Tagalog voices in voice/voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each).
+Tags work when the narrator is a voxcpm:* voice; with another narrator, the narrator reads those lines too.
 
     python voicebox_tts.py <voice> [--speed 1.1] [--model tts-1] [--instructions "fast, punchy, curious"]
     python voicebox_tts.py --list            # every voice Voicebox accepts
 
-<voice> is a Voicebox profile name or id (your cloned voice), or a preset such as kokoro:am_michael.
+<voice> is the narrator: a Voicebox profile name or id (your cloned voice), or a preset such as kokoro:am_michael.
 Voicebox must be open: it serves its API on VOICEBOX_URL (default http://127.0.0.1:17493).
 A voxcpm:* voice (the channel's Tagalog voice, voice/tagalog_voice_server.py) goes to TAGALOG_VOICE_URL instead
 (default http://127.0.0.1:17494), which speaks the same API.
@@ -17,7 +29,10 @@ import argparse
 import array
 import io
 import json
+import math
 import os
+import re
+import statistics
 import sys
 import urllib.error
 import urllib.request
@@ -25,20 +40,25 @@ import wave
 
 VOICEBOX = os.environ.get('VOICEBOX_URL', 'http://127.0.0.1:17493').rstrip('/')
 TAGALOG = os.environ.get('TAGALOG_VOICE_URL', 'http://127.0.0.1:17494').rstrip('/')
-URL = VOICEBOX
 
 
 def server_for(voice):
     return TAGALOG if voice and voice.startswith('voxcpm:') else VOICEBOX
+
+
 HEADERS = {'Content-Type': 'application/json', 'X-Voicebox-Client-Id': 'viral-short'}
-THRESHOLD = 0.01        # trim below this fraction of full scale, as tts_kokoro.py does
-GAP = 0.12              # seconds of air between lines
-BEAT = 0.12             # extra pause after the hook and after questions or exclamations
+THRESHOLD = 0.01        # speech: above this fraction of full scale
+BREATH = 0.0015         # a breath: quieter than speech, louder than silence
+MAX_BREATH = 0.4        # seconds of breath kept before a take's first word
+TAKE_LINES, TAKE_WORDS = 3, 40
+TAG = re.compile(r'^\s*\[([A-Za-z0-9-]+)\]\s*')
+TURN = re.compile(r'^\W*(pero|kasi|hanggang|biglang|bigla|kinabukasan|isang araw|isang gabi|noong|ngayon|makalipas|'
+                  r'subalit|ngunit|but|then|suddenly|until|one day|one night)\b', re.I)
 
 
-def call(path, body=None, timeout=600):
+def call(url, path, body=None, timeout=600):
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(URL + path, data=data, headers=HEADERS, method='POST' if data else 'GET')
+    req = urllib.request.Request(url + path, data=data, headers=HEADERS, method='POST' if data else 'GET')
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read()
@@ -50,14 +70,14 @@ def call(path, body=None, timeout=600):
             msg = raw[:500]
         sys.exit(f'Voicebox error {e.code}: {msg}')
     except urllib.error.URLError as e:
-        if URL == TAGALOG:
-            sys.exit(f'The Tagalog voice is not reachable at {URL} ({e.reason}). It starts at logon; to start it now, '
+        if url == TAGALOG:
+            sys.exit(f'The Tagalog voice is not reachable at {url} ({e.reason}). It starts at logon; to start it now, '
                      'run voice\\install-startup.ps1 (log: voice\\voice.log).')
-        sys.exit(f'Voicebox is not reachable at {URL} ({e.reason}). Open the Voicebox app: it serves its API while it runs.')
+        sys.exit(f'Voicebox is not reachable at {url} ({e.reason}). Open the Voicebox app: it serves its API while it runs.')
 
 
-def list_voices():
-    voices = json.loads(call('/v1/audio/voices'))['data']
+def list_voices(url):
+    voices = json.loads(call(url, '/v1/audio/voices'))['data']
     for v in voices:
         print(f"{v['id']:<40} {v.get('name', '')}  [{v.get('kind', 'preset')}, {v.get('engine', '')}, {v.get('language', '')}]")
     return voices
@@ -76,53 +96,205 @@ def read_wav(blob):
     return samples, rate
 
 
-def trim(samples, rate):
-    """drop leading and trailing silence, keeping 20 ms before and 50 ms after the speech"""
-    limit = THRESHOLD * 32767
-    loud = [i for i, s in enumerate(samples) if abs(s) > limit]
-    if not loud:
-        return samples
-    return samples[max(0, loud[0] - int(0.02 * rate)): loud[-1] + int(0.05 * rate)]
+# --- what each line is and who reads it ---------------------------------------------------------------------------
+
+def split_tag(line):
+    """'[lola] Sino ’yan?' -> ('lola', 'Sino ’yan?'); a line without a tag -> (None, line)"""
+    m = TAG.match(line)
+    return (m.group(1).lower(), line[m.end():].strip()) if m else (None, line.strip())
+
+
+def voice_for(tag, narrator):
+    if tag is None or not narrator.startswith('voxcpm:'):
+        return narrator
+    return f'voxcpm:{tag}'
+
+
+def takes(items):
+    """items: [(voice, text)]. Groups of line numbers read in one take: lines in a row in one voice, up to
+    TAKE_LINES lines and TAKE_WORDS words; the hook (line 0) alone."""
+    out = []
+    for i, (voice, text) in enumerate(items):
+        last = out[-1] if out else None
+        if (last and last[0] != 0 and items[last[-1]][0] == voice and len(last) < TAKE_LINES
+                and sum(len(items[j][1].split()) for j in last) + len(text.split()) <= TAKE_WORDS):
+            last.append(i)
+        else:
+            out.append([i])
+    return out
+
+
+def pause_before(prev, nxt, i, new_voice):
+    """seconds of air before line i (the first line of a take), after line i - 1 (prev)"""
+    p = .40 if i == 1 else .30
+    end = prev.rstrip().rstrip('"”’\'')
+    if end.endswith(('?', '!')):
+        p += .08
+    if end.endswith(('…', '...')):
+        p += .12
+    if new_voice:
+        p = max(p, .35)
+    if TURN.match(nxt):
+        p = max(p, .50)
+    p += ((i * 37) % 9 - 4) / 100        # a little uneven, as a person speaks; the same every run
+    return round(min(p, .65), 3)
+
+
+# --- measuring a take ---------------------------------------------------------------------------------------------
+
+def frame_peaks(samples, rate, ms=10):
+    n = max(1, int(rate * ms / 1000))
+    return [max(map(abs, samples[i:i + n])) for i in range(0, len(samples), n)], n
+
+
+def edges(samples, rate):
+    """(first, last) sample of a take worth keeping: from just before a breath that leads into the first word (up to
+    MAX_BREATH s of it), to 50 ms after the last word"""
+    loud, soft = THRESHOLD * 32767, BREATH * 32767
+    first = next((i for i, s in enumerate(samples) if abs(s) > loud), None)
+    if first is None:
+        return 0, len(samples)
+    last = next(i for i in range(len(samples) - 1, -1, -1) if abs(samples[i]) > loud)
+    n = int(.01 * rate)
+    start = first
+    while start - n >= 0 and first - (start - n) <= MAX_BREATH * rate and max(map(abs, samples[start - n:start])) > soft:
+        start -= n
+    return max(0, start - int(.02 * rate)), min(len(samples), last + int(.05 * rate))
+
+
+def split_take(samples, rate, texts):
+    """[(start, end)] in seconds, where each line's speech starts and ends in a take that reads all of texts, or None
+    when the take has no pause where a line should end. A line ends at a pause of 0.12 s or more near where its share
+    of the words (by letters) runs out."""
+    peaks, n = frame_peaks(samples, rate)
+    loud = THRESHOLD * 32767
+    on = [p > loud for p in peaks]
+    if not any(on):
+        return None
+    a, b = on.index(True), len(on) - 1 - on[::-1].index(True)
+    gaps, run = [], None                 # quiet stretches inside the speech: (first quiet frame, first loud frame after)
+    for f in range(a, b + 1):
+        if not on[f] and run is None:
+            run = f
+        elif on[f] and run is not None:
+            if f - run >= 12:
+                gaps.append((run, f))
+            run = None
+    sizes = [max(1, len(t)) for t in texts]
+    total, frames = sum(sizes), b + 1 - a
+    tol = max(60, .35 * frames / len(texts))      # how far (in frames) from its expected place a line may end
+    cuts, done = [], 0
+    for k in range(len(texts) - 1):
+        want = a + frames * sum(sizes[:k + 1]) / total
+        options = [g for g in gaps if g[0] > (cuts[-1][1] if cuts else a) and abs((g[0] + g[1]) / 2 - want) <= tol]
+        if not options:
+            return None
+        cuts.append(min(options, key=lambda g: abs((g[0] + g[1]) / 2 - want)))
+    spans, start = [], a
+    for g in cuts:
+        spans.append((start, g[0]))
+        start = next(f for f in range(g[1], b + 1) if on[f])
+    spans.append((start, b + 1))
+    sec = n / rate
+    return [(round(s * sec, 3), round(e * sec, 3)) for s, e in spans]
+
+
+def level(samples):
+    """loudness of the voiced part of a take (frames above a fifth of the loudest)"""
+    n = 1024
+    rms = [math.sqrt(sum(x * x for x in samples[i:i + n]) / n) for i in range(0, len(samples) - n + 1, n)]
+    if not rms:
+        return 1.0
+    top = max(rms)
+    voiced = [r for r in rms if r > top * .2]
+    return math.sqrt(sum(r * r for r in voiced) / len(voiced)) or 1.0
+
+
+def finish(samples, rate, gain):
+    """a take at a given gain, eased in (8 ms) and out (30 ms) so it never clicks"""
+    out = array.array('h', samples)
+    n_in, n_out, total = int(.008 * rate), int(.03 * rate), len(out)
+    for i in range(total):
+        g = gain
+        if i < n_in:
+            g *= i / n_in
+        if total - i <= n_out:
+            g *= (total - i) / n_out
+        out[i] = max(-32768, min(32767, int(out[i] * g)))
+    return out
+
+
+# --- the take ----------------------------------------------------------------------------------------------------
+
+def speak(voice, text, a, rate):
+    body = {'model': a.model, 'voice': voice, 'input': text, 'response_format': 'wav', 'speed': a.speed}
+    if a.instructions:
+        body['instructions'] = a.instructions
+    samples, r = read_wav(call(server_for(voice), '/v1/audio/speech', body))
+    if rate is not None and r != rate:
+        sys.exit(f'"{voice}" came back at {r} Hz, the other voices at {rate} Hz')
+    return samples, r
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('voice', nargs='?', help='Voicebox profile name or id, or a preset like kokoro:am_michael')
+    ap.add_argument('voice', nargs='?', help='the narrator: a Voicebox profile name or id, or a preset like kokoro:am_michael')
     ap.add_argument('--speed', type=float, default=1.1, help='pitch-preserving speed-up, 0.25 to 4 (default 1.1)')
     ap.add_argument('--model', default='tts-1', help="Voicebox engine or model id; tts-1 means the profile's own engine")
     ap.add_argument('--instructions', help='delivery direction for engines that take it (Qwen)')
     ap.add_argument('--list', action='store_true', help='list the voices Voicebox accepts and exit')
     a = ap.parse_args()
     if a.list:
-        list_voices()
+        list_voices(server_for(a.voice))
         return
     if not a.voice:
         ap.error('give a voice (run with --list to see them)')
-    global URL
-    URL = server_for(a.voice)
 
-    lines = [l.strip() for l in json.load(open('script.json', encoding='utf-8')) if l.strip()]
-    if not lines:
+    raw = [l.strip() for l in json.load(open('script.json', encoding='utf-8')) if l.strip()]
+    if not raw:
         sys.exit('script.json has no sentences')
+    items = []
+    for line in raw:
+        tag, text = split_tag(line)
+        items.append((voice_for(tag, a.voice), text))
     os.makedirs('audio', exist_ok=True)
-    out, meta, rate, t = array.array('h'), [], None, 0.0
-    for i, line in enumerate(lines):
-        body = {'model': a.model, 'voice': a.voice, 'input': line, 'response_format': 'wav', 'speed': a.speed}
-        if a.instructions:
-            body['instructions'] = a.instructions
-        samples, r = read_wav(call('/v1/audio/speech', body))
-        if rate is None:
-            rate = r
-        elif r != rate:
-            sys.exit(f'line {i} came back at {r} Hz, the others at {rate} Hz')
-        samples = trim(samples, rate)
-        dur = len(samples) / rate
-        meta.append({'i': i, 'text': line, 'start': round(t, 3), 'dur': round(dur, 3)})
-        print(f'{i:2d} {dur:5.2f}s  {line}', flush=True)
-        gap = GAP + (BEAT if i == 0 or line.endswith(('?', '!')) else 0)
-        out.extend(samples)
-        out.extend(array.array('h', bytes(2 * int(gap * rate))))
-        t += dur + gap
+
+    # read every take; a take that can't be split back into its lines is read again line by line
+    parts, rate = [], None             # parts: (line numbers, samples, [(start, end)] seconds within samples)
+    for group in takes(items):
+        voice = items[group[0]][0]
+        texts = [items[i][1] for i in group]
+        samples, rate = speak(voice, ' '.join(texts), a, rate)
+        s, e = edges(samples, rate)
+        samples = samples[s:e]
+        spans = split_take(samples, rate, texts)
+        new = [(group, samples, spans)]
+        if spans is None:
+            new = []
+            for i in group:
+                one, rate = speak(voice, items[i][1], a, rate)
+                s, e = edges(one, rate)
+                one = one[s:e]
+                new.append(([i], one, split_take(one, rate, [items[i][1]]) or [(0.0, len(one) / rate)]))
+        for g, _, sp in new:
+            for i, (st, en) in zip(g, sp):
+                print(f'{i:2d} {en - st:5.2f}s  {items[i][0].split(":")[-1]:<15} {items[i][1]}', flush=True)
+        parts += new
+
+    target = statistics.median(level(p[1]) for p in parts)
+    out, meta, t = array.array('h'), [], 0.0
+    for k, (group, samples, spans) in enumerate(parts):
+        if k:
+            prev = group[0] - 1
+            gap = pause_before(items[prev][1], items[group[0]][1], group[0], items[prev][0] != items[group[0]][0])
+            out.extend(array.array('h', bytes(2 * int(gap * rate))))
+            t += gap
+        gain = min(10 ** (3 / 20), max(10 ** (-3 / 20), target / level(samples)))
+        out.extend(finish(samples, rate, gain))
+        for i, (st, en) in zip(group, spans):
+            meta.append({'i': i, 'text': items[i][1], 'start': round(t + st, 3), 'dur': round(en - st, 3),
+                         'voice': items[i][0]})
+        t += len(samples) / rate
 
     if sys.byteorder == 'big':
         out.byteswap()
@@ -131,8 +303,9 @@ def main():
         w.setsampwidth(2)
         w.setframerate(rate)
         w.writeframes(out.tobytes())
-    json.dump(meta, open('audio/lines.json', 'w', encoding='utf-8'), indent=1)
-    print(f'wrote audio/vo_voicebox.wav: {len(out) / rate:.2f}s, voice {a.voice}')
+    json.dump(meta, open('audio/lines.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    voices = sorted({m['voice'] for m in meta})
+    print(f'wrote audio/vo_voicebox.wav: {len(out) / rate:.2f}s, voices {", ".join(voices)}')
 
 
 if __name__ == '__main__':

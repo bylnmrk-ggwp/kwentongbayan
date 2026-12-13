@@ -86,6 +86,13 @@ const LANGUAGES = {
     voice: "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael" },
 };
 const languageOf = reel => LANGUAGES[reel.language] ?? LANGUAGES.tagalog;
+
+// The Tagalog voice server has a voice for each kind of character (voice/voices). A line a character says starts with
+// a tag that voicebox_tts.py reads and leaves out of the speech and the captions; the narrator reads the rest.
+const CAST = '[lolo] an old man, [lola] an old woman, [batang-lalaki] a boy, [batang-babae] a girl, [babae] a woman, [ginoo] a man';
+const voicesLine = reel => (languageOf(reel) === LANGUAGES.tagalog
+  ? `\nVoices: when a character speaks, put their words on a line of their own that starts with their voice tag: ${CAST}; add -2 for a second character of the same kind ([lola-2]). Example: "[lola] Sino ’yan? Anong oras na, ah!". The narrator's lines have no tag. Give the characters real lines to say where the story has people talking, short ones, without "sabi niya" after them. For a real person, use only words a source shows they said (translated is fine); never invent their lines.`
+  : '');
 const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : 'tagalog'];
 const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
@@ -173,7 +180,7 @@ export function scriptPrompt(reel, draftPath, source = null, past = [], earlier 
   return `You are the Kwentong Bayan worker. Read ${SKILL} and follow it for the Kwentong Bayan channel, but only its steps 2 and 3 (topic and script).
 
 ${topicLines(reel)}
-${languageLine(reel)}${pastLines(past)}
+${languageLine(reel)}${voicesLine(reel)}${pastLines(past)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${sourceLines(source)}${episodeLines(reel, earlier)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
@@ -191,6 +198,12 @@ function lengthLines(reel) {
   return `\nLength: about ${lo} to ${hi} seconds, as the owner picked on the website. It replaces the skill's 30 to 40 s: the take may run up to ${hi} s (cut words only if it runs over, and never push the speed past 1.2), and the finished video is ${lo} to ${hi + 5} s. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds.`;
 }
 
+// Background music, picked on the website: on unless the owner turned it off. The music is made in code
+// (.claude/skills/viral-short/music.py), never taken from a song.
+const musicLine = reel => (reel.music === false
+  ? '\nBackground music: OFF, as the owner picked on the website. The reel has only the voice and its sound effects: no music bed, no score, no musical stings.'
+  : '\nBackground music: ON, as the owner picked on the website. Put the channel\'s own music under the voice with .claude/skills/viral-short/music.py (step 5 says how), in the mood of the story: pamilya for a sad family story, pag-ibig for a sad story of a couple (sweethearts, husband and wife), kaba for fear or suspense, pag-asa for hope or a happy ending. Never use a song or a recording from anywhere else.');
+
 // An episode's post kit says which episode it is, and its caption asks what happens next.
 const episodePost = reel => (reel.episode
   ? `\nThis is Episode ${reel.episode} of "${reel.title ?? reel.topic}": the first title starts with "EPISODE ${reel.episode}: ", thumbnail_text starts with "EP ${reel.episode}", and the caption's last line asks viewers what they think happens in Episode ${reel.episode + 1}.`
@@ -203,7 +216,7 @@ export function renderPrompt(reel, dir) {
 Engine: ${reel.engine}
 Voice: ${voice}
 ${languageLine(reel)} The captions show the script's words; the titles and caption are in the same language.
-Owner's notes: ${reel.notes?.trim() || 'none'}${lengthLines(reel)}
+Owner's notes: ${reel.notes?.trim() || 'none'}${lengthLines(reel)}${musicLine(reel)}
 Never download or use footage, sound or pictures from a linked video: the script already retells its story, the animation is drawn in code and the voice is the one above.
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
 

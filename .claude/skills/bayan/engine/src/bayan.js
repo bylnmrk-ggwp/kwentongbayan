@@ -754,7 +754,9 @@ export function silid(o = {}) {
   const back = wallWithHoles(w, h, holes, .12, wm); back.position.z = -d / 2 + .12; G.add(back);
   if (holes.length) {
     const [x, y, ww, hh] = holes[0];
-    bintana(G, x, y + hh / 2, ww, hh, { trim: '#f4efe4', gate: '#3b3b40', rehas: 'kulot', kurtina: o.kurtina ?? '#c0504d', jalousie: true, thick: .12, cavity: .01, walangLikod: true });
+    // the frame, grill and curtains sit on the back wall's front face (bintana builds on a facade at z = 0)
+    const wg = new THREE.Group(); wg.position.z = -d / 2 + .12; G.add(wg);
+    bintana(wg, x, y + hh / 2, ww, hh, { trim: '#f4efe4', gate: '#3b3b40', rehas: 'kulot', kurtina: o.kurtina ?? '#c0504d', jalousie: true, thick: .12, cavity: .01, walangLikod: true });
     const night = (o.oras ?? 'gabi') === 'gabi';
     const sky = mesh(new THREE.PlaneGeometry(ww + 2, hh + 2), new THREE.MeshBasicMaterial({ color: night ? 0x18234f : (o.oras === 'hapon' ? 0xf0a070 : 0xbfe0f6) }), false, false);
     sky.position.set(x, y + hh / 2, -d / 2 - 1.2); G.add(sky);

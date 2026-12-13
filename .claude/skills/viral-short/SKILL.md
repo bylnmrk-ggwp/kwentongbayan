@@ -44,6 +44,7 @@ These rules come from viral story shorts measured frame by frame (`$ROOT/referen
 - No greeting, no "in this video", no setup before the hook. Frame 1 is already in motion.
 - **A story** (most reels): hook → who and where in 1 or 2 short lines (a name, a place, a small exact number) → the doubters, quoted: 2 to 4 short lines in a row ("Nababaliw ka na ba?" "Sayang lang 'yan!") → it gets worse, in threes ("Isang araw. Isang buwan. Isang buong taon.") → the turn on "Kasi…" ("You see," in English): the real reason in 1 or 2 sentences, through something everyone knows (a rice cooker, a jeepney that fills up), the result first and then the reason → the payoff, which throws the doubters' words back at them or twists the hook.
   Quote only the doubt, mockery or warning the story really has (in a legend: the village that laughs, the elder who warns). A true story never gets an invented event.
+- **Voices (Tagalog).** A line a character says sits on its own line, starting with their voice tag: `[lolo]`, `[lola]`, `[batang-lalaki]`, `[batang-babae]`, `[babae]` (a woman), `[ginoo]` (a man), or a `-2` of each for a second character of the same kind (`[lola-2]`): `"[lola] Sino ’yan? Anong oras na, ah!"`. The narrator's lines have no tag. The tag is never read aloud or captioned. A real person says only words a source shows they said.
 - **An explainer** (no story): hook → the common belief → a turn on "But" → examples that build → one sentence that shows the mechanism → payoff.
 - Re-hook at the midpoint ("But here's the strange part…").
 - One idea per sentence, 15 words or fewer (3 to 10 read best in Tagalog), concrete nouns and numbers that can be drawn.
@@ -57,7 +58,7 @@ These rules come from viral story shorts measured frame by frame (`$ROOT/referen
   `powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(cygpath -w "$ROOT/reels/<slug>/node_modules")' -Target '$(cygpath -w "$KIT/node_modules")'"`.
 - bayan: `cp -R "$ROOT/.claude/skills/bayan/engine" "$ROOT/reels/<slug>"`, then link the packages the same way.
 - Write `script.json` (a list of sentences; add `captions.json` for swaps such as `{"twenty five": "25"}`).
-- From the reel folder: `"$PY" "$VS/voicebox_tts.py" "<voice>"` (also `--speed`, and `--instructions "fast, curious, punchy"` for Qwen voices) writes `audio/vo_voicebox.wav`. Then `ffmpeg -v error -y -i audio/vo_voicebox.wav -ac 1 -ar 44100 audio/vo.wav`.
+- From the reel folder: `"$PY" "$VS/voicebox_tts.py" "<voice>"` (the narrator; tagged lines get their character's voice from `voice/voices`, and the narrator reads several lines per take so it flows with its own pauses and breaths) (also `--speed`, and `--instructions "fast, curious, punchy"` for Qwen voices) writes `audio/vo_voicebox.wav`. Then `ffmpeg -v error -y -i audio/vo_voicebox.wav -ac 1 -ar 44100 audio/vo.wav`.
 - If the take is over 40 s, cut words from the script. Don't push the speed past 1.2.
 
 ### 5. Animate and render
@@ -66,6 +67,7 @@ Read the engine's `SKILL.md` (`$ANIM/skills/<engine>/SKILL.md`; for bayan `$ROOT
 - zach-d-films: `"$PY" "$KIT/words.py" audio/vo.wav script.json`, then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
 - bayan: `"$PY" tl_timing.py` (Tagalog and English), then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
 Always look at the stills before a full render.
+- **Background music** (the render prompt's "Background music" line; on unless it says OFF). It is always the channel's own, from `music.py`, never a song or a recording from anywhere else. Leave out the engine's own music bed (stick-figure's `audio.py`: keep its sound effects, write no score). With music ON, once the voice and its effects are in `audio/mix.wav` (bayan without effects: `cp audio/vo.wav audio/mix.wav`), run `"$PY" "$VS/music.py" <mood> audio/mix.wav audio/mix.wav` before the final mux, and mux `audio/mix.wav`; for stick-figure put that call at the end of `audio.py`, since `make.sh` muxes right after it. Moods: `pamilya` (a sad family story: piano and strings), `pag-ibig` (a sad story of a couple, sweethearts or husband and wife: guitar), `kaba` (fear, suspense), `pag-asa` (hope, a happy ending). It sits 14 dB under the voice and dips to 20 dB under it while someone speaks. With music OFF there is no music at all.
 - **The ending:** the picture stops 0.5 s after the last word (the engine's `DURATION` or `DUR` = the voice's end + 0.5), with no hold, fade to black, end card or goodbye, so a replay runs straight into the hook. This holds even when the engine's guide, or a reel you copied files from, holds longer. Make the last shot a striking one: the cover is grabbed from it.
 
 ### 6. Check

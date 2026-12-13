@@ -86,6 +86,8 @@ export const POSES = {
   lamig: { arms: { L: { ik: [.1, -.56] }, R: { ik: [-.1, -.6] } }, legs: { L: [.03, 0], R: [.03, 0] } },                 // hugging himself, cold
   yakap: { arms: { L: [1.25, -.9], R: [1.35, -.75] }, legs: { L: [.1, 0], R: [-.05, 0] } },                              // hugging (side view)
   luhod: { arms: { L: [.3, -.4], R: [.3, -.4] }, legs: { L: [.9, -2.2], R: [.9, -2.2] }, bob: .17 },                    // kneeling (side view)
+  // the Efren reel (ang-ganti-ng-batang): clapping
+  palakpak: t => { const a = Math.abs(Math.sin(t * 9)); return { arms: { L: { ik: [.012 - .075 * a, -.6] }, R: { ik: [-.012 + .075 * a, -.6] } }, legs: { L: [.06, 0], R: [.06, 0] } }; },
   upoYakap: { arms: { L: { ik: [.08, -.42] }, R: { ik: [-.08, -.44] } }, legs: { L: [1.45, -1.45], R: [1.45, -1.45] }, upo: true }, // seated hugging the knees
 };
 // side view walk (gilid): p is the walk phase in radians (one stride per 2 PI), k 0..1 how hard
@@ -579,8 +581,10 @@ export function bula(text, o = {}) {
     if (o.isip) { g.fill(); g.stroke(); for (const [x, y, r] of [[w * .3, H + 10, 34], [w * .22, H + 70, 22]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.stroke(); } }
     else { g.fill(); g.stroke(); g.beginPath(); g.moveTo(w * .28, H - 26); g.lineTo(w * .22, H + 100); g.lineTo(w * .42, H - 26); g.closePath(); g.fill(); g.stroke(); g.fillRect(w * .28 + 8, H - 48, w * .14 - 16, 34); }
     g.fillStyle = o.tinta || INK; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const size = Math.min(130, (w - 120) / Math.max(...lines.map(l => l.length)) * 1.9);
+    let size = Math.min(130, (w - 120) / Math.max(...lines.map(l => l.length)) * 1.9);
     g.font = `900 ${size}px Cap, sans-serif`;
+    const mw = Math.max(...lines.map(l => g.measureText(l).width));     // the guess above overflows on wide capitals
+    if (mw > w - 110) { size *= (w - 110) / mw; g.font = `900 ${size}px Cap, sans-serif`; }
     lines.forEach((l, i) => g.fillText(l, w / 2, 20 + (H - 40) / 2 + (i - (lines.length - 1) / 2) * size * 1.1));
   });
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false })); sp.layers.set(OVERLAY);

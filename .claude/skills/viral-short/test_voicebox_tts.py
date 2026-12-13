@@ -13,7 +13,12 @@ import tempfile
 import threading
 import unittest
 import wave
+import array
+import random
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import voicebox_tts as vt  # noqa: E402
 
 TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'voicebox_tts.py')
 RATE = 24000
@@ -80,10 +85,13 @@ class VoiceboxTTS(unittest.TestCase):
         env = dict(os.environ, VOICEBOX_URL=url or self.url)
         return subprocess.run([sys.executable, TOOL, *args], cwd=self.dir, env=env, capture_output=True, text=True, timeout=60)
 
-    def test_voices_every_line_and_assembles_one_take(self):
+    def test_reads_the_lines_in_takes_and_assembles_one_voiceover(self):
         r = self.run_tool('Me', '--speed', '1.2', '--instructions', 'punchy')
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual([b['input'] for _, b in FakeVoicebox.requests], self.lines)
+        # the hook alone, then lines 1 and 2 in one take; the fake's take has no pause where line 1 ends, so those two
+        # are read again one by one
+        self.assertEqual([b['input'] for _, b in FakeVoicebox.requests],
+                         [self.lines[0], f'{self.lines[1]} {self.lines[2]}', self.lines[1], self.lines[2]])
         headers, body = FakeVoicebox.requests[0]
         self.assertEqual(body, {'model': 'tts-1', 'voice': 'Me', 'input': self.lines[0], 'response_format': 'wav',
                                 'speed': 1.2, 'instructions': 'punchy'})
@@ -93,11 +101,22 @@ class VoiceboxTTS(unittest.TestCase):
             self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate()), (1, 2, RATE))
             total = w.getnframes() / RATE
         line = TONE + 0.02 + 0.05                       # speech plus the kept 20 ms lead-in and 50 ms tail
-        gaps = 0.24 + 0.24 + 0.12                       # a beat after the hook (line 0) and after the question (line 1)
-        self.assertAlmostEqual(total, 3 * line + gaps, delta=0.01)
+        gap1 = vt.pause_before(self.lines[0], self.lines[1], 1, False)      # the beat after the hook
+        gap2 = vt.pause_before(self.lines[1], self.lines[2], 2, False)      # after the question
+        self.assertAlmostEqual(total, 3 * line + gap1 + gap2, delta=0.01)
         meta = json.load(open(os.path.join(self.dir, 'audio', 'lines.json')))
         self.assertEqual([m['text'] for m in meta], self.lines)
-        self.assertAlmostEqual(meta[1]['start'], line + 0.24, delta=0.01)
+        self.assertEqual({m['voice'] for m in meta}, {'Me'})
+        self.assertAlmostEqual(meta[1]['start'], line + gap1 + 0.02, delta=0.015)   # where line 1's speech starts
+        self.assertAlmostEqual(meta[1]['dur'], TONE, delta=0.015)
+
+    def test_a_voice_tag_is_never_read_aloud(self):
+        json.dump(['Hook.', '[lola] Sino ’yan?'], open(os.path.join(self.dir, 'script.json'), 'w', encoding='utf-8'))
+        r = self.run_tool('Me')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([b['input'] for _, b in FakeVoicebox.requests], ['Hook.', 'Sino ’yan?'])
+        meta = json.load(open(os.path.join(self.dir, 'audio', 'lines.json'), encoding='utf-8'))
+        self.assertEqual(meta[1]['text'], 'Sino ’yan?')
 
     def test_unknown_voice_shows_voiceboxs_message(self):
         r = self.run_tool('Nobody')
@@ -116,6 +135,104 @@ class VoiceboxTTS(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('p1', r.stdout)
         self.assertIn('Me', r.stdout)
+
+
+# --- take planning and timing, without a server ---
+
+FS = 32767
+
+
+def sound(seconds, level, seed=1):
+    """noise at a fraction of full scale: speech at 0.3, a breath at 0.004, silence at 0"""
+    rnd = random.Random(seed)
+    return array.array('h', (int(rnd.uniform(-1, 1) * level * FS) for _ in range(int(seconds * RATE))))
+
+
+def join(*parts):
+    out = array.array('h')
+    for p in parts:
+        out.extend(p)
+    return out
+
+
+class Tags(unittest.TestCase):
+    def test_a_tag_names_the_voice_and_leaves_the_words(self):
+        self.assertEqual(vt.split_tag('[lola] Sino ’yan?'), ('lola', 'Sino ’yan?'))
+        self.assertEqual(vt.split_tag('[Batang-Lalaki]  Lola!'), ('batang-lalaki', 'Lola!'))
+
+    def test_a_line_without_a_tag_is_the_narrator(self):
+        self.assertEqual(vt.split_tag('Walang tauhan dito.'), (None, 'Walang tauhan dito.'))
+        self.assertEqual(vt.split_tag('Sabi niya [raw] ay totoo.'), (None, 'Sabi niya [raw] ay totoo.'))
+
+    def test_a_character_speaks_in_the_tagalog_voice_of_that_name(self):
+        self.assertEqual(vt.voice_for('lola', 'voxcpm:lalaki'), 'voxcpm:lola')
+        self.assertEqual(vt.voice_for(None, 'voxcpm:lalaki'), 'voxcpm:lalaki')
+
+    def test_with_another_narrator_the_narrator_reads_the_character_lines(self):
+        # the character voices live on the Tagalog voice server only, at its own sample rate
+        self.assertEqual(vt.voice_for('lola', 'kokoro:am_michael'), 'kokoro:am_michael')
+
+
+class Takes(unittest.TestCase):
+    def test_lines_in_one_voice_share_a_take_and_the_hook_stands_alone(self):
+        n, lola = 'voxcpm:lalaki', 'voxcpm:lola'
+        items = [(n, 'Hook.'), (n, 'Isa.'), (n, 'Dalawa.'), (n, 'Tatlo.'), (n, 'Apat.'), (lola, 'Sino ’yan?'), (n, 'Lima.')]
+        self.assertEqual(vt.takes(items), [[0], [1, 2, 3], [4], [5], [6]])
+
+    def test_a_take_stops_before_it_runs_too_long(self):
+        n = 'voxcpm:lalaki'
+        long = ' '.join(['salita'] * 25)
+        self.assertEqual(vt.takes([(n, 'Hook.'), (n, long), (n, long), (n, 'Maikli.')]), [[0], [1], [2, 3]])
+
+
+class Pauses(unittest.TestCase):
+    def test_the_hook_gets_a_beat_after_it(self):
+        self.assertGreaterEqual(vt.pause_before('Hook ito.', 'Si Efren ay bata pa.', 1, False), .36)
+
+    def test_a_turn_in_the_story_gets_a_longer_pause(self):
+        plain = vt.pause_before('Umuwi siya.', 'Kumain siya.', 5, False)
+        turn = vt.pause_before('Umuwi siya.', 'Pero walang tao sa bahay.', 5, False)
+        self.assertGreater(turn, plain)
+        self.assertGreaterEqual(turn, .46)
+
+    def test_pauses_are_never_long_and_come_out_the_same_every_run(self):
+        for i in range(1, 40):
+            p = vt.pause_before('Bakit?…', 'Kasi wala na siya.', i, True)
+            self.assertLessEqual(p, .65)
+            self.assertEqual(p, vt.pause_before('Bakit?…', 'Kasi wala na siya.', i, True))
+
+
+class Edges(unittest.TestCase):
+    def test_the_breath_before_the_first_word_stays_in(self):
+        take = join(sound(.3, 0), sound(.2, .004, 2), sound(.5, .3, 3), sound(.3, 0))
+        a, b = vt.edges(take, RATE)
+        self.assertAlmostEqual(a / RATE, .3 - .02, delta=.03)       # from just before the breath
+        self.assertAlmostEqual(b / RATE, 1.0 + .05, delta=.02)      # to just after the last word
+
+    def test_plain_silence_before_the_first_word_is_cut(self):
+        take = join(sound(.4, 0), sound(.5, .3, 3))
+        a, _ = vt.edges(take, RATE)
+        self.assertAlmostEqual(a / RATE, .4 - .02, delta=.02)
+
+
+class Split(unittest.TestCase):
+    def test_finds_where_each_line_starts_and_ends_in_a_shared_take(self):
+        texts = ['Isang maikling linya.', 'Ito naman ay mas mahabang linya kaysa sa una.', 'Huli.']
+        take = join(sound(1.0, .3, 4), sound(.35, 0), sound(2.0, .3, 5), sound(.3, .004, 6), sound(.5, .3, 7))
+        spans = vt.split_take(take, RATE, texts)
+        self.assertEqual(len(spans), 3)
+        want = [(0, 1.0), (1.35, 3.35), (3.65, 4.15)]
+        for (s, e), (ws, we) in zip(spans, want):
+            self.assertAlmostEqual(s, ws, delta=.03)
+            self.assertAlmostEqual(e, we, delta=.06)
+
+    def test_gives_up_when_the_take_has_no_pause_where_a_line_should_end(self):
+        texts = ['Isang linya.', 'Isa pang linya.']
+        self.assertIsNone(vt.split_take(sound(3.0, .3, 8), RATE, texts))
+
+    def test_one_line_needs_no_split(self):
+        take = join(sound(.2, 0), sound(1.0, .3, 9))
+        self.assertEqual(len(vt.split_take(take, RATE, ['Isa lang.'])), 1)
 
 
 if __name__ == '__main__':
