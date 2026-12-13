@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { InkPass, OverlayPass } from './ink.js';
 import { SHOTS, CAPTIONS, DURATION, FADES } from './shots.js';
 
 const W = 720, H = 1280;
@@ -28,20 +29,26 @@ const composer = new EffectComposer(renderer, rt);
 const dummyScene = new THREE.Scene(), dummyCam = new THREE.PerspectiveCamera();
 const renderPass = new RenderPass(dummyScene, dummyCam);
 const bokeh = new BokehPass(dummyScene, dummyCam, { focus: 5, aperture: 0.002, maxblur: 0.01 });
+// black ink outlines on the 3D world (before the depth of field), then speech bubbles and marks over them
+const ink = new InkPass(W, H);
+const overlay = new OverlayPass();
 const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.4, 0.5, 1.0);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.32 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.32 }, uSepia: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uSepia; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime*7.13) * 43758.5453); }
     void main(){ vec4 c = texture2D(tDiffuse, vUv);
       vec2 q = vUv - 0.5; q.x *= 0.5625;
       c.rgb *= 1.0 - uVig * smoothstep(0.2, 0.65, length(q));
       c.rgb = mix(vec3(dot(c.rgb, vec3(.299,.587,.114))), c.rgb, 1.08);
+      float lum = dot(c.rgb, vec3(.299,.587,.114)); c.rgb = mix(c.rgb, vec3(lum * 1.08, lum * .92, lum * .72) + vec3(.04, .02, 0.), uSepia);   // a memory: warm sepia
       c.rgb += (h(vUv*1280.0) - 0.5) * 0.016;
       gl_FragColor = c; }`,
 });
 composer.addPass(renderPass);
+composer.addPass(ink);
+composer.addPass(overlay);
 composer.addPass(bokeh);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -52,11 +59,23 @@ const capEl = document.getElementById('cap');
 const fadeEl = document.getElementById('fade');
 const hud = document.getElementById('hud');
 const built = new Map();
+// a long reel has many shots: free the ones the playhead has left (shared, cached geometry and materials stay)
+function dropFar(i) {
+  for (const [k, s] of built) {
+    if (Math.abs(k - i) <= 1) continue;
+    s.scene.traverse(o => {
+      if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose();
+      if (o.userData.own && o.material) { o.material.map?.dispose(); o.material.dispose(); }
+    });
+    built.delete(k);
+  }
+}
 function getShot(i) {
   if (!built.has(i)) {
+    dropFar(i);
     const s = SHOTS[i].build({ W, H });
     s.scene.environment = envTex;
-    s.scene.environmentIntensity = s.scene.userData.oras === 'gabi' ? 0.12 : s.scene.userData.oras === 'hapon' ? 0.35 : 0.6;
+    s.scene.environmentIntensity = s.scene.userData.env ?? (s.scene.userData.oras === 'gabi' ? 0.12 : s.scene.userData.oras === 'hapon' ? 0.35 : 0.6);
     built.set(i, s);
   }
   return built.get(i);
@@ -78,8 +97,10 @@ window.renderAt = (t) => {
   // paper people turn to face this camera
   sc.updateMatrixWorld(true);
   sc.traverse(o => { if (o.userData.harap && o.visible) o.userData.harap(cam); });
-  renderPass.scene = bokeh.scene = sc;
-  renderPass.camera = bokeh.camera = cam;
+  renderPass.scene = bokeh.scene = ink.scene = overlay.scene = sc;
+  renderPass.camera = bokeh.camera = ink.camera = overlay.camera = cam;
+  const inkK = r.ink ?? sc.userData.ink ?? 1;   // a shot's update may return { ink: 0..1 } (0 = no outlines)
+  ink.enabled = inkK > 0; ink.setStrength(inkK);
   const dof = r.dof || { focus: 5, aperture: 0, maxblur: 0 };
   bokeh.enabled = dof.aperture > 0;
   bokeh.uniforms.focus.value = dof.focus;
@@ -89,6 +110,8 @@ window.renderAt = (t) => {
   bloom.strength = r.bloom ?? (sc.userData.oras === 'gabi' ? 0.55 : 0.3);
   renderer.toneMappingExposure = r.exposure ?? sc.userData.exposure ?? 1.0;
   grade.uniforms.uTime.value = t;
+  grade.uniforms.uSepia.value = r.sepia ?? 0;
+  grade.uniforms.uVig.value = r.vig ?? 0.32;
   composer.render();
   // captions pop in, then hold
   const c = CAPTIONS.filter(c => t >= c[0]).pop();

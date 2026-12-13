@@ -16,7 +16,11 @@ description: Makes a 9:16 reel of an everyday Filipino story set in a 3D baranga
 ```
 
 The engine is a copy of the zach-d-films engine (renderer, post, render.mjs, captions.py; MIT) with its own world:
-`src/bayan.js` (the barangay), `src/tauhan.js` (the people) and `src/shots.js` (the edit: a worked 20 s example).
+`src/bayan.js` (the barangay), `src/tauhan.js` (the people), `src/ifugao.js` (a world of long ago), `src/ink.js` (the
+outlines) and `src/shots.js` (the edit: a worked 20 s example).
+It already holds everything earlier reels added (new skies, poses, Ifugao people and clothes, props, memory freeing for
+long reels): start every reel from the engine, never by copying an older reel's engine files over it. When a reel adds
+something reusable to `bayan.js`, `tauhan.js` or `main.js`, bring it back into the engine afterwards.
 
 ## Paths (Git Bash on Windows)
 ```bash
@@ -30,8 +34,9 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
    `powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(cygpath -w "$ROOT/reels/<slug>/node_modules")' -Target '$(cygpath -w "$KIT/node_modules")'"`.
 2. **Voice.** As `/viral-short` step 4 says (`voicebox_tts.py` writes `audio/vo_voicebox.wav` and `audio/lines.json`; convert to `audio/vo.wav`).
 3. **Timing.** From the reel folder: `"$PY" tl_timing.py`. It works for Tagalog and English (the English-only aligners fail on Tagalog) and writes `audio/vo.words.json` and `src/words.js` (every word with `s`, `e` and its script `line`).
-4. **Captions.** `python captions.py audio/vo.words.json` prints `CAPTIONS` and `DURATION`; paste them over the ones in `src/shots.js`. Give the ending room: `DURATION` = the last word's end + 1.5 to 2.5 s, and a fade (`FADES`) over the last 0.6 s.
+4. **Captions.** `python captions.py audio/vo.words.json` prints `CAPTIONS` and `DURATION`; paste them over the ones in `src/shots.js`. Keep the `DURATION` it prints (the last word's end + 0.5 s) and no fade at the end: the reel stops on its last shot and the replay starts on the hook (`/viral-short` step 3). `FADES` is only for a dip to black inside the reel, such as a jump in time.
 5. **Shots.** Rewrite `src/shots.js` for the script, keeping its helpers (`lugar`, `put`, `talk`, `LS`, `WS`). A new shot every 2 to 4 s, cut on caption beats; time them from the words with `LS(line)` (when script line `line` starts) and `WS(line, k)` so they follow the voice. Every `update(t)` depends only on `t` (a render can start mid-shot).
+   Show every line literally: what a line names (the prop, the face, the place) is on screen when its word is said. Each doubter's quoted line gets a quick shot of that person talking (`talk(t)`) or a speech bubble (`bula`). The last shot is the striking one: the cover is grabbed from it.
 6. **Stills.** `node render.mjs stills 1.5,4.2,… stills` (one or two per shot) and look at every one before rendering: faces and key props sit above the captions and inside the frame, nobody stands inside a wall, the camera is not inside a house.
 7. **Render.** `node render.mjs video silent.mp4 30` (about 0.2 to 0.4 s a frame), then:
    ```bash
@@ -39,7 +44,7 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
    ```
 
 ## The world: `src/bayan.js` (metres, +Y up)
-- `bayanStage({ oras, sentro, laki })`: scene with sky, fog, sky light and the sun or moon casting shadows over `laki` m around `sentro`. `oras`: `'araw'` day, `'hapon'` dusk, `'gabi'` night (stars, moon, lamps on, warm windows).
+- `bayanStage({ oras, sentro, laki, langit })`: scene with sky, fog, sky light and the sun or moon casting shadows over `laki` m around `sentro`. `oras`: `'araw'` day, `'hapon'` dusk, `'gabi'` night (stars, moon, lamps on, warm windows), `'madaling'` dawn, `'bagyo'` storm, `'tuyo'` a hot drought day. `langit: { ... }` overrides any value of the sky preset (`SKIES` is exported; `moonDir: [x, y, z]` moves the moon).
 - `barangay({ oras, seed, tindahan: 'TINDAHAN NI ALING ROSA', piko, trike: 'TODA', kulayTindahan })` → `{ group, anchors }`: a 56 m street along X centred on z = 0 (road z −3 to 3, sidewalks to ±4.3), houses on both sides (the store on the north side, z < 0), houses closing both ends, posts with wires and lamps on the south side, a parked motorcycle (`anchors.motor`), a tricycle (`anchors.traysikel`), a tree, a basketball ring, a chalk hopscotch near the store (`anchors.piko`).
   - `anchors.tindahan`: `harap` (sidewalk in front), `tindera` (behind the counter: a person there shows from the chest up through the grill), `bangko` (bench seat), `karatula`, `storeCenter`, `pinto`, `x`, `group`.
   - `anchors.bahay[]` (north row, then south row): `x`, `side` ('N' | 'S'), `harap`, `pinto`, `gate` (if fenced), `bintana[]` (`pos`: where someone inside stands to look out through that window, `center`, `floor` 0 | 1, `lit`), `group` (`group.userData.door` and `.gate[0..1]` swing open with `rotation.y`).
@@ -56,13 +61,20 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
   - `mukha`: `mata` (normal, masaya, pikit, gulat, duda, antok, galit, x), `tingin: [x, y]` (where the eyes look, −1..1), `kilay` (> 0 worried or sad, < 0 angry), `bibig` (ngiti, tuwa, seryoso, simangot, o, ngisi, salita + `buka` 0..1, sigaw), `lingon` (−1..1 turns the face), `pawis`, `luha`, `galit` (anger mark), `pula` (0..1 red rising), `pisngi` (blush), `tilt`.
   - `hawak` (right hand): `telepono`, `walis`, `plastik`, `tasa`, `pera`, `payong`.
   - Talking: `mukha: { bibig: 'salita', buka: talk(t) }`. Seated: `root.y = seat height − p.upoTaas`.
+- Ifugao and other people of long ago: looks `ifugaoLalaki`, `ifugaoBabae`, `ifugaoMatanda`, `wigan`, `bugan`, `maknongan`; or build them with `damit: 'wala'` (bare chest), `ibaba: 'bahag'` (loincloth) or `'tapis'` (woven wrap skirt), `disenyo: 'habi'` / `'habiPuti'` (woven bands), `buhok: 'bao'` (bowl cut), `yapak` (barefoot), `pudong` (headband colour), `balbas` (long beard colour). More poses: `iyak` (crying into the hands), `tanaw` (shading the eyes), `tiyan` (hands on the belly), `lamig` (hugging himself, cold), `yakap` (hug, side view), `luhod` (kneeling, side view), `upoYakap` (seated, hugging the knees). More `hawak`: `tulos` (a staff, `state.tulosAng`), `sulo` (torch), `kawayan` (bamboo tube), `prutas`, `patpat` (stick).
+- Eyes blink by themselves every 0.5 to 2.3 s (4 frames: half, shut, shut, half), each person on their own rhythm; `mukha.kurap` (0, .5, 1) overrides.
 - Signs: `bula('PSST!', { laki, isip })` (speech or thought bubble sprite: set `.position`, fade with `.material.opacity`), `marka('!' | '?' | '...' | 'puso' | 'galit')`.
+
+## A world of long ago: `src/ifugao.js`
+From the Ifugao flood reel, for legends set before towns: `lupaPatag` (flat land with a river: `RIVER(x)`, `RW`), `lupaLambak` and `bundok` (valleys and mountains, rice terraces), `gubat` / `pino` (pine forest), `kawayanan` (bamboo), `damuhan` (grass tufts), `bale` and `nayon` (a village of houses on posts), `tubig`, `bitak` (cracked drought ground), `ulan` (rain: `userData.update(t, centre)`), `kidlat` (lightning), `ulapan` (storm clouds), `apoy` (fire), `bulwak` (a spring bursting out), `batoMalaki`, `kawayanBigas`, `tatak` (a floating label). Read the file's exports for their options.
 
 ## Framing and look
 - The street is narrow: between the facades z is −4.3 to 4.3. Keep cameras inside that (z −4 to 4) at street level, or above the roofs (y > 9) for top shots: anywhere else the camera is inside a house.
 - Top-down at night is the signature establishing shot (lamps pooling light on the road, wires across the frame). Then street level, the store window, a window from inside a house, a room.
 - At 9:16, fov 34 to 42. A person 1.6 m tall fills the frame from about 4 m away; for two people side by side stand back 4.5 to 5 m.
-- Captions sit at y 940 to 1060 of 1280: keep faces above about y 880. Faces read best from the front or at `lingon` ±0.5; use `gilid` for walking across the frame.
+- Captions end at y 1000 of 1280 and a second line grows upward (to about y 875): keep faces above about y 860. Faces read best from the front or at `lingon` ±0.5; use `gilid` for walking across the frame.
 - Night: `bloom` .5 to .7. Day: .3. A little depth of field (`dof: { focus: distance to the face, aperture: .003 }`) on close shots.
+- **Ink outlines** (`src/ink.js`, the look of the viral 2D-people-in-a-3D-world shorts, measured in `$ROOT/references/`): every solid thing in the world gets a black line on its silhouette and sharp creases, thinner far away, fading into the fog like the thing itself; tiny things (far grass, grains) get none. People cards hide the lines behind them and keep their own drawn outline. Sprites, rain, glows and anything that doesn't write depth get no lines. `update` may return `{ ink: 0..1 }` to soften them (0 = off); `obj.userData.noInk = true` leaves one object out. Speech bubbles and marks (`bula`, `marka`) are drawn after the lines (layer `OVERLAY`), so a line never crosses them.
+- More returns from `update`: `sepia` (0..1, a warm memory or flashback look), `vig` (vignette, default .32), `exposure`, `bloom`, `dof`, `ink`. A stage's `userData.env` sets its reflection strength.
 - Story sense: everyday Filipino life: the store, gossip, neighbours, family, the barangay; a turn the story really has, and a last line people answer in the comments.
-- Copied files: `render.mjs`, `src/anim.js`, `captions.py` and the renderer in `src/main.js` come from the zach-d-films engine (MIT, see `engine/LICENSE-zach-d-films`).
+- Copied files: `render.mjs`, `src/anim.js`, `captions.py` and the renderer in `src/main.js` come from the zach-d-films engine (MIT, see `engine/LICENSE-zach-d-films`). `src/ink.js` is ported from the cartoon-3d-short skill's `ink.ts` (mromidev/claude-animated-shorts, MIT).

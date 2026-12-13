@@ -39,14 +39,17 @@ Use these instead of the engines' own "First use" blocks (those assume macOS: `p
 
 ### 3. Script (the part that makes it travel)
 Draft it, check it against every rule, then show the user the hook options and the script. Wait for their OK unless they asked you to run straight through.
-- **Hook = sentence 1**, 10 words or fewer and spoken inside 2 s. Open a curiosity gap, flip a common belief, or raise stakes ("What if…", "This is why…", a startling number). Write 3 hooks, use the strongest, and show the other two.
+These rules come from viral story shorts measured frame by frame (`$ROOT/references/README.md`).
+- **Hook = sentence 1**, 10 words or fewer and spoken inside 2 s. The strongest: someone does something that sounds foolish or impossible, with the surprising words saved for the end of the line ("Ibinenta niya ang kalabaw niya… para sa isang sirang radyo."). Also: a common belief flipped, high stakes, a startling number. Write 3 hooks, use the strongest, and show the other two.
 - No greeting, no "in this video", no setup before the hook. Frame 1 is already in motion.
-- Engine structure: hook → the common belief → a turn on "But" → examples that build → one sentence that shows the mechanism → payoff.
+- **A story** (most reels): hook → who and where in 1 or 2 short lines (a name, a place, a small exact number) → the doubters, quoted: 2 to 4 short lines in a row ("Nababaliw ka na ba?" "Sayang lang 'yan!") → it gets worse, in threes ("Isang araw. Isang buwan. Isang buong taon.") → the turn on "Kasi…" ("You see," in English): the real reason in 1 or 2 sentences, through something everyone knows (a rice cooker, a jeepney that fills up), the result first and then the reason → the payoff, which throws the doubters' words back at them or twists the hook.
+  Quote only the doubt, mockery or warning the story really has (in a legend: the village that laughs, the elder who warns). A true story never gets an invented event.
+- **An explainer** (no story): hook → the common belief → a turn on "But" → examples that build → one sentence that shows the mechanism → payoff.
 - Re-hook at the midpoint ("But here's the strange part…").
-- One idea per sentence, 15 words or fewer, concrete nouns and numbers that can be drawn.
+- One idea per sentence, 15 words or fewer (3 to 10 read best in Tagalog), concrete nouns and numbers that can be drawn.
 - **85 to 110 words** (30 to 40 s at speed 1.1).
-- The payoff answers the hook in plain words. Make the last line short, and if it fits, let it lead back into the first line so a replay feels seamless.
-- Check every claim with a web search and hedge theories ("scientists think"). Never write a hook the video doesn't pay off.
+- **The last line ends the video.** Keep it short: the callback, the twist, or a one-line aral or question that leads back into the hook. The payoff answers the hook in plain words.
+- Check every claim with a web search and hedge theories ("scientists think"). Leave out what is weakly sourced. Never write a hook the video doesn't pay off.
 
 ### 4. Reel folder and voiceover
 - stick-figure: `cp -r "$ANIM/skills/stick-figure/engine/template" "$ROOT/reels/<slug>"`, then `rm -f audio/*` in it (that includes `words_ref.json`: a new script needs new timing).
@@ -63,26 +66,28 @@ Read the engine's `SKILL.md` (`$ANIM/skills/<engine>/SKILL.md`; for bayan `$ROOT
 - zach-d-films: `"$PY" "$KIT/words.py" audio/vo.wav script.json`, then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
 - bayan: `"$PY" tl_timing.py` (Tagalog and English), then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
 Always look at the stills before a full render.
+- **The ending:** the picture stops 0.5 s after the last word (the engine's `DURATION` or `DUR` = the voice's end + 0.5), with no hold, fade to black, end card or goodbye, so a replay runs straight into the hook. This holds even when the engine's guide, or a reel you copied files from, holds longer. Make the last shot a striking one: the cover is grabbed from it.
 
 ### 6. Check
 - `"$PY" "$KIT/anim.py" sheet <mp4> "$ROOT/reels/<slug>/sheet.jpg" 8`, then look at the sheet. The red frame is the safe area: faces, props and captions stay inside it. The hook's subject is visible in the first frame.
 - `ffprobe -v error -show_entries format=duration -of csv=p=0 <mp4>` is 30 to 45 s, and the captions match the voice.
+- The video ends 0.3 to 0.7 s after the last word, on a picture (not black).
 
 ### 7. Post kit and handover
 Write `$ROOT/reels/<slug>/post.md`:
 - 3 titles, 60 characters or fewer, that restate the hook's curiosity gap without giving the answer away.
 - A caption: 1 to 2 lines that end in a question people will want to answer in the comments.
 - 3 to 5 hashtags: specific to the topic, plus one broad one.
-- A cover frame: the time in seconds of the most striking still, and the 2 to 4 words to put on it.
+- A cover frame: the time in seconds of the most striking still, and the 2 to 4 words to put on it. Pick a moment with no caption on screen (the thumbnail's title covers the caption band): after the last caption ends, 0.3 to 0.45 s after the last word.
 
 Hand over the mp4 path, `sheet.jpg`, `post.md` and the duration.
 
 ## Channel: Kwentong Bayan
 The default channel is **Kwentong Bayan**: Filipino stories and culture for YouTube Shorts and Facebook Reels.
-- Topics: alamat (origin legends), mito, pabula, and folk creatures (aswang, kapre, tikbalang, diwata, engkanto, the bakunawa), plus customs and history. Say where a story comes from (region, people), and when versions differ, say so ("sa isang bersyon…").
+- Topics: alamat (origin legends), mito, pabula, and folk creatures (aswang, kapre, tikbalang, diwata, engkanto, the bakunawa), plus customs and history, and true stories of Filipinos: above all an underdog who looked foolish and turned out right (an inventor, a doctor, a teacher, a hero), fact-checked, and preferably one that isn't already a popular short. Say where a story comes from (region, people), and when versions differ, say so ("sa isang bersyon…").
 - In the `bayan` style the stories are of barangay life today: your own story with new characters (the store owner, the neighbour who sees everything, the tricycle driver, the new family on the street), or a folk belief that plays out on a street today. It still needs a real turn and a lesson or question at the end. Don't present an invented story as a real event.
 - Narration is **Taglish**, voiced through Voicebox. Voicebox has no Filipino engine yet, so Tagalog words come out accented: keep the Tagalog sentences short and common, and put names in `captions.json` if the captions misspell them. The word-timing model is English-only: check the captions on the Tagalog lines in the stills.
-- Story shape: the hook (the strangest moment of the tale) → the setting → the turn → the payoff, then a one-line "aral" (lesson) or a question that leads back to the hook.
+- Story shape: step 3's story, with the hook on the strangest moment of the tale. The last line is the payoff itself, or a one-line "aral" (lesson) or question right after it that leads back to the hook.
 - Brand art is in `$ROOT/brand/`: the logo, the profile icon, the reel background, the YouTube banner and the Facebook cover (`brand.html` draws them, and `node render.js` re-saves them). Use the same palette in new props: night indigo, moon cream, gold `#ecbd52`, weave red `#93302a`.
 - `post.md` is written in Taglish, with `#kwentongbayan` among the hashtags.
 

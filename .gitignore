@@ -18,3 +18,8 @@ worker/worker.log
 .superpowers/
 voice/.venv/
 voice/voice.log
+
+# viral-shorts study material (frames are private study only; some SFX are CC BY): never commit
+/references/
+# scratch scripts for querying the studio database
+worker/*.tmp.mjs
