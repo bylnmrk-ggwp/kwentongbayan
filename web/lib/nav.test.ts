@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCurrent } from './nav.ts';
+import { NAV, isCurrent } from './nav.ts';
 
 test('the sidebar marks the page that is open, and a reel counts as Mga reel', () => {
   assert.equal(isCurrent('/', '/'), true);
@@ -10,4 +10,8 @@ test('the sidebar marks the page that is open, and a reel counts as Mga reel', (
   assert.equal(isCurrent('/reports', '/reports/2026-12-11'), true);
   assert.equal(isCurrent('/reports', '/reportsx'), false);
   assert.equal(isCurrent('/account', '/'), false);
+});
+
+test('the sidebar has no Mga report button for now (the reports page is still there, linked from the dashboard)', () => {
+  assert.deepEqual(NAV.map(page => page.href), ['/', '/dashboard', '/account']);
 });
