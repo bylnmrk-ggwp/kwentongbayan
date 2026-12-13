@@ -613,11 +613,16 @@ const SKIES = {
   araw: { top: 0x2e7fd9, mid: 0x6fb0ef, hor: 0xcfe6f7, fog: 0xbfd8ec, fogD: .012, hemi: [0xcfe4ff, 0x8a7f6a, 1.1], key: [0xfff1dc, 2.6], dir: [-14, 22, 10], stars: 0, moon: 0, exposure: 1.0, tao: .45 },
   hapon: { top: 0x3a4a8f, mid: 0xc9708a, hor: 0xffb46b, fog: 0xc98d7a, fogD: .018, hemi: [0xffc9a0, 0x4a3a50, .8], key: [0xffb070, 2.2], dir: [-24, 8, 6], stars: .25, moon: 0, exposure: 1.0, tao: .45 },
   gabi: { top: 0x0b1030, mid: 0x1c2b66, hor: 0x3a4f8f, fog: 0x1b2550, fogD: .028, hemi: [0x5a72c0, 0x141828, .55], key: [0x9fb4ff, .55], dir: [10, 22, -8], stars: 1, moon: 1, exposure: 1.15, tao: .5 },
+  // the Ifugao flood reel: a drought day, a storm, the dawn
+  tuyo: { top: 0x4f8fc8, mid: 0xa9c6d8, hor: 0xf3e2b8, fog: 0xe0cca2, fogD: .004, hemi: [0xfff0d0, 0x8a6a40, .95], key: [0xfff0d0, 2.8], dir: [-10, 30, 8], stars: 0, moon: 0, exposure: .95, tao: .45, env: .55 },
+  bagyo: { top: 0x1d2229, mid: 0x3a424c, hor: 0x5d656c, fog: 0x4a525a, fogD: .012, hemi: [0x8a96a6, 0x2a2622, .9], key: [0xb8c4d4, .55], dir: [-10, 30, 8], stars: 0, moon: 0, exposure: 1.1, tao: .45, env: .3 },
+  madaling: { top: 0x2b3f7a, mid: 0x9a7fa8, hor: 0xffc58a, fog: 0xd9a98f, fogD: .004, hemi: [0xffd9b8, 0x4a3a50, .85], key: [0xffc080, 2.0], dir: [30, 9, -20], stars: .1, moon: 0, exposure: 1.0, tao: .45, env: .4 },
 };
+export { SKIES };
 function skyMat(p) {
   return new THREE.ShaderMaterial({
     uniforms: { top: { value: new THREE.Color(p.top) }, mid: { value: new THREE.Color(p.mid) }, hor: { value: new THREE.Color(p.hor) },
-      stars: { value: p.stars }, moon: { value: p.moon }, moonDir: { value: new THREE.Vector3(-.35, .55, -.75).normalize() } },
+      stars: { value: p.stars }, moon: { value: p.moon }, moonDir: { value: (p.moonDir ? new THREE.Vector3(...p.moonDir) : new THREE.Vector3(-.35, .55, -.75)).normalize() } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = (modelMatrix*vec4(position,1.)).xyz - cameraPosition; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z = gl_Position.w; }`,
     fragmentShader: `uniform vec3 top, mid, hor, moonDir; uniform float stars, moon; varying vec3 vDir;
       float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
@@ -636,7 +641,7 @@ function skyMat(p) {
 // bayanStage({ oras, sentro, laki }): a scene with the sky, fog, sky light and the sun or moon casting shadows over a
 // square of side 2 * laki around sentro. scene.userData: sky, key, hemi, oras, exposure.
 export function bayanStage(o = {}) {
-  const p = SKIES[o.oras ?? 'gabi'];
+  const p = { ...SKIES[o.oras ?? 'gabi'], ...(o.langit || {}) };
   const scene = new THREE.Scene();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 48, 24), skyMat(p)); sky.frustumCulled = false; sky.renderOrder = -10;
   scene.add(sky);
@@ -649,7 +654,7 @@ export function bayanStage(o = {}) {
   const sc = key.shadow.camera; sc.left = sc.bottom = -L; sc.right = sc.top = L; sc.near = 1; sc.far = 90;
   key.shadow.bias = -.0005; key.shadow.normalBias = .04; key.shadow.radius = 3;
   scene.add(key, key.target);
-  scene.userData = { sky, key, hemi, oras: o.oras ?? 'gabi', exposure: p.exposure, taoGlow: p.tao };
+  scene.userData = { sky, key, hemi, oras: o.oras ?? 'gabi', exposure: p.exposure, taoGlow: p.tao, env: p.env };
   return scene;
 }
 

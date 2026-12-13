@@ -7,10 +7,24 @@
 //
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
+import { OVERLAY } from './ink.js';
 
 const INK = '#2a2130';
 const TAU = Math.PI * 2;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+// Blinks as measured on viral cartoon shorts: every 0.5 to 2.3 s, 4 frames (half, shut, shut, half), each person on a
+// rhythm of their own (seed). Depends only on t, so a render can start mid-shot. Returns 0 open, .5 half, 1 shut.
+const hash = x => { const s = Math.sin(x) * 43758.5453; return s - Math.floor(s); };
+function blinkAt(t, seed) {
+  if (!Number.isFinite(t)) return 0;
+  const slot = 1.4, k = Math.floor(t / slot);
+  let b = 0;
+  for (const j of [k - 1, k]) {
+    const f = (t - (j * slot + hash(j * 12.9898 + seed * 78.233) * .9)) * 30;
+    if (f >= 0 && f < 4) b = Math.max(b, f < 1 || f >= 3 ? .5 : 1);
+  }
+  return b;
+}
 
 export const BALAT = { maputi: '#efc9a4', kayumanggi: '#d49a6a', morena: '#bf8257', moreno: '#a96b43', maitim: '#7d4b2e' };
 export const BUHOK = { itim: '#221a1f', kape: '#4a2e22', abo: '#a9a4a8', puti: '#e9e6e2', blonde: '#c9973f', pula: '#7a2a22' };
@@ -65,6 +79,14 @@ export const POSES = {
   kaway: t => ({ arms: { L: [.13, -.1], R: [2.55, .25 + Math.sin(t * 11) * .35] }, legs: { L: [.06, 0], R: [.06, 0] } }),
   upo: { arms: { L: [.25, -.5], R: [.25, -.5] }, legs: { L: [1.45, -1.45], R: [1.45, -1.45] }, upo: true }, // sitting
   sakay: { arms: { L: [1.15, -.25], R: [1.15, -.25] }, legs: { L: [1.2, -1.1], R: [1.25, -1.15] }, upo: true }, // riding (side view)
+  // the Ifugao flood reel
+  iyak: { arms: { L: { ik: [-.15, -.76], bend: -1 }, R: { ik: [.15, -.76] } }, legs: { L: [.05, 0], R: [.05, 0] } },     // hands at the face, crying
+  tanaw: { arms: { L: [.13, -.1], R: { ik: [.17, -.93] } }, legs: { L: [.08, 0], R: [.08, 0] } },                       // shading the eyes
+  tiyan: { arms: { L: { ik: [-.04, -.43] }, R: { ik: [.05, -.46] } }, legs: { L: [.05, 0], R: [.05, 0] } },              // hands on the belly
+  lamig: { arms: { L: { ik: [.1, -.56] }, R: { ik: [-.1, -.6] } }, legs: { L: [.03, 0], R: [.03, 0] } },                 // hugging himself, cold
+  yakap: { arms: { L: [1.25, -.9], R: [1.35, -.75] }, legs: { L: [.1, 0], R: [-.05, 0] } },                              // hugging (side view)
+  luhod: { arms: { L: [.3, -.4], R: [.3, -.4] }, legs: { L: [.9, -2.2], R: [.9, -2.2] }, bob: .17 },                    // kneeling (side view)
+  upoYakap: { arms: { L: { ik: [.08, -.42] }, R: { ik: [-.08, -.44] } }, legs: { L: [1.45, -1.45], R: [1.45, -1.45] }, upo: true }, // seated hugging the knees
 };
 // side view walk (gilid): p is the walk phase in radians (one stride per 2 PI), k 0..1 how hard
 export function lakad(p, k = 1) {
@@ -102,12 +124,20 @@ export const LOOKS = {
   rider: { balat: 'moreno', buhok: 'maikli', damit: 'jacket', kulay: '#c33b32', ibaba: 'pantalon', kulayIbaba: '#2d3142', sombrero: 'helmet', kulaySombrero: '#1d2230', taas: 1.7, sapatos: true },
   kapitan: { balat: 'moreno', buhok: 'maikli', kulayBuhok: 'abo', damit: 'barong', kulay: '#f1ead7', ibaba: 'pantalon', kulayIbaba: '#2b2b33', salamin: true, katawan: 'mataba', taas: 1.68, sapatos: true },
   misteryosa: { balat: 'maputi', buhok: 'mahaba', kulayBuhok: 'itim', damit: 'bestida', kulay: '#2d2a3a', taas: 1.6, sapatos: true },
+  // Ifugao of long ago: men in the bahag (loincloth), women in the tapis (wrap skirt) and a woven top, barefoot
+  ifugaoLalaki: { balat: 'moreno', buhok: 'bao', damit: 'wala', ibaba: 'bahag', kulayIbaba: '#1f2a5a', yapak: true, taas: 1.66 },
+  ifugaoBabae: { balat: 'kayumanggi', buhok: 'mahaba', damit: 'blusa', kulay: '#2a2440', disenyo: 'habi', ibaba: 'tapis', kulayIbaba: '#a8322c', yapak: true, taas: 1.55 },
+  ifugaoMatanda: { balat: 'moreno', buhok: 'bao', kulayBuhok: 'abo', damit: 'wala', ibaba: 'bahag', kulayIbaba: '#2a1f3a', yapak: true, edad: 'matanda', katawan: 'payat', taas: 1.58, pudong: '#a8322c' },
+  wigan: { balat: 'moreno', buhok: 'bao', damit: 'wala', ibaba: 'bahag', kulayIbaba: '#a8322c', yapak: true, taas: 1.68, pudong: '#ecbd52' },
+  bugan: { balat: 'kayumanggi', buhok: 'mahaba', damit: 'blusa', kulay: '#1d2244', disenyo: 'habi', ibaba: 'tapis', kulayIbaba: '#93302a', yapak: true, taas: 1.56, pisngi: true },
+  maknongan: { balat: 'kayumanggi', buhok: 'mahaba', kulayBuhok: 'puti', damit: 'bestida', kulay: '#f1ead7', disenyo: 'habiPuti', yapak: true, edad: 'matanda', taas: 1.62, balbas: '#f4f1ea', bigote: true },
 };
 
 // ---------- the person ----------
 export function tao(look = {}) {
   const L = { balat: 'kayumanggi', buhok: 'maikli', kulayBuhok: 'itim', damit: 'tshirt', kulay: '#5a8fd6', ibaba: 'shorts', kulayIbaba: '#3a4a6b', taas: 1.62, ...look };
   const skin = BALAT[L.balat] || L.balat, hairC = BUHOK[L.kulayBuhok] || L.kulayBuhok;
+  if (L.damit === 'wala') L.kulay = skin;
   const kid = L.edad === 'bata', old = L.edad === 'matanda';
   const wide = L.katawan === 'mataba' ? 1.18 : L.katawan === 'payat' ? .88 : 1;
   // proportions: a big cartoon head, bigger still on a child
@@ -126,7 +156,7 @@ export function tao(look = {}) {
   const ph = L.taas * CH / PXH, pw = ph * CW / CH;      // card size in metres
   const geo = new THREE.PlaneGeometry(pw, ph); geo.translate(0, ph / 2 - (CH - FOOT) / CH * ph, 0);
   const mat = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xe8e8e8, emissiveIntensity: .36, color: 0xeeeeee, alphaTest: .5, side: THREE.DoubleSide });
-  const card = new THREE.Mesh(geo, mat); card.castShadow = false;
+  const card = new THREE.Mesh(geo, mat); card.castShadow = false; card.userData.own = true;
   card.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .5 });
   const blob = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: 0x0a0812, transparent: true, opacity: .38, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2; blob.position.y = .012; blob.scale.set(L.taas * .34 * wide, L.taas * .2, 1); blob.renderOrder = 1;
@@ -198,9 +228,11 @@ export function tao(look = {}) {
     };
     const farArm = side ? ['L'] : [];
     for (const k of farArm) drawArm(k, arms, side, .62);
-    if (!dress && L.ibaba !== 'palda') hipsBand();
-    if (L.ibaba === 'palda' && !dress) skirt();
+    if (!dress && L.ibaba !== 'palda' && L.ibaba !== 'tapis') hipsBand();
+    if ((L.ibaba === 'palda' || L.ibaba === 'tapis') && !dress) skirt();
     torso(); fs(c, L.kulay); pattern(torso); shadow(c, torso, -tw / 2, SY - .03, tw, (dress ? hem : HIP) - SY, .14); torso(); fs(c, null, LW);
+    if (L.ibaba === 'tapis' && !dress) skirt(true);
+    if (L.ibaba === 'bahag') bahag();
     clothesDetail();
     if (L.apron) { const a = () => { c.beginPath(); c.roundRect(-tw * .36, SY + .1, tw * .72, (dress ? hem : HIP + .1) - SY - .1, .03); }; a(); fs(c, L.apron, LW); }
     if (L.tuwalya && view !== 'likod') { c.beginPath(); c.moveTo(-tw / 2 - .01, SY - .02); c.quadraticCurveTo(-tw / 2 + .06, SY - .05, -tw / 2 + .1, SY - .01); c.lineTo(-tw / 2 + .08, SY + .16); c.lineTo(-tw / 2 - .02, SY + .15); c.closePath(); fs(c, '#f7f4ee', LW); }
@@ -230,6 +262,7 @@ export function tao(look = {}) {
       const [fx, fy] = p[2]; const fwd = side ? 1 : sd * .35;
       const fl = side ? .075 : .05;
       if (L.sapatos) { ell(c, fx + fwd * .025, fy + .012, fl, .028); fs(c, tone('#3a3036'), LW); }
+      else if (L.yapak) { ell(c, fx + fwd * .022, fy + .01, fl * .95, .02); fs(c, tone(skin), LW); }
       else {
         ell(c, fx + fwd * .025, fy + .02, fl * 1.08, .016); fs(c, tone(L.tsinelas || '#3d8fd1'), LW);       // sole
         ell(c, fx + fwd * .02, fy + .006, fl * .9, .02); fs(c, tone(skin), LW);                              // foot
@@ -237,12 +270,43 @@ export function tao(look = {}) {
         c.lineWidth = .009; c.strokeStyle = tone(L.tsinelas || '#3d8fd1'); c.stroke();
       }
     }
+    function bahag() {
+      // the loincloth: a woven band round the hips and a flap hanging in front (and one behind in side view)
+      const col = L.kulayIbaba, fx = side ? .03 : 0;
+      const band = () => { c.beginPath(); c.roundRect(-hw / 2 - .012, HIP - .035, hw + .024, .07, .02); };
+      band(); fs(c, col); stripes(band, col, HIP - .035, .07); band(); fs(c, null, LW);
+      const flap = (x, w, l) => () => { c.beginPath(); c.moveTo(x - w / 2, HIP + .02); c.lineTo(x + w / 2, HIP + .02); c.lineTo(x + w / 2 * 1.05, HIP + l); c.lineTo(x - w / 2 * 1.05, HIP + l); c.closePath(); };
+      if (side) { const b = flap(-.09, .07, .2); b(); fs(c, shade(col, -.15), LW); }
+      const f = flap(fx + (side ? .05 : 0), side ? .07 : .1, .24); f(); fs(c, col); stripes(f, col, HIP + .02, .22, true); f(); fs(c, null, LW);
+    }
+    // woven Ifugao bands: red, black and white stripes
+    function stripes(path, col, y0, h, vertical) {
+      c.save(); path(); c.clip();
+      const W = '#f3ead8', R = '#b23a2e';
+      if (vertical) { c.fillStyle = W; c.fillRect(-.02, y0, .006, h); c.fillRect(.014, y0, .006, h); c.fillStyle = R; c.fillRect(-.006, y0, .012, h); }
+      else { c.fillStyle = W; c.fillRect(-1, y0 + h * .25, 2, h * .12); c.fillStyle = R; c.fillRect(-1, y0 + h * .55, 2, h * .2); }
+      c.restore();
+    }
     function hipsBand() {
       if (L.ibaba !== 'pantalon' && L.ibaba !== 'shorts') return;
       const b = () => { c.beginPath(); c.roundRect(-hw / 2 - .012, HIP - .03, hw + .024, .1, .035); };
       b(); fs(c, L.kulayIbaba, LW);
     }
-    function skirt() {
+    function skirt(front) {
+      if (L.ibaba === 'tapis') {
+        // the tapis: a woven wrap from the waist to below the knee; drawn after the torso so it covers the blouse's hem
+        if (!front) return;
+        const len = pose.upo ? .16 : .3, fl = side ? .03 : .045;
+        const sk = () => { c.beginPath(); c.moveTo(-hw / 2 - .01, HIP - .07); c.lineTo(hw / 2 + .01, HIP - .07); c.lineTo(hw / 2 + fl, HIP + len); c.quadraticCurveTo(0, HIP + len + .012, -hw / 2 - fl, HIP + len); c.closePath(); };
+        sk(); fs(c, L.kulayIbaba);
+        c.save(); sk(); c.clip();
+        const W = '#f3ead8', K = '#1d1820', Y = '#ecbd52';
+        for (const [y, h, col] of [[.0, .02, K], [.035, .008, W], [.11, .03, K], [.12, .01, Y], [.19, .006, W], [.205, .02, K], [.255, .01, W]]) { c.fillStyle = col; c.fillRect(-1, HIP - .05 + y * (len + .05) / .3, 2, h); }
+        c.fillStyle = W; for (let x = -.2; x < .2; x += .04) { c.beginPath(); const y = HIP + .02; c.moveTo(x, y - .012); c.lineTo(x + .012, y); c.lineTo(x, y + .012); c.lineTo(x - .012, y); c.closePath(); c.fill(); }
+        c.restore();
+        shadow(c, sk, -hw / 2, HIP, hw, len, .12); sk(); fs(c, null, LW);
+        return;
+      }
       const sk = () => { c.beginPath(); c.moveTo(-hw / 2, HIP - .02); c.lineTo(hw / 2, HIP - .02); c.lineTo(hw / 2 + .07, HIP + .17); c.quadraticCurveTo(0, HIP + .19, -hw / 2 - .07, HIP + .17); c.closePath(); };
       sk(); fs(c, L.kulayIbaba); shadow(c, sk, -hw / 2, HIP, hw, .2, .12); sk(); fs(c, null, LW);
     }
@@ -258,6 +322,10 @@ export function tao(look = {}) {
           for (let a = 0; a < 5; a++) { ell(c, x + Math.cos(a * TAU / 5) * .013, y + Math.sin(a * TAU / 5) * .013, .011, .011); c.fill(); }
           ell(c, x, y, .007, .007); c.fillStyle = '#fff6d6'; c.fill();
         }
+      } else if (d === 'habi' || d === 'habiPuti') {
+        const top = SY - .03, bot = dress ? hem : HIP + .06, W = '#f3ead8', R = '#b23a2e', Y = '#ecbd52';
+        const bands = d === 'habi' ? [[.08, .02, R], [.105, .006, W], [.16, .014, Y], [.2, .02, R], [.225, .006, W]] : [[.5, .03, '#8a5a3a'], [.54, .01, R], [.58, .03, '#8a5a3a']];
+        for (const [y, h, col] of bands) { c.fillStyle = col; c.fillRect(-1, top + y * (bot - top) / .3, 2, h); }
       } else if (d === 'tuldok') { c.fillStyle = shade(L.kulay, .5); for (let i = 0; i < 6; i++) for (let j = 0; j < 9; j++) { ell(c, -.2 + i * .08 + (j % 2) * .04, SY + j * .05, .012, .012); c.fill(); } }
       else if (d === 'numero' && !side && view !== 'likod') {
         c.font = `900 ${.11}px Cap, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = shade(L.kulay, .7);
@@ -274,6 +342,7 @@ export function tao(look = {}) {
         for (let i = 0; i < 3; i++) { ell(c, cx, SY + .09 + i * .06, .007, .007); fs(c, INK); }
         if (L.damit === 'barong') { c.strokeStyle = shade(L.kulay, -.18); c.lineWidth = .006; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(cx + i * .025, SY + .05); c.lineTo(cx + i * .03, HIP - .02); c.stroke(); } }
       } else if (L.damit === 'blusa') { c.beginPath(); c.arc(side ? .03 : 0, SY - .02, .05, .3, Math.PI - .3); c.stroke(); }
+      else if (L.damit === 'wala') { c.strokeStyle = 'rgba(60,30,20,.45)'; c.lineWidth = .005; c.beginPath(); c.moveTo(-.07, SY + .12); c.quadraticCurveTo(-.035, SY + .14, -.005, SY + .12); c.moveTo(.005, SY + .12); c.quadraticCurveTo(.035, SY + .14, .07, SY + .12); c.stroke(); ell(c, side ? .05 : 0, HIP - .07, .006, .008); c.fillStyle = 'rgba(60,30,20,.5)'; c.fill(); }
       else if (L.damit === 'jacket') { c.beginPath(); c.moveTo(side ? .05 : 0, SY); c.lineTo(side ? .05 : 0, HIP + .05); c.stroke(); }
       else if (L.damit === 'sando') { c.fillStyle = skin; c.beginPath(); c.moveTo(-tw / 2 + .02, SY - .025); c.quadraticCurveTo(-tw / 2 + .035, SY + .07, -tw / 2 - .002, SY + .1); c.lineTo(-tw / 2 - .002, SY - .025); c.fill(); c.beginPath(); c.moveTo(tw / 2 - .02, SY - .025); c.quadraticCurveTo(tw / 2 - .035, SY + .07, tw / 2 + .002, SY + .1); c.lineTo(tw / 2 + .002, SY - .025); c.fill(); c.beginPath(); c.arc(0, SY - .03, .06, .2, Math.PI - .2); c.fillStyle = skin; c.fill(); c.stroke(); }
       else { c.beginPath(); c.arc(side ? .03 : 0, SY - .03, .045, .25, Math.PI - .25); c.stroke(); }
@@ -285,7 +354,7 @@ export function tao(look = {}) {
       const [a1, a2] = spec.ik ? ik(sd, sx, sy, spec.ik[0], spec.ik[1], UA, LA, spec.bend || 1) : spec;
       const p = limbPts(sx, sy, sd, a1, a2, UA, LA);
       const tone = col => dim < 1 ? shade(col, -.22) : col;
-      const sleeve = { tshirt: .7, polo: .7, blusa: .55, jacket: 2, barong: 2, duster: .35, bestida: 2, sando: 0 }[L.damit] ?? .6;
+      const sleeve = { tshirt: .7, polo: .7, blusa: .55, jacket: 2, barong: 2, duster: .35, bestida: 2, sando: 0, wala: 0 }[L.damit] ?? .6;
       if (state.propBehind) state.propBehind(c, k, p[2], p[3], sd);
       const path = (a = p[0], b = p[1], e = p[2]) => { c.beginPath(); c.moveTo(...a); c.lineTo(...b); if (e) c.lineTo(...e); };
       c.lineCap = 'round'; c.lineJoin = 'round';
@@ -313,6 +382,11 @@ export function tao(look = {}) {
       else if (kind === 'tasa') { c.beginPath(); c.roundRect(-.03, -.05, .06, .06, .01); fs(c, '#f4f1ea', LW); c.beginPath(); c.arc(.035, -.02, .018, -1.4, 1.4); c.lineWidth = .008; c.stroke(); }
       else if (kind === 'pera') { c.rotate(-.3); c.beginPath(); c.rect(-.045, -.03, .09, .05); fs(c, '#9fd18b', LW); }
       else if (kind === 'payong') { c.beginPath(); c.moveTo(0, .02); c.lineTo(0, -.42); c.lineWidth = .01; c.strokeStyle = INK; c.stroke(); c.beginPath(); c.moveTo(-.25, -.4); c.quadraticCurveTo(0, -.62, .25, -.4); c.closePath(); fs(c, '#2c6fb3', LW); }
+      else if (kind === 'tulos') { c.rotate(sd * (state.tulosAng ?? .5)); c.beginPath(); c.moveTo(0, -.35); c.lineTo(0, .55); c.lineWidth = .02; c.strokeStyle = INK; c.stroke(); c.lineWidth = .013; c.strokeStyle = '#9b7347'; c.stroke(); c.beginPath(); c.moveTo(-.012, .5); c.lineTo(0, .6); c.lineTo(.012, .5); c.closePath(); fs(c, '#6f5232', LW * .6); }
+      else if (kind === 'sulo') { c.rotate(sd * .15); c.beginPath(); c.moveTo(0, .12); c.lineTo(0, -.22); c.lineWidth = .02; c.strokeStyle = '#6f5232'; c.stroke(); c.beginPath(); c.moveTo(0, -.42); c.quadraticCurveTo(.07, -.3, .035, -.23); c.quadraticCurveTo(0, -.2, -.035, -.23); c.quadraticCurveTo(-.07, -.3, 0, -.42); fs(c, '#ffb43a', LW * .6); c.beginPath(); c.moveTo(0, -.36); c.quadraticCurveTo(.035, -.28, 0, -.25); c.quadraticCurveTo(-.035, -.28, 0, -.36); fs(c, '#fff3c0'); }
+      else if (kind === 'kawayan') { c.rotate(sd * 1.2); c.beginPath(); c.roundRect(-.03, -.14, .06, .28, .02); fs(c, '#8db04a', LW); c.strokeStyle = INK; c.lineWidth = .006; for (const y of [-.06, .06]) { c.beginPath(); c.moveTo(-.03, y); c.lineTo(.03, y); c.stroke(); } }
+      else if (kind === 'prutas') { ell(c, 0, .01, .04, .038); fs(c, '#e2a02b', LW); c.beginPath(); c.moveTo(0, -.028); c.lineTo(.012, -.05); c.lineWidth = .006; c.strokeStyle = '#4a6b2a'; c.stroke(); }
+      else if (kind === 'patpat') { c.rotate(sd * (state.tulosAng ?? 1.1)); c.beginPath(); c.moveTo(0, -.12); c.lineTo(0, .18); c.lineWidth = .016; c.strokeStyle = '#6f5232'; c.stroke(); }
       else if (typeof kind === 'function') kind(c, sd, ang);
       c.restore();
     }
@@ -365,7 +439,12 @@ export function tao(look = {}) {
           c.closePath();
         }
       };
-      if (st === 'maikli' || st === 'curlers' || st === 'bun' || st === 'mahaba' || st === 'pigtails' || st === 'bob') {
+      if (st === 'bao') {        // the Ifugao bowl cut: a cap of hair with a straight fringe across the forehead
+        c.beginPath();
+        if (side) { c.arc(hx, hy, HR + .008, Math.PI * .55, -Math.PI * .05); c.lineTo(hx + HR * .7, hy - HR * .3); c.lineTo(hx - HR * .5, hy - HR * .3); c.lineTo(hx - HR * .7, hy + HR * .35); c.closePath(); }
+        else { c.arc(hx, hy, HR + .008, Math.PI * 1.0, 0); c.lineTo(hx + HR * 1.0, hy - HR * .05); c.lineTo(hx + HR * .82, hy - HR * .28); c.lineTo(hx - HR * .82, hy - HR * .28); c.lineTo(hx - HR * 1.0, hy - HR * .05); c.closePath(); }
+        fs(c, hc, LW);
+      } else if (st === 'maikli' || st === 'curlers' || st === 'bun' || st === 'mahaba' || st === 'pigtails' || st === 'bob') {
         cap(st === 'mahaba' || st === 'bob' ? 1 : .3); fs(c, hc, LW);
         if (st === 'bob' && !side) for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(hx + sx * HR * .98, hy - HR * .2); c.quadraticCurveTo(hx + sx * HR * 1.12, hy + HR * .5, hx + sx * HR * .85, hy + HR * .75); c.lineTo(hx + sx * HR * .7, hy + HR * .1); c.closePath(); fs(c, hc, LW); }
         if (st === 'mahaba' && !side) for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(hx + sx * HR * .98, hy - HR * .1); c.quadraticCurveTo(hx + sx * HR * 1.1, hy + HR * .9, hx + sx * HR * .9, hy + HR * 1.5); c.lineTo(hx + sx * HR * .72, hy + HR * .3); c.closePath(); fs(c, hc, LW); }
@@ -387,6 +466,11 @@ export function tao(look = {}) {
       }
     }
     function hat(turn) {
+      if (L.pudong) {          // a headband round the forehead, tied at the side
+        const hx = 0, hy = HY;
+        c.save(); ell(c, hx, hy, HR + .01, HR + .01); c.clip(); c.beginPath(); c.rect(hx - HR * 1.2, hy - HR * .5, HR * 2.4, HR * .2); fs(c, L.pudong, LW * .8); c.restore();
+        const kx = side ? hx - HR * .9 : hx + HR * .95; c.beginPath(); c.moveTo(kx, hy - HR * .4); c.lineTo(kx + (side ? -1 : 1) * HR * .35, hy - HR * .1); c.lineTo(kx + (side ? -1 : 1) * HR * .2, hy - HR * .05); c.closePath(); fs(c, L.pudong, LW * .7);
+      }
       const k = L.sombrero; if (!k) return;
       const hx = 0, hy = HY, col = L.kulaySombrero || '#c33b32';
       if (k === 'cap') {
@@ -403,7 +487,7 @@ export function tao(look = {}) {
     function face(f, fx, hy, turn, t) {
       const ey = hy + HR * .05, gap = HR * .4 * (1 - Math.abs(turn) * .35);
       const look = f.tingin || [0, 0];
-      const blink = f.kurap ?? (((t * .7 + (L.taas * 13 % 1)) % 3.3) < .1 ? 1 : 0);
+      const blink = f.kurap ?? blinkAt(t, L.taas * 13);
       const kind = f.mata || 'normal';
       const eyesAt = side ? [fx + HR * .22] : [fx - gap, fx + gap].filter((x, i) => !(turn > .8 && i === 0) && !(turn < -.8 && i === 1));
       for (const [i, x] of eyesAt.entries()) {
@@ -421,7 +505,7 @@ export function tao(look = {}) {
         ell(c, px, py, pr, pr * 1.1); c.fillStyle = INK; c.fill();
         ell(c, px - pr * .35, py - pr * .4, pr * .32, pr * .32); c.fillStyle = '#fff'; c.fill();
         // lids: duda (narrowed, suspicious), antok (sleepy), galit (angry)
-        const lid = kind === 'duda' ? .55 : kind === 'antok' ? .5 : kind === 'galit' ? .4 : 0;
+        const lid = Math.max(kind === 'duda' ? .55 : kind === 'antok' ? .5 : kind === 'galit' ? .4 : 0, blink > 0 ? .6 : 0);   // a half blink
         if (lid) { c.fillStyle = skin; c.fillRect(x - rx * 1.3, ey - ry * 1.3, rx * 2.6, ry * 2 * lid + ry * .3); c.beginPath(); c.moveTo(x - rx * 1.2, ey - ry + ry * 2 * lid); c.lineTo(x + rx * 1.2, ey - ry + ry * 2 * lid + (kind === 'galit' ? (i ? -1 : 1) * ry * .3 : 0)); c.lineWidth = LW; c.strokeStyle = INK; c.stroke(); }
         c.restore();
       }
@@ -441,8 +525,10 @@ export function tao(look = {}) {
       c.lineWidth = LW * .9; c.strokeStyle = INK; c.stroke();
       if (f.pisngi || L.pisngi) for (const x of eyesAt) { ell(c, x + (side ? .01 : 0), ey + HR * .42, HR * .16, HR * .08); c.fillStyle = 'rgba(232,96,96,.35)'; c.fill(); }
       if (old) { c.beginPath(); for (const x of eyesAt) { c.moveTo(x + HR * .25, ey + HR * .05); c.lineTo(x + HR * .34, ey + HR * .1); } c.lineWidth = .004; c.strokeStyle = 'rgba(60,30,30,.5)'; c.stroke(); }
+      // a long beard (balbas: its colour), under the mouth
+      if (L.balbas) { const bx = side ? fx + HR * .3 : fx; c.beginPath(); c.moveTo(bx - HR * .78, hy + HR * .2); c.quadraticCurveTo(bx - HR * .95, hy + HR * 1.4, bx - HR * .1, hy + HR * 2.6); c.quadraticCurveTo(bx, hy + HR * 2.75, bx + HR * .1, hy + HR * 2.6); c.quadraticCurveTo(bx + HR * .95, hy + HR * 1.4, bx + HR * .78, hy + HR * .2); c.quadraticCurveTo(bx, hy + HR * .75, bx - HR * .78, hy + HR * .2); fs(c, L.balbas, LW * .8); c.strokeStyle = 'rgba(120,110,100,.5)'; c.lineWidth = .004; for (const k of [-.4, 0, .4]) { c.beginPath(); c.moveTo(bx + k * HR, hy + HR * 1.0); c.quadraticCurveTo(bx + k * HR * 1.1, hy + HR * 1.8, bx + k * HR * .4, hy + HR * 2.3); c.stroke(); } }
       // mustache
-      if (L.bigote) { c.beginPath(); const mx = side ? fx + HR * .45 : fx; c.moveTo(mx - HR * .3, hy + HR * .52); c.quadraticCurveTo(mx, hy + HR * .32, mx + HR * .3, hy + HR * .52); c.quadraticCurveTo(mx, hy + HR * .44, mx - HR * .3, hy + HR * .52); fs(c, old ? '#bdb7b9' : hairC, LW * .7); }
+      if (L.bigote) { c.beginPath(); const mx = side ? fx + HR * .45 : fx; c.moveTo(mx - HR * .3, hy + HR * .52); c.quadraticCurveTo(mx, hy + HR * .32, mx + HR * .3, hy + HR * .52); c.quadraticCurveTo(mx, hy + HR * .44, mx - HR * .3, hy + HR * .52); fs(c, L.balbas || (old ? '#bdb7b9' : hairC), LW * .7); }
       // mouth: ngiti smile, tuwa open grin, seryoso flat, simangot frown, o surprised, ngisi smirk, salita (talk with buka 0..1)
       const mx = side ? fx + HR * .38 : fx, my = hy + HR * .62;
       let m = f.bibig || 'ngiti'; const open = clamp(f.buka ?? 0);
@@ -497,7 +583,7 @@ export function bula(text, o = {}) {
     g.font = `900 ${size}px Cap, sans-serif`;
     lines.forEach((l, i) => g.fillText(l, w / 2, 20 + (H - 40) / 2 + (i - (lines.length - 1) / 2) * size * 1.1));
   });
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false })); sp.layers.set(OVERLAY);
   const size = o.laki ?? .7;
   sp.scale.set(size * w / (h + 120) * ((h + 120) / h), size * (h + 120) / h, 1);
   sp.center.set(.24, 0); sp.renderOrder = 5;
@@ -513,7 +599,7 @@ export function marka(kind, o = {}) {
     g.lineWidth = 26; g.strokeStyle = INK; g.strokeText(kind, 128, 140);
     g.fillStyle = o.kulay || (kind === '!' ? '#ffd23a' : '#ffffff'); g.fillText(kind, 128, 140);
   });
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false })); sp.layers.set(OVERLAY);
   const s = o.laki ?? .45; sp.scale.set(s, s, 1); sp.center.set(.5, 0); sp.renderOrder = 6;
   return sp;
 }

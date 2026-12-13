@@ -13,8 +13,9 @@ export const CAPTIONS = [
   [7.2, 'Si Aling Rosa'], [8.2, 'laging'], [8.7, 'nakasilip'], [10.6, 'Hindi na siya'], [11.5, 'makatulog'],
   [13.6, 'Kinabukasan'], [14.4, 'bulungan na'], [16.3, 'Sino kaya'], [17.2, 'ang lalaking ito?', 19.8],
 ];
-// [fadeInStart, fullStart, fullEnd, fadeOutEnd] to black
-export const FADES = [[19.7, 20.2, 20.9, 21.0]];
+// [fadeInStart, fullStart, fullEnd, fadeOutEnd] to black, for a dip inside the reel. None at the end: the reel stops
+// on its last shot 0.5 s after the last word, so the replay runs straight into the hook.
+export const FADES = [];
 
 // When tl_timing.py has run, time shots from the words: LS(line) = when script line `line` starts, WS(line, k) = its
 // k-th word. The fallback is used while words.js is empty (this example).
