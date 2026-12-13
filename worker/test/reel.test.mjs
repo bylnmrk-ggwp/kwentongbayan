@@ -157,10 +157,19 @@ test('the source video is one block of data that its own text cannot close, and 
   const block = p.slice(p.indexOf('<source_video>') + '<source_video>'.length, p.indexOf('</source_video>'));
   assert.deepEqual(JSON.parse(block), { url: 'https://youtu.be/x', title: 'Ang "Alamat"', uploader: 'Iba', transcript: source.text });
   assert.match(p, /use it as the owner's topic and notes ask/);
-  assert.match(p, /creator's own invention.*write the error file/s);
   assert.match(p, /your own opening, scene order and ending line/);
   assert.match(p, /A translation or a close paraphrase counts as reuse/);
   assert.match(p, /its title or its hook/);
+});
+
+test("a creator's own story from a link becomes an original story with only its theme, not a failed reel", () => {
+  const reel = { id: ID, topic: 'gusto ko gumawa ka ng katulad nito https://www.facebook.com/share/v/x/', engine: 'auto', notes: '', language: 'tagalog' };
+  const source = { url: 'https://www.facebook.com/share/v/x/', title: 'Janitor sa School Tatay Ko', uploader: 'Iba', text: 'Si Tatay ay janitor sa school ko...' };
+  const p = scriptPrompt(reel, 'd.json', source);
+  assert.match(p, /made up by the creator.*don't retell it.*write your own original story that shares only its theme and the feeling it leaves/s);
+  assert.match(p, /no character, scene, twist or detail taken from it/);
+  assert.doesNotMatch(p, /own invention.*write the error file/s, "a creator's story no longer fails the reel");
+  assert.match(p, /no story and no theme.*write the error file/s, 'a video with nothing to build on still fails');
 });
 
 test('the video stage never uses footage, sound or pictures from a linked video', () => {

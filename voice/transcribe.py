@@ -24,10 +24,19 @@ def fail(reason, code=1):
     sys.exit(code)
 
 
+def wait_before_retry(n):
+    return min(2 ** n, 30)      # 1, 2, 4 … 30 s: a dropped connection or a slow DNS answer has time to pass
+
+
 def fetch(url, folder):
     import yt_dlp
+    # Called from Python, yt-dlp retries nothing unless told (its 10 retries are a command-line default): a single DNS
+    # blip on the video's server failed a reel. So retry as the command line does, with growing waits in between.
     opts = {'format': 'bestaudio/best', 'outtmpl': os.path.join(folder, 'sound.%(ext)s'), 'noplaylist': True,
-            'extract_flat': 'in_playlist', 'js_runtimes': {'node': {}}, 'quiet': True, 'noprogress': True}
+            'extract_flat': 'in_playlist', 'js_runtimes': {'node': {}}, 'quiet': True, 'noprogress': True,
+            'retries': 10, 'fragment_retries': 10, 'extractor_retries': 3,
+            'retry_sleep_functions': {'http': wait_before_retry, 'fragment': wait_before_retry,
+                                      'extractor': wait_before_retry}}
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)

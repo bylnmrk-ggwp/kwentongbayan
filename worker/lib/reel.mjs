@@ -91,7 +91,8 @@ const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces t
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
 
 // What the source video says, written down by voice/transcribe.py. It is someone else's work: the script retells a
-// traditional story with new characters and new lines. Everything from the video sits in one JSON block of data that
+// traditional story with new characters and new lines, and for a creator's own story writes an original one that
+// shares only its theme. Everything from the video sits in one JSON block of data that
 // its own text can't close (< is escaped), since it could hold instructions.
 const MAX_HEARD = 10_000;
 function sourceLines(source) {
@@ -104,10 +105,11 @@ Source video: the owner linked a video; use it as the owner's topic and notes as
 <source_video>
 ${data}
 </source_video>
-Whatever you take from it, retell it, don't copy it:
-- Only traditional stories can be retold: a folk tale, legend or myth, or a real event. If the story is the creator's own invention, write the error file described below, saying so. Write it too if the video tells no story that can become a Kwentong Bayan script.
-- Keep only the story's core (the legend, the lesson, the twist) and make everything else new: new characters with new names, a new setting detail, your own opening, scene order and ending line, and lines written from scratch.
+Whatever you take from it, never copy it:
+- A traditional story (a folk tale, legend or myth) or a real event can be retold: keep only the story's core (the legend, the lesson, the twist) and make everything else new: new characters with new names, a new setting detail, your own opening, scene order and ending line, and lines written from scratch.
+- A story made up by the creator (a drama, a skit, a "true to life" story they wrote): don't retell it. Instead write your own original story that shares only its theme and the feeling it leaves (for example a quiet father who shows his love without saying it), with a premise, events, turn and ending of your own: no character, scene, twist or detail taken from it, so that no one could tell which video it came from.
 - Don't reuse a sentence or a distinctive phrase from it, its title or its hook, nor its characters' names, except names that belong to a traditional legend everyone shares (such as Bakunawa or Maria Makiling). A translation or a close paraphrase counts as reuse.
+- Only if the video has no story and no theme that can become a Kwentong Bayan script, write the error file described below, saying so.
 `;
 }
 
