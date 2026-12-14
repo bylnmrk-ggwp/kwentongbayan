@@ -4,7 +4,7 @@ export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'appro
 export type Engine = 'auto' | 'stick-figure' | 'zach-d-films' | 'bayan';
 export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
-export type Length = 'short' | '60s' | '90s' | 'long';
+export type Length = 'short' | 'long' | `${number}s`;       // '60s' and '90s' from the list, or minutes the owner typed
 
 export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string; first_comment?: string };
 
@@ -66,14 +66,45 @@ export const parseLanguage = (value: string): Language | null => LANGUAGES.find(
 
 // How long the reel runs (worker/lib/reel.mjs LENGTHS has the same values): the script's lines and the seconds it
 // aims for, and how much longer than a short reel the video takes to make. Reels from before the choice are short.
-export const LENGTHS: { value: Length; label: string; seconds: [number, number]; lines: [number, number]; scale: number }[] = [
+type LengthSpec = { value: Length; label: string; seconds: [number, number]; lines: [number, number]; scale: number };
+export const LENGTHS: LengthSpec[] = [
   { value: 'short', label: '30–45 segundo (inirerekomenda)', seconds: [30, 45], lines: [6, 20], scale: 1 },
   { value: '60s', label: '~1 minuto', seconds: [50, 70], lines: [8, 30], scale: 1.6 },
   { value: '90s', label: '~1.5 minuto', seconds: [80, 100], lines: [12, 45], scale: 2.4 },
   { value: 'long', label: '~2–3 minuto', seconds: [120, 180], lines: [16, 70], scale: 4 },
 ];
-export const parseLength = (value: string): Length | null => LENGTHS.find(l => l.value === value)?.value ?? null;
-export const lengthOf = (value: Length | null | undefined) => LENGTHS.find(l => l.value === value) ?? LENGTHS[0];
+
+// Or the minutes the owner typed: 30 s to 5 minutes in half minutes, kept in seconds like '60s' and '90s' (1 and 1.5
+// minutes are those two). A longer video won't fit Supabase's 50 MB at a bitrate that still looks sharp
+// (worker/lib/media.mjs videoKbps). Typed minutes aim within 10% of the time, and take longer to make in proportion.
+export const TYPED_MINUTES = { min: 0.5, max: 5, step: 0.5 } as const;
+const typedSeconds = (value: string): number | null => {
+  const m = /^(\d+)s$/.exec(value);
+  const s = m ? Number(m[1]) : NaN;
+  return s >= TYPED_MINUTES.min * 60 && s <= TYPED_MINUTES.max * 60 && s % (TYPED_MINUTES.step * 60) === 0 ? s : null;
+};
+// The same numbers as worker/lib/reel.mjs typedLength.
+const typedLength = (s: number): LengthSpec => {
+  const lo = Math.round((s * 9) / 10), hi = Math.round((s * 11) / 10);
+  return { value: `${s}s`, label: s < 60 ? `~${s} segundo` : `~${s / 60} minuto`, seconds: [lo, hi],
+    lines: [Math.max(6, Math.floor(lo / 8)), Math.ceil((hi * 2) / 5)], scale: Math.max(1, Math.round((s * 10) / 37.5) / 10) };
+};
+export const minutesLength = (minutes: number): Length | null => {
+  const s = minutes * 60;
+  return Number.isInteger(s) && typedSeconds(`${s}s`) !== null ? `${s}s` : null;
+};
+const preset = (value: string) => LENGTHS.find(l => l.value === value);
+export const parseLength = (value: string): Length | null =>
+  preset(value)?.value ?? (typedSeconds(value) !== null ? (value as Length) : null);
+// The minutes in a typed length, or null for one of the list's choices.
+export const lengthMinutes = (value: string): number | null => {
+  const s = preset(value) ? null : typedSeconds(value);
+  return s === null ? null : s / 60;
+};
+export const lengthOf = (value: Length | null | undefined): LengthSpec => {
+  const s = value ? typedSeconds(value) : null;
+  return (value && preset(value)) ?? (s !== null ? typedLength(s) : LENGTHS[0]);
+};
 
 // A single story, or a story told in episodes: Episode 1 stops at a real turn, and each next episode is made from the
 // reel page and picks up where the last one stopped.
@@ -205,6 +236,8 @@ export const STEPS: { value: Step; doing: string; done: string; minutes: number 
   { value: 'upload', doing: 'Adding the logo and uploading', done: 'Uploaded', minutes: 1 },
 ];
 const TOTAL = STEPS.reduce((n, s) => n + s.minutes, 0);
+// About how many minutes the PC takes to make a reel of this length, from the script's approval.
+export const makingMinutes = (length: Length) => Math.round(TOTAL * lengthOf(length).scale);
 
 export type Progress = {
   percent: number;

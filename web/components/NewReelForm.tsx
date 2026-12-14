@@ -1,7 +1,8 @@
 'use client';
 import { useActionState, useState } from 'react';
 import { createReel } from '@/app/actions';
-import { ENGINES, KINDS, LANGUAGES, LENGTHS, MUSIC } from '@/lib/reel';
+import { ENGINES, KINDS, LANGUAGES, MUSIC } from '@/lib/reel';
+import { LengthField } from '@/components/LengthField';
 
 // Folded behind one button until it is needed, so on a phone the reels are on the first screen. It starts open when
 // there are no reels yet.
@@ -57,18 +58,10 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
         </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="length" className="label">Haba</label>
-          <select id="length" name="length" className="field" defaultValue={v?.length ?? 'short'} key={v?.length}
-            aria-describedby="length-hint">
-            {LENGTHS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
-          </select>
-          <p id="length-hint" className="mt-1.5 text-xs text-cream/50">
-            Sa page mo, ang 30–45 s ang pinakapinapanood hanggang dulo. Mas mahaba, mas matagal gawin: mga 20 minuto ang 30–45 s, mga 30 ang 1 minuto, 45 ang 1.5 minuto, at
+        <LengthField id="length" name="length" label="Haba" defaultValue={v?.length ?? 'short'} key={v?.length}
+          hint={<>Sa page mo, ang 30–45 s ang pinakapinapanood hanggang dulo. Mas mahaba, mas matagal gawin: mga 20 minuto ang 30–45 s, mga 30 ang 1 minuto, 45 ang 1.5 minuto, at
             isang oras o higit pa ang 2–3 minuto. Sa mahahaba, may bagong tanong o twist kada 15 segundo para hindi umalis
-            ang nanonood.
-          </p>
-        </div>
+            ang nanonood.</>} />
         <div>
           <label htmlFor="kind" className="label">Isang kwento o may episodes</label>
           <select id="kind" name="kind" className="field" defaultValue={v?.kind ?? 'single'} key={v?.kind} aria-describedby="kind-hint">
@@ -93,7 +86,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
       </div>
       <div>
         <label htmlFor="notes" className="label">Notes for the script (optional)</label>
-        <textarea id="notes" name="notes" maxLength={1000} rows={2} className="field" defaultValue={v?.notes}
+        <textarea id="notes" name="notes" rows={3} className="field field-sizing-content max-h-[60vh]" defaultValue={v?.notes}
           placeholder="Para sa mga bata, mas nakakatakot, banggitin ang Bicol…" />
       </div>
       {state?.error && <p role="alert" className="text-sm text-[#f0a49b]">{state.error}</p>}

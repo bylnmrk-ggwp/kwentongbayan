@@ -37,7 +37,26 @@ export const LENGTHS = {
   '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '200 to 240', english: '225 to 265' }, scale: 2.4 },
   long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '300 to 420', english: '340 to 480' }, scale: 4 },
 };
-export const lengthOf = reel => LENGTHS[reel?.length] ?? LENGTHS.short;
+// Or the minutes the owner typed, kept in seconds like '60s' and '90s': 30 s to 5 minutes in half minutes. They aim
+// within 10% of the time, with words for the same pace as the list's lengths. The same numbers as web/lib/reel.ts.
+const typedSeconds = length => {
+  const m = /^(\d+)s$/.exec(length ?? '');
+  const s = m ? Number(m[1]) : NaN;
+  return s >= 30 && s <= 300 && s % 30 === 0 ? s : null;
+};
+const tens = n => Math.round(n / 10) * 10;
+function typedLength(s) {
+  const lo = Math.round((s * 9) / 10), hi = Math.round((s * 11) / 10);
+  return { seconds: [lo, hi], lines: [Math.max(6, Math.floor(lo / 8)), Math.ceil((hi * 2) / 5)],
+    words: { tagalog: `${tens((lo * 47) / 20)} to ${tens((hi * 47) / 20)}`, english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
+    scale: Math.max(1, Math.round((s * 10) / 37.5) / 10) };
+}
+export const lengthOf = reel => {
+  const s = typedSeconds(reel?.length);
+  return LENGTHS[reel?.length] ?? (s === null ? LENGTHS.short : typedLength(s));
+};
+// Whether a reel is no longer than most shorts, so it needs no re-hooks.
+const isShort = reel => lengthOf(reel).seconds[1] <= 45;
 
 export function validateDraft(obj, { auto = false, length } = {}) {
   if (obj && typeof obj.error === 'string') throw new Error(`draft: ${obj.error}`);
@@ -124,7 +143,7 @@ Whatever you take from it, never copy it:
 // come first.
 const HOLD = "Unless the owner's notes or feedback say otherwise, hold the viewer to the end: The first line stops the scroll within 2 seconds. Open a question early that only the ending answers. Build to a turn the story really has; never invent one. End on the lesson, or a line that leads back to the hook, that viewers want to answer in the comments.";
 // A reel longer than most shorts loses viewers at every calm stretch, so it has to earn each extra second.
-const holdFor = reel => (lengthOf(reel) === LENGTHS.short ? HOLD
+const holdFor = reel => (isShort(reel) ? HOLD
   : `${HOLD} This reel runs longer than most shorts, so it must earn every second: re-hook about every 15 seconds with a new question, danger or turn the story really has, never two calm lines in a row, and no padding or slow setup.`);
 
 // A story told in episodes. Episode 1 starts the story and stops at a real turn; each later one gets the scripts the
