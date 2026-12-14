@@ -47,11 +47,10 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
     : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
     : !parseLanguage(language) ? 'Pick the voiceover language.'
-    : !parseLength(length) ? 'Pick how long the reel is.'
+    : !parseLength(length) ? 'Pick how long the reel is: one from the list, or 0.5 to 5 minutes in half minutes.'
     : !parseKind(kind) ? 'Pick one story or episodes.'
     : parseMusic(music) === null ? 'Pick background music on or off.'
     : voice.length > 100 ? tooLong('The voice name', 100)
-    : notes.length > 1000 ? tooLong('The notes', 1000)
     : null;
   const values = { topic, engine, language, voice, notes, length, kind, music };
   if (problem) return { error: problem, values };
@@ -97,7 +96,7 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
   const s = (report?.suggestions as Suggestion[] | null)?.[index];
   if (!s || !parseLength(s.length) || !parseKind(s.kind)) return { error: 'This suggestion is no longer there. Reload the page.' };
   const { id, error } = await queueReel(supabase, { topic: s.topic.slice(0, 300), engine: 'auto', language: 'tagalog',
-    voice: process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? '', notes: `Mula sa report ng ${report!.for_date}: ${s.why}`.slice(0, 1000),
+    voice: process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? '', notes: `Mula sa report ng ${report!.for_date}: ${s.why}`,
     length: s.length, kind: s.kind, music: true });
   if (error) return { error };
   await supabase.from('reports').update({ seen_at: new Date().toISOString() }).eq('id', reportId).is('seen_at', null);
@@ -110,7 +109,8 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
 // (a unique index), so a double tap makes one episode.
 export async function nextEpisode(id: string, notes: string, length: string): Promise<FormState> {
   const note = String(notes ?? '').trim();
-  if (note.length > 1000) return { error: tooLong('The notes', 1000) };
+  const len = parseLength(String(length ?? ''));
+  if (!len) return { error: 'Pick how long the reel is: one from the list, or 0.5 to 5 minutes in half minutes.' };
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels')
     .select('topic,title,engine,language,voice,length,series,episode,script,status,folder,music').eq('id', id).maybeSingle();
@@ -119,7 +119,7 @@ export async function nextEpisode(id: string, notes: string, length: string): Pr
   const episode = reel.episode + 1;
   const { data, error } = await supabase.from('reels').insert({
     topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
-    voice: reel.voice, length: parseLength(String(length ?? '')) ?? 'short', notes: note, series: reel.series, episode, folder: reel.folder,
+    voice: reel.voice, length: len, notes: note, series: reel.series, episode, folder: reel.folder,
     music: reel.music,
   }).select('id').single();
   if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };

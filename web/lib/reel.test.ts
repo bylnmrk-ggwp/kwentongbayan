@@ -1,7 +1,7 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, WORKING, estimateSeconds, wordCount, MUSIC, parseMusic, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX } from './reel.ts';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, wordCount, MUSIC, parseMusic, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -215,4 +215,28 @@ test('background music is on or off, and anything else is not a choice', () => {
   assert.equal(parseMusic('off'), false);
   assert.equal(parseMusic(''), null);
   assert.equal(parseMusic('yes'), null);
+});
+
+test('the owner can type the minutes: 30 s to 5 minutes in half minutes, kept as seconds like 60s and 90s', () => {
+  assert.equal(minutesLength(2.5), '150s');
+  assert.equal(minutesLength(0.5), '30s');
+  assert.equal(minutesLength(5), '300s');
+  assert.equal(minutesLength(1), '60s', 'one minute is the ~1 minuto choice');
+  for (const bad of [0, 0.25, 5.5, 2.4, NaN, -1]) assert.equal(minutesLength(bad), null, String(bad));
+  for (const ok of ['short', '60s', '90s', 'long', '30s', '150s', '300s']) assert.equal(parseLength(ok), ok);
+  for (const bad of ['', '20s', '45s', '330s', '150', '2.5m', 'custom']) assert.equal(parseLength(bad), null, bad);
+  assert.equal(lengthMinutes('150s'), 2.5);
+  assert.equal(lengthMinutes('short'), null, 'a choice from the list is not typed minutes');
+  assert.equal(lengthMinutes('60s'), null);
+});
+
+test('typed minutes get their own seconds, lines and making time; the list keeps its own', () => {
+  assert.deepEqual(lengthOf('150s'), { value: '150s', label: '~2.5 minuto', seconds: [135, 165], lines: [16, 66], scale: 4 });
+  assert.deepEqual(lengthOf('30s'), { value: '30s', label: '~30 segundo', seconds: [27, 33], lines: [6, 14], scale: 1 });
+  assert.deepEqual(lengthOf('300s'), { value: '300s', label: '~5 minuto', seconds: [270, 330], lines: [33, 132], scale: 8 });
+  assert.equal(lengthOf('60s'), LENGTHS[1]);
+  assert.equal(cleanScript(Array(100).fill('x'), '300s').length, 100);
+  assert.throws(() => cleanScript(Array(100).fill('x'), 'long'), /16 to 70 lines/);
+  assert.equal(renderProgress(null, null, 0, '300s').minutesLeft, renderProgress(null, null, 0, 'short').minutesLeft * 8);
+  assert.deepEqual(['short', 'long', '150s', '300s'].map(l => makingMinutes(l as never)), [20, 80, 80, 160]);
 });

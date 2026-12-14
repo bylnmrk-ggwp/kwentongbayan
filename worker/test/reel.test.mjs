@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn } from '../lib/reel.mjs';
+import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn, lengthOf, LENGTHS } from '../lib/reel.mjs';
 
 const ID = 'abcdef12-3456-7890-abcd-ef1234567890';
 const lines = n => Array.from({ length: n }, (_, i) => `Sentence number ${i + 1}.`);
@@ -340,4 +340,33 @@ test('the render puts the music the owner picked under the voice, or none', () =
   assert.match(off, /Background music: OFF/);
   assert.doesNotMatch(off, /music\.py/);
   assert.match(renderPrompt(base, 'reels/s'), /Background music: ON/, 'a reel from before the choice has music');
+});
+
+test('minutes the owner typed get their own seconds, lines, words and time (the same numbers as web/lib/reel.ts)', () => {
+  assert.deepEqual(lengthOf({ length: '150s' }),
+    { seconds: [135, 165], lines: [16, 66], words: { tagalog: '320 to 390', english: '360 to 450' }, scale: 4 });
+  assert.deepEqual(lengthOf({ length: '30s' }),
+    { seconds: [27, 33], lines: [6, 14], words: { tagalog: '60 to 80', english: '70 to 90' }, scale: 1 });
+  assert.deepEqual(lengthOf({ length: '300s' }).lines, [33, 132]);
+  assert.equal(lengthOf({ length: '300s' }).scale, 8);
+  assert.equal(lengthOf({ length: '60s' }), LENGTHS['60s'], '1 minute is the list\'s ~1 minuto');
+  for (const bad of ['45s', '330s', '20s', '150']) assert.equal(lengthOf({ length: bad }), LENGTHS.short, bad);
+});
+
+test('a typed length reaches the script, the draft check and the render', () => {
+  const base = { id: ID, slug: 's', topic: 'T', engine: 'bayan', notes: '', language: 'tagalog' };
+  const p = scriptPrompt({ ...base, length: '150s' }, 'd.json');
+  assert.ok(p.includes('16 to 66 sentences and 320 to 390 words in total (about 135 to 165 seconds read aloud)'), p);
+  assert.match(p, /re-hook about every 15 seconds/);
+  assert.doesNotMatch(scriptPrompt({ ...base, length: '30s' }, 'd.json'), /longer than most shorts/, 'half a minute is a short');
+  assert.equal(validateDraft({ hooks: ['h1', 'h2', 'h3'], script: lines(100) }, { length: '300s' }).script.length, 100);
+  const r = renderPrompt({ ...base, voice: '', script: ['Isa.'], length: '300s' }, 'reels/s');
+  assert.match(r, /Length: about 270 to 330 seconds, as the owner picked on the website/);
+  assert.match(r, /the finished video is 270 to 335 s/);
+});
+
+test("the owner's notes reach the script whole, however long", () => {
+  const notes = 'Mahabang notes. '.repeat(400).trim();
+  const p = scriptPrompt({ id: ID, slug: 's', topic: 'T', engine: 'bayan', notes }, 'd.json');
+  assert.ok(p.includes(notes));
 });

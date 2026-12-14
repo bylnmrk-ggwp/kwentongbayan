@@ -1,13 +1,14 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { nextEpisode } from '@/app/actions';
-import { LENGTHS, parseLength, type Length } from '@/lib/reel';
+import type { Length } from '@/lib/reel';
+import { LengthField } from '@/components/LengthField';
 
 // Starts the next episode of a story told in episodes, with optional notes on where the story should go. Its length
 // starts at 30-45 s whatever the last one ran: on the page, minute-long episodes lost most viewers.
 export function NextEpisode({ id, episode }: { id: string; episode: number }) {
   const [notes, setNotes] = useState('');
-  const [length, setLength] = useState<Length>('short');
+  const [length, setLength] = useState<Length | ''>('short');
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const next = episode + 1;
@@ -25,19 +26,11 @@ export function NextEpisode({ id, episode }: { id: string; episode: number }) {
       </p>
       <div>
         <label htmlFor="next-notes" className="label">Notes para sa Episode {next} (optional)</label>
-        <textarea id="next-notes" value={notes} onChange={e => setNotes(e.target.value)} rows={2} maxLength={1000} className="field"
+        <textarea id="next-notes" value={notes} onChange={e => setNotes(e.target.value)} rows={3} className="field field-sizing-content max-h-[60vh]"
           placeholder="Hal. mabubunyag na ang lihim; o “huling episode na ito”" />
       </div>
-      <div>
-        <label htmlFor="next-length" className="label">Haba ng Episode {next}</label>
-        <select id="next-length" value={length} onChange={e => setLength(parseLength(e.target.value) ?? 'short')} className="field"
-          aria-describedby="next-length-hint">
-          {LENGTHS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
-        </select>
-        <p id="next-length-hint" className="mt-1.5 text-xs text-cream/50">
-          Sa page mo, mas pinapanood hanggang dulo ang 30–45 segundo kaysa sa 1 minuto, kahit episode.
-        </p>
-      </div>
+      <LengthField id="next-length" label={`Haba ng Episode ${next}`} onChange={setLength}
+        hint={<>Sa page mo, mas pinapanood hanggang dulo ang 30–45 segundo kaysa sa 1 minuto, kahit episode.</>} />
       <button type="button" onClick={run} disabled={pending} className="btn-gold w-full sm:w-auto">
         {pending ? 'Sending…' : `Gumawa ng Episode ${next}`}
       </button>
