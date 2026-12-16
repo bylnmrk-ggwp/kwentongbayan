@@ -5,7 +5,8 @@ import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, o
 import { renderStep, later } from './progress.mjs';
 import { lastEvening, reportDue, reportPrompt, validateReport } from './report.mjs';
 import { compactPage, statsDue } from './stats.mjs';
-import { uploadVideo } from './pieces.mjs';
+import { isOutOfSpace, putVideo, withRoom } from './room.mjs';
+import { exportNew } from './pcfolder.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 // How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale).
@@ -16,15 +17,16 @@ const SCRIPT_MS = 3_600_000;
 const scriptMs = reel => SCRIPT_MS * Math.max(1, lengthOf(reel).scale / 8);
 
 // A result is saved again after a short wait if the network drops: a reel must never stay "in progress" because
-// the one write that ends it was lost. Tests pass retryMs: [0, 0, 0].
+// the one write that ends it was lost. Tests pass retryMs: [0, 0, 0]. An upload (`upload`) the cloud refused for
+// space is not tried again here: lib/room.mjs frees space first.
 const RETRY_MS = [2_000, 10_000, 30_000, 60_000];
-async function retrying(deps, write) {
+async function retrying(deps, write, { upload = false } = {}) {
   const waits = deps.retryMs ?? RETRY_MS;
   for (let i = 0; ; i++) {
     try {
       return await write();
     } catch (e) {
-      if (i >= waits.length) throw e;
+      if (i >= waits.length || (upload && isOutOfSpace(e))) throw e;
       await new Promise(r => setTimeout(r, waits[i]));
     }
   }
@@ -181,14 +183,22 @@ export async function runRenderStage(reel, deps) {
     await media.compress(video, upload);
     await media.still(video, Math.min(cover_time, Math.max(0, seconds - 0.1)), cover);
     await media.thumbnail(cover, post.thumbnail_text, thumb);
-    // A dropped connection is tried again rather than failing hours of work; a long video goes up in pieces.
-    const retry = write => retrying(deps, write);
-    await uploadVideo(store, reel.id, upload, { max: deps.pieceBytes, retry });
-    await retry(() => store.upload(`${reel.id}/thumbnail.jpg`, thumb, 'image/jpeg'));
-    await retry(() => store.upload(`${reel.id}/post.md`, postMd, 'text/markdown; charset=utf-8'));
+    // A dropped connection is tried again rather than failing hours of work; a long video goes up in pieces. The video
+    // goes up within the cloud's budget (lib/room.mjs): when it can't fit, the reel is still done, its video on the PC
+    // only, and its page says why.
+    const retry = write => retrying(deps, write, { upload: true });
+    const put = await putVideo(deps, reel.id, upload, { retry });
+    await withRoom(deps, reel.id, 1e6, () => retry(() => store.upload(`${reel.id}/thumbnail.jpg`, thumb, 'image/jpeg')));
+    await withRoom(deps, reel.id, 1e6, () => retry(() => store.upload(`${reel.id}/post.md`, postMd, 'text/markdown; charset=utf-8')));
+    // The PC's own copy, in the Desktop folder (lib/pcfolder.mjs). One that fails is tried again by the hourly pass.
+    const pcFile = await exportNew(deps, { ...reel, post });
     await steps.done();
-    // Feedback is done with once the video that answers it is made (an owner's script keeps it until then).
-    await save(deps, reel.id, { status: 'done', step: null, duration: seconds, post, error: null, feedback: null });
+    const now = new Date().toISOString();
+    // Feedback is done with once the video that answers it is made (an owner's script keeps it until then). The video
+    // is a fresh drop in the cloud: not downloaded yet.
+    await save(deps, reel.id, { status: 'done', step: null, duration: seconds, post, error: null, feedback: null,
+      downloaded_at: null, restore_requested_at: null, uploaded_at: put.ok ? now : null, video_removed_at: put.ok ? null : now,
+      restore_error: put.ok ? null : put.why, ...(pcFile && { pc_file: pcFile }) });
   } catch (e) {
     await steps.done();
     await save(deps, reel.id, { status: 'failed', step: null, error: failure(e, output) });

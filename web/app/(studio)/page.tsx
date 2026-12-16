@@ -9,7 +9,7 @@ import { ReelBrowser, type Found, type ListedReel } from '@/components/ReelBrows
 import { PushPrompt } from '@/components/PushToggle';
 import { StorageLine } from '@/components/Storage';
 
-const LISTED = 'id,created_at,topic,title,engine,status,post,duration,step,step_times,length,episode,folder,own_script';
+const LISTED = 'id,created_at,topic,title,engine,status,post,duration,step,step_times,length,episode,folder,own_script,video_removed_at';
 
 export default function Home({ searchParams }: PageProps<'/'>) {
   return (
@@ -68,7 +68,8 @@ async function Studio({ searchParams }: { searchParams: PageProps<'/'>['searchPa
   );
 }
 
-// Under the PC's status: how full the cloud storage is, and once, the offer of phone notifications.
+// Under the PC's status: where the videos are (the PC, and the cloud for a while), and once, the offer of phone
+// notifications.
 async function PhoneBar() {
   const { data } = await (await createClient()).from('worker_status').select('push_key').maybeSingle();
   return (
