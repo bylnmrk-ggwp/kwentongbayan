@@ -1,12 +1,8 @@
 'use client';
 import { useState, type ReactNode } from 'react';
-import { LENGTHS, TYPED_MINUTES, lengthMinutes, makingMinutes, minutesLength, type Length } from '@/lib/reel';
+import { LENGTHS, TYPED_MINUTES, durationText, lengthMinutes, makingMinutes, minutesLength, type Length } from '@/lib/reel';
 
 const TYPED = 'typed';
-const duration = (minutes: number) => {
-  const h = Math.floor(minutes / 60), m = minutes % 60;
-  return h ? `${h} oras${m ? ` at ${m} minuto` : ''}` : `${m} minuto`;
-};
 
 // How long a reel runs: one of the list's lengths, or "Ikaw ang maglalagay ng minuto", which opens a box for the
 // minutes. It hands on one value, the list's ('short', '60s', …) or the typed minutes in seconds ('150s'), or '' while
@@ -35,7 +31,7 @@ export function LengthField({ id, label, name, defaultValue = 'short', onChange,
             onChange={e => pick(TYPED, e.target.value)} className="field" aria-describedby={`${id}-minutes-hint`} />
           <p id={`${id}-minutes-hint`} className="mt-1.5 text-xs text-cream/50" aria-live="polite">
             {value
-              ? `Mga ${duration(makingMinutes(value))} gawin ang video pagka-approve mo ng script.`
+              ? `Mga ${durationText(makingMinutes(value))} gawin ang video pagka-approve mo ng script.`
               : `${TYPED_MINUTES.min} minuto pataas, kada kalahating minuto (hal. 2, 2.5 o 10).`}
           </p>
         </div>

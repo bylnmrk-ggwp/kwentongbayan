@@ -33,6 +33,7 @@ export type Reel = {
   episode: number | null;                              // this reel's episode number in that story
   folder: string | null;                               // the folder the owner put it in, or none
   music: boolean;                                      // background music under the voice: off for every new reel (newReel)
+  own_script: boolean;                                 // the owner wrote the script (the form's Script box), not Claude
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -107,6 +108,11 @@ export const lengthOf = (value: Length | null | undefined): LengthSpec => {
   const s = value ? typedSeconds(value) : null;
   return (value && preset(value)) ?? (s !== null ? typedLength(s) : LENGTHS[0]);
 };
+// Minutes as the owner reads them: "45 minuto", "1 oras", "2 oras at 40 minuto".
+export const durationText = (minutes: number) => {
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return h ? `${h} oras${m ? ` at ${m} minuto` : ''}` : `${m} minuto`;
+};
 
 // Every new reel is made with no background music, only the voice and its sound effects: the owner chose that for all
 // reels (2026-12-16), and adds a song from Facebook's music library when posting if they want one. Each insert into
@@ -122,6 +128,26 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number]['value'];
 export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value === value)?.value ?? null;
+
+// The row a new reel is inserted as (app/actions.ts queueReel), checked before: in line for the PC, with no background
+// music (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's own script (lib/
+// script.ts parseOwnScript) its lines go in already, marked as the owner's, and its length comes from the script
+// (scriptLength), not from the Haba picker: the PC makes the video from those lines without writing a new script.
+export type QueueReel = {
+  id: string; topic: string; engine: Engine; language: Language; voice: string; notes: string; kind: Kind;
+  length?: Length;                                     // the Haba the owner picked; ignored with a script
+  script?: string[];                                   // the owner's own script, already parsed
+};
+export type QueuedRow = Pick<Reel, 'id' | 'topic' | 'engine' | 'language' | 'voice' | 'notes' | 'length'> & {
+  status: 'queued'; music: false; series?: string; episode?: number; script?: string[]; own_script?: true;
+};
+export function queuedReel(r: QueueReel): QueuedRow {
+  const series: { series?: string; episode?: number } = r.kind === 'series' ? { series: r.id, episode: 1 } : {};
+  const own: { script?: string[]; own_script?: true } = r.script ? { script: r.script, own_script: true } : {};
+  const length = r.script ? scriptLength(r.script, r.language) : r.length ?? 'short';
+  return newReel({ id: r.id, topic: r.topic, engine: r.engine, language: r.language, voice: r.voice, notes: r.notes, length,
+    status: 'queued' as const, ...series, ...own });
+}
 
 // The next episode can be started once this one's script is approved: the worker writes it from the scripts before it.
 export const canContinue = (r: Pick<Reel, 'series' | 'episode' | 'script' | 'status'>) =>
@@ -188,6 +214,17 @@ export const STATUS_LABEL: Record<Status, string> = {
   failed: 'Failed',
 };
 
+// The owner's own script is never written or approved on the website: the PC readies it (a title, and the style if it
+// was left to Claude) and makes the video straight away, so those steps say so.
+const OWN_STATUS_LABEL: Partial<Record<Status, string>> = {
+  scripting: 'Inihahanda ang script mo',
+  revise: 'Inihahanda ang script mo',
+  approved: 'Ginagawa na ang video mula sa script mo',
+  rendering: 'Ginagawa na ang video mula sa script mo',
+};
+export const statusLabel = (r: Pick<Reel, 'status'> & Partial<Pick<Reel, 'own_script'>>) =>
+  (r.own_script && OWN_STATUS_LABEL[r.status]) || STATUS_LABEL[r.status];
+
 // The PC still has something to do, so the page keeps refreshing.
 export const WORKING: Status[] = ['queued', 'scripting', 'revise', 'approved', 'rendering'];
 
@@ -197,14 +234,38 @@ export const canDelete = (s: Status) => s !== 'scripting' && s !== 'rendering';
 // A line a character says starts with their voice tag ("[lola] Sino 'yan?"): the PC reads it in that voice and never
 // says the tag, so it isn't a word.
 export const VOICE_TAG = /^\s*\[[A-Za-z0-9-]+\]\s*/;
+// The character voices a tag can name (voice/voices on the PC, and the viral-short skill), each with a -2 for a second
+// character of the same kind ([lola-2]).
+export const VOICES = ['lolo', 'lola', 'batang-lalaki', 'batang-babae', 'babae', 'ginoo'] as const;
+const VOICE_NAMES = new Set<string>(VOICES.flatMap(v => [v, `${v}-2`]));
+export const isVoice = (name: string) => VOICE_NAMES.has(name);
 const words = (lines: string[]) => lines.map(l => l.replace(VOICE_TAG, '')).join(' ').split(/\s+/).filter(Boolean).length;
 export const estimateSeconds = (lines: string[]) => Math.round(words(lines) / 2.75);
 export const wordCount = words;
 
+// How fast the channel's voices read an owner's script, in words a second: the Tagalog storyteller about 2.3 (a 35-word
+// test ran 2.41), the English voice about 2.6. The voice also rests about 0.4 s between lines (voicebox_tts.py), the
+// margin an owner's script gets on top when its length is worked out.
+export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 2.3, english: 2.6 };
+export const PAUSE_SECONDS = 0.4;
+// About how many seconds the lines take to read aloud: the form's "Mga N segundo".
+export const readSeconds = (lines: string[], language: Language) => Math.round(words(lines) / WORDS_PER_SECOND[language]);
+// The length an owner's script gets: its words read aloud plus a pause after each line, rounded up to the next half
+// minute and never under 30 s, kept in seconds like typed minutes ('90s'). The script decides how long the video is;
+// this is what the PC plans its time by (the timeouts and the progress bar).
+export function scriptLength(lines: string[], language: Language): Length {
+  const seconds = words(lines) / WORDS_PER_SECOND[language] + PAUSE_SECONDS * lines.length;
+  const step = TYPED_MINUTES.step * 60;
+  return `${Math.max(TYPED_MINUTES.min * 60, Math.ceil(seconds / step) * step)}s`;
+}
+
 // Where a failed reel starts again. Feedback is cleared when a rewrite succeeds, so feedback on a failed reel means
-// the rewrite is what failed: retry that, never render the script the owner sent back.
-export const retryStatus = (r: Pick<Reel, 'script' | 'feedback'>): 'queued' | 'revise' | 'approved' =>
-  r.feedback ? 'revise' : r.script ? 'approved' : 'queued';
+// the rewrite is what failed: retry that, never render the script the owner sent back. An owner's own script has its
+// lines from the start, but goes to the video only once the PC has readied it (hook_index is set then); an owner's
+// script with feedback is readied again with it.
+export const retryStatus = (r: Pick<Reel, 'script' | 'feedback'> & Partial<Pick<Reel, 'own_script' | 'hook_index'>>):
+  'queued' | 'revise' | 'approved' =>
+  r.feedback ? 'revise' : r.script && (!r.own_script || r.hook_index != null) ? 'approved' : 'queued';
 
 // Whether the PC that makes the reels is on. The database stamps the worker's heartbeat every 30 s; a stamp a moment
 // ahead of this server's clock is still fresh. `ago` is null when the worker has never run.
@@ -215,13 +276,17 @@ export function pcState(seenAt: string | null | undefined, now: number): { onlin
   return { online: ago < 60_000, ago };
 }
 
-// The same limits the worker puts on Claude's drafts (worker/lib/reel.mjs validateDraft).
-export function cleanScript(lines: string[], length: Length = 'short'): string[] {
+// The same limits the worker puts on Claude's drafts (worker/lib/reel.mjs validateDraft). The owner's own script
+// (`own`) is as long as they wrote it, so only its lines' length is checked: its Haba comes from it (scriptLength).
+export const LINE_MAX = 500;
+export function cleanScript(lines: string[], length: Length = 'short', { own = false } = {}): string[] {
   const out = lines.map(l => l.trim()).filter(Boolean);
   const [min, max] = lengthOf(length).lines;
-  if (out.length < min || out.length > max) throw new Error(`A script needs ${min} to ${max} lines; this one has ${out.length}.`);
-  const long = out.findIndex(l => l.length > 500);
-  if (long >= 0) throw new Error(`Line ${long + 1} is too long (over 500 characters).`);
+  if (own ? !out.length : out.length < min || out.length > max) {
+    throw new Error(own ? 'The script has no lines.' : `A script needs ${min} to ${max} lines; this one has ${out.length}.`);
+  }
+  const long = out.findIndex(l => l.length > LINE_MAX);
+  if (long >= 0) throw new Error(`Line ${long + 1} is too long (over ${LINE_MAX} characters).`);
   return out;
 }
 

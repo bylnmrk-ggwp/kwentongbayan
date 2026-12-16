@@ -7,7 +7,7 @@ import { AutoRefresh } from '@/components/AutoRefresh';
 import { NewReelForm } from '@/components/NewReelForm';
 import { ReelBrowser, type Found, type ListedReel } from '@/components/ReelBrowser';
 
-const LISTED = 'id,created_at,topic,title,engine,status,post,duration,step,step_times,length,episode,folder';
+const LISTED = 'id,created_at,topic,title,engine,status,post,duration,step,step_times,length,episode,folder,own_script';
 
 export default function Home({ searchParams }: PageProps<'/'>) {
   return (

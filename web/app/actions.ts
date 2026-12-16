@@ -3,7 +3,8 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, retryStatus, type Kind, type Status, type Suggestion } from '@/lib/reel';
+import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
+import { parseOwnScript, scriptTopic } from '@/lib/script';
 import { reelFiles } from '@/lib/pieces';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
@@ -42,33 +43,43 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
   return { ok: 'Password changed.' };
 }
 
+// A new reel. With the owner's own script (the Script box), the PC makes the video from those lines as they are instead
+// of writing one: the topic may be left blank (the first line names it), and the script decides the length, so the
+// Haba picker is not sent.
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
   const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
-    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind');
-  const problem = !topic ? 'Write a topic first.'
+    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), script = String(form.get('script') ?? '');
+  const values = { topic, engine, language, voice, notes, length, kind, script };
+  let lines: string[] | undefined;
+  if (script.trim()) {
+    try {
+      lines = parseOwnScript(script);
+    } catch (e) {
+      return { error: (e as Error).message, values };
+    }
+  }
+  const lang = parseLanguage(language), len = parseLength(length), how = parseKind(kind);
+  const problem = !topic && !lines ? 'Write a topic first.'
     : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
-    : !parseLanguage(language) ? 'Pick the voiceover language.'
-    : !parseLength(length) ? LENGTH_PROBLEM
-    : !parseKind(kind) ? 'Pick one story or episodes.'
+    : !lang ? 'Pick the voiceover language.'
+    : !len && !lines ? LENGTH_PROBLEM
+    : !how ? 'Pick one story or episodes.'
     : voice.length > 100 ? tooLong('The voice name', 100)
     : null;
-  const values = { topic, engine, language, voice, notes, length, kind };
   if (problem) return { error: problem, values };
   const supabase = await createClient();
-  const { id, error } = await queueReel(supabase, { topic, engine, language, voice, notes, length, kind: kind as Kind });
+  const { id, error } = await queueReel(supabase, { topic: topic || scriptTopic(lines!), engine: engine as Engine, language: lang!,
+    voice, notes, length: len ?? undefined, kind: how!, script: lines });
   if (error) return { error, values };
   redirect(`/reels/${id}`);
 }
 
-// Puts a new reel in line for the PC, with no background music (newReel). Episode 1 of a story told in episodes is
-// named by its own id, so that id is made here.
-async function queueReel(supabase: Awaited<ReturnType<typeof createClient>>,
-  r: { topic: string; engine: string; language: string; voice: string; notes: string; length: string; kind: Kind }) {
+// Puts a new reel in line for the PC (lib/reel.ts queuedReel: no background music, and an owner's script marked as
+// theirs). Episode 1 of a story told in episodes is named by its own id, so that id is made here.
+async function queueReel(supabase: Awaited<ReturnType<typeof createClient>>, r: Omit<QueueReel, 'id'>) {
   const id = crypto.randomUUID();
-  const series: { series?: string; episode?: number } = r.kind === 'series' ? { series: id, episode: 1 } : {};
-  const { topic, engine, language, voice, notes, length } = r;
-  const { error } = await supabase.from('reels').insert(newReel({ id, topic, engine, language, voice, notes, length, ...series }));
+  const { error } = await supabase.from('reels').insert(queuedReel({ ...r, id }));
   return { id, error: error?.message ?? null };
 }
 
@@ -95,10 +106,10 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
   const supabase = await createClient();
   const { data: report } = await supabase.from('reports').select('for_date,suggestions').eq('id', reportId).maybeSingle();
   const s = (report?.suggestions as Suggestion[] | null)?.[index];
-  if (!s || !parseLength(s.length) || !parseKind(s.kind)) return { error: 'This suggestion is no longer there. Reload the page.' };
+  const length = s && parseLength(s.length), kind = s && parseKind(s.kind);
+  if (!s || !length || !kind) return { error: 'This suggestion is no longer there. Reload the page.' };
   const { id, error } = await queueReel(supabase, { topic: s.topic.slice(0, 300), engine: 'auto', language: 'tagalog',
-    voice: process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? '', notes: `Mula sa report ng ${report!.for_date}: ${s.why}`,
-    length: s.length, kind: s.kind });
+    voice: process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? '', notes: `Mula sa report ng ${report!.for_date}: ${s.why}`, length, kind });
   if (error) return { error };
   await supabase.from('reports').update({ seen_at: new Date().toISOString() }).eq('id', reportId).is('seen_at', null);
   redirect(`/reels/${id}`);
@@ -128,14 +139,15 @@ export async function nextEpisode(id: string, notes: string, length: string): Pr
 }
 
 // Only a script that is still waiting for approval can be approved, so a double tap starts one video, not two.
-// The owner may change the style Claude picked (or their own) here, before the video is made.
+// The owner may change the style Claude picked (or their own) here, before the video is made. An owner's own script
+// is as long as they wrote it, so the line counts of a length don't apply to it.
 export async function approveReel(id: string, script: string[], hookIndex: number, style: string): Promise<FormState> {
   const supabase = await createClient();
-  const { data: reel } = await supabase.from('reels').select('length').eq('id', id).maybeSingle();
+  const { data: reel } = await supabase.from('reels').select('length,own_script').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
   let lines: string[];
   try {
-    lines = cleanScript(Array.isArray(script) ? script.map(String) : [], reel.length);
+    lines = cleanScript(Array.isArray(script) ? script.map(String) : [], reel.length, { own: !!reel.own_script });
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -165,7 +177,7 @@ export async function requestChanges(id: string, feedback: string): Promise<Form
 
 export async function retryReel(id: string): Promise<FormState> {
   const supabase = await createClient();
-  const { data: reel } = await supabase.from('reels').select('script,feedback').eq('id', id).maybeSingle();
+  const { data: reel } = await supabase.from('reels').select('script,feedback,own_script,hook_index').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
   const { data, error } = await supabase.from('reels').update({ status: retryStatus(reel), error: null })
     .eq('id', id).eq('status', 'failed').select('id');

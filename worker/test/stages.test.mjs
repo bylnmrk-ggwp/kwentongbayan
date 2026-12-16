@@ -602,3 +602,98 @@ test("a snapshot that can't be saved is logged and doesn't stop the report", asy
   assert.equal(store.reports[0].error, null);
   assert.match(logs.join('\n'), /page stats: fetch failed/);
 });
+
+// The owner's own script (the website's Script box), as the website queues it: its lines already in `script`.
+const OWN = ['Alam mo ba kung bakit bawal magwalis sa gabi?', `"Sino 'yan?"`, 'Pero wala si Lola sa bahay noong gabing iyon.'];
+const ownRow = o => reelRow({ status: 'queued', topic: 'Alam mo ba kung bakit bawal magwalis sa gabi?', engine: 'auto',
+  language: 'tagalog', length: '30s', script: OWN, own_script: true, hooks: null, hook_index: null, feedback: null, ...o });
+const OWN_SLUG = 'alam-mo-ba-kung-bakit-bawal-magwalis-sa-abcdef';
+
+test("own script: Claude writes no script; the owner's lines go straight on to the video with a title, a style and checked voice tags", async () => {
+  const store = memoryStore([ownRow({ notes: 'gaya ng https://youtu.be/abc' })]);
+  const claude = fakeClaude(writeDraftAt(OWN_SLUG, { title: 'Ang Walis sa Gabi', engine: 'bayan',
+    script: [OWN[0], `[lola] "Sino 'yan?"`, OWN[2]] }));
+  const listen = fakeListen();
+  await runScriptStage(store.rows[0], { store, claude, listen, root });
+  const r = store.rows[0];
+  assert.equal(r.status, 'approved', r.error);
+  assert.equal(r.hook_index, 0);
+  assert.deepEqual(r.script, [OWN[0], "[lola] Sino 'yan?", OWN[2]], 'the same words, the tag added, the quote marks out');
+  assert.equal(r.engine, 'bayan');
+  assert.equal(r.title, 'Ang Walis sa Gabi');
+  assert.equal(r.slug, 'ang-walis-sa-gabi-abcdef');
+  assert.equal(r.hooks, null, 'no hooks to pick');
+  assert.equal(r.own_script, true);
+  assert.equal(claude.stages[0], 'script', 'the script stage runs without a shell, as for any draft');
+  assert.ok(claude.prompts[0].includes(JSON.stringify(OWN, null, 1)), "the owner's lines are in the prompt");
+  assert.match(claude.prompts[0], /do not write, rewrite/);
+  assert.equal(listen.urls.length, 0, 'a link is not listened to: there is no story to write');
+});
+
+test("own script: a draft that changes the owner's words is not used; the owner's lines are kept as they are", async () => {
+  const store = memoryStore([ownRow({ engine: 'stick-figure' })]), logged = [];
+  const claude = fakeClaude(writeDraftAt(OWN_SLUG, { title: 'Ang Walis', engine: 'bayan',
+    script: [OWN[0], `[lola] "Sino iyan?"`, 'Pero wala si Lola sa bahay noong gabing iyon. Nakakatakot!'] }));
+  await runScriptStage(store.rows[0], { store, claude, root, log: (...p) => logged.push(p.join(' ')) });
+  const r = store.rows[0];
+  assert.equal(r.status, 'approved', r.error);
+  assert.deepEqual(r.script, [OWN[0], "Sino 'yan?", OWN[2]]);
+  assert.equal(r.engine, 'stick-figure', "the owner's own style stands");
+  assert.match(logged.join('\n'), /the draft changed the owner's words, so their lines are kept/);
+});
+
+test('own script: the next tick makes the video, with no stop for approval', async () => {
+  const store = memoryStore([ownRow()]);
+  const claude = fakeClaude(prompt => {
+    if (prompt.includes('<owner_script>')) return writeDraftAt(OWN_SLUG, { title: 'Alamat ng Pinya', engine: 'stick-figure' })();
+    writeRender()();
+  });
+  const deps = { store, claude, media: fakeMedia(), root };
+  assert.equal(await tick(deps), 'script');
+  assert.equal(store.rows[0].status, 'approved');
+  assert.equal(await tick(deps), 'render');
+  const r = store.rows[0];
+  assert.equal(r.status, 'done', r.error);
+  assert.deepEqual(claude.stages, ['script', 'render']);
+  assert.match(claude.prompts[1], /Own script: the owner wrote these lines themselves/);
+  assert.ok(claude.prompts[1].includes(JSON.stringify([OWN[0], "Sino 'yan?", OWN[2]], null, 1)), 'the video gets the lines word for word');
+});
+
+test('own script: a long one is never refused for its number of lines, whatever its length says', async () => {
+  const many = Array.from({ length: 300 }, (_, i) => `Linya ${i + 1}.`);
+  const store = memoryStore([ownRow({ script: many, length: '30s', engine: 'bayan' })]);
+  await runScriptStage(store.rows[0], { store, claude: fakeClaude(writeDraftAt(OWN_SLUG, { title: 'Alamat ng Pinya' })), root });
+  assert.equal(store.rows[0].status, 'approved', store.rows[0].error);
+  assert.equal(store.rows[0].script.length, 300);
+});
+
+test('own script: no draft, a Claude error or no lines at all fails the reel with the reason, and the lines stay', async () => {
+  for (const [claude, script, reason] of [[fakeClaude(), OWN, /did not write/], [fakeClaude(writeDraftAt(OWN_SLUG, {}), { code: 1 }), OWN, /exited with code 1/],
+    [fakeClaude(), [], /own script: the reel has no lines/], [fakeClaude(writeDraftAt(OWN_SLUG, { error: 'Hindi kwento.' })), OWN, /draft: Hindi kwento\./]]) {
+    const store = memoryStore([ownRow({ script })]);
+    await runScriptStage(store.rows[0], { store, claude, root });
+    assert.equal(store.rows[0].status, 'failed');
+    assert.match(store.rows[0].error, reason);
+    assert.deepEqual(store.rows[0].script, script, "the owner's lines are never lost");
+    assert.equal(store.rows[0].hook_index, null, 'not readied, so a retry readies it again (web/lib/reel.ts retryStatus)');
+  }
+});
+
+test("own script with the owner's feedback: the words it asked for change, and the feedback reaches the video, then is cleared", async () => {
+  const store = memoryStore([ownRow({ status: 'revise', engine: 'bayan', feedback: 'Gawing "Inay" ang "Lola".', hook_index: 0 })]);
+  const claude = fakeClaude(prompt => {
+    if (prompt.includes('<owner_script>')) {
+      return writeDraftAt(OWN_SLUG, { title: 'Alamat ng Pinya', script: [OWN[0], `"Sino 'yan?"`, 'Pero wala si Inay sa bahay noong gabing iyon.'] })();
+    }
+    writeRender()();
+  });
+  const deps = { store, claude, media: fakeMedia(), root };
+  assert.equal(await tick(deps), 'script');
+  assert.equal(store.rows[0].status, 'approved', store.rows[0].error);
+  assert.equal(store.rows[0].script[2], 'Pero wala si Inay sa bahay noong gabing iyon.');
+  assert.equal(store.rows[0].feedback, 'Gawing "Inay" ang "Lola".', 'kept for the video');
+  assert.equal(await tick(deps), 'render');
+  assert.match(claude.prompts[1], /Owner's feedback on this reel: Gawing "Inay" ang "Lola"\./);
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.equal(store.rows[0].feedback, null);
+});

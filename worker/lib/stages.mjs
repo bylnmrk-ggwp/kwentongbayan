@@ -1,7 +1,7 @@
 // The two jobs the worker does for a reel: write the script, then (once the owner approves it) make the video.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkIn, lengthOf } from './reel.mjs';
+import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, renderPrompt, linkIn, lengthOf } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
 import { lastEvening, reportDue, reportPrompt, validateReport } from './report.mjs';
 import { compactPage, statsDue } from './stats.mjs';
@@ -89,36 +89,65 @@ async function heardFrom(url, reel, { listen, root, log }) {
   return heard;
 }
 
+// Runs Claude on a draft prompt and reads the JSON it writes to `rel`. Claude's output is kept in `run.output` for the
+// failure message.
+async function draftFrom(prompt, rel, reel, deps, run) {
+  const res = await deps.claude(prompt, { stage: 'script', timeoutMs: scriptMs(reel) });
+  run.output = res.output ?? '';
+  if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
+  if (!existsSync(join(deps.root, rel))) throw new Error(`draft: Claude did not write ${rel}`);
+  return readJson(join(deps.root, rel), `draft: ${rel}`);
+}
+
+// Every episode after the first keeps the story's name; the folder is named after the story (and the episode). It
+// doesn't exist yet: the video step creates it.
+function named(reel, draft, slug) {
+  const title = reel.episode > 1 && reel.title ? reel.title : draft.title;
+  return { title, slug: title ? slugFor(reel.episode ? `ep${reel.episode} ${title}` : title, reel.id) : slug };
+}
+
 export async function runScriptStage(reel, deps) {
-  const { claude, root } = deps;
   const slug = reel.slug || slugFor(reel.topic, reel.id);
-  let output = '';
+  const run = { output: '' };
   try {
     if (!SLUG.test(slug)) throw new Error(`draft: unusable reel name "${slug}"`);
-    const rel = `reels/_drafts/${slug}.json`, file = join(root, rel);
-    rmSync(file, { force: true });                     // never mistake an old draft for this run's
-    const link = linkIn(`${reel.topic}\n${reel.notes ?? ''}`);
-    const source = link ? await heardFrom(link, reel, deps) : null;
-    // Only advice for Claude: a hiccup reading them doesn't stop the script.
-    const past = await deps.store.pastStories(reel.id, reel.series).catch(e => { deps.log?.('past stories:', e.message); return []; });
-    // A later episode can't be written without the ones before it, so failing to read them fails the reel.
-    const earlier = reel.series && reel.episode > 1 ? await deps.store.episodes(reel.series, reel.episode) : [];
-    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source, past, earlier), { stage: 'script', timeoutMs: scriptMs(reel) });
-    output = res.output ?? '';
-    if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
-    if (!existsSync(file)) throw new Error(`draft: Claude did not write ${rel}`);
-    const draft = validateDraft(readJson(file, `draft: ${rel}`), { auto: reel.engine === 'auto', length: reel.length });
-    const { hooks, script, engine } = draft;
-    // Every episode after the first keeps the story's name.
-    const title = reel.episode > 1 && reel.title ? reel.title : draft.title;
-    // The folder is named after the story the script tells (and the episode). It doesn't exist yet: the video step
-    // creates it.
-    const named = title ? slugFor(reel.episode ? `ep${reel.episode} ${title}` : title, reel.id) : slug;
-    await save(deps, reel.id, { status: 'script_ready', slug: named, hooks, script, hook_index: 0, feedback: null, error: null,
-      ...(engine && { engine }), ...(title && { title }) });
+    const rel = `reels/_drafts/${slug}.json`;
+    rmSync(join(deps.root, rel), { force: true });     // never mistake an old draft for this run's
+    await (reel.own_script ? readyOwnScript : writeScript)(reel, slug, rel, deps, run);
   } catch (e) {
-    await save(deps, reel.id, { status: 'failed', slug, error: failure(e, output) });
+    await save(deps, reel.id, { status: 'failed', slug, error: failure(e, run.output) });
   }
+}
+
+// Claude writes the script, and the owner approves it on the website.
+async function writeScript(reel, slug, rel, deps, run) {
+  const link = linkIn(`${reel.topic}\n${reel.notes ?? ''}`);
+  const source = link ? await heardFrom(link, reel, deps) : null;
+  // Only advice for Claude: a hiccup reading them doesn't stop the script.
+  const past = await deps.store.pastStories(reel.id, reel.series).catch(e => { deps.log?.('past stories:', e.message); return []; });
+  // A later episode can't be written without the ones before it, so failing to read them fails the reel.
+  const earlier = reel.series && reel.episode > 1 ? await deps.store.episodes(reel.series, reel.episode) : [];
+  const json = await draftFrom(scriptPrompt({ ...reel, slug }, rel, source, past, earlier), rel, reel, deps, run);
+  const draft = validateDraft(json, { auto: reel.engine === 'auto', length: reel.length });
+  const { hooks, script, engine } = draft;
+  const name = named(reel, draft, slug);
+  await save(deps, reel.id, { status: 'script_ready', slug: name.slug, hooks, script, hook_index: 0, feedback: null, error: null,
+    ...(engine && { engine }), ...(name.title && { title: name.title }) });
+}
+
+// The owner's own script: nothing is written and nothing waits for approval, since the owner said to just make the
+// story. Claude only names it, picks the style if the owner left it to Claude, and may give quoted lines their
+// character's voice; validateOwnDraft checks in code that the words are the owner's. The reel then goes straight on to
+// the video (approved, the first line as its hook). Feedback, if the owner sent any, stays for the video step.
+async function readyOwnScript(reel, slug, rel, deps, run) {
+  const own = ownLines(reel.script);
+  const json = await draftFrom(ownScriptPrompt({ ...reel, slug }, rel), rel, reel, deps, run);
+  const draft = validateOwnDraft(json, own,
+    { auto: reel.engine === 'auto', voices: reel.language !== 'english', feedback: !!reel.feedback?.trim() });
+  if (draft.changed && !reel.feedback?.trim()) deps.log?.(`own script ${reel.id}: the draft changed the owner's words, so their lines are kept as they are`);
+  const name = named(reel, draft, slug);
+  await save(deps, reel.id, { status: 'approved', slug: name.slug, script: draft.script, hook_index: 0, error: null,
+    ...(draft.engine && { engine: draft.engine }), ...(name.title && { title: name.title }) });
 }
 
 export async function runRenderStage(reel, deps) {
@@ -158,7 +187,8 @@ export async function runRenderStage(reel, deps) {
     await retry(() => store.upload(`${reel.id}/thumbnail.jpg`, thumb, 'image/jpeg'));
     await retry(() => store.upload(`${reel.id}/post.md`, postMd, 'text/markdown; charset=utf-8'));
     await steps.done();
-    await save(deps, reel.id, { status: 'done', step: null, duration: seconds, post, error: null });
+    // Feedback is done with once the video that answers it is made (an owner's script keeps it until then).
+    await save(deps, reel.id, { status: 'done', step: null, duration: seconds, post, error: null, feedback: null });
   } catch (e) {
     await steps.done();
     await save(deps, reel.id, { status: 'failed', step: null, error: failure(e, output) });

@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, STATUS_LABEL, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, retryStatus, type Folder, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, statusLabel, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -34,6 +34,13 @@ const WAITING: Partial<Record<Reel['status'], string>> = {
   revise: 'Claude is rewriting the script with your notes. This takes 2 to 5 minutes.',
   approved: 'Your PC will start making the video as soon as it is free.',
 };
+// The owner's own script: no script is written and nothing waits for approval.
+const OWN_WAITING: Partial<Record<Reel['status'], string>> = {
+  queued: 'Gagawin ng PC mo ang video mula sa script mo pagbukas nito. Hindi na ito magsusulat ng bagong script.',
+  scripting: 'Inihahanda ng PC ang script mo: pinapangalanan ang kwento at pinipili ang istilo kung ipinaubaya mo. Walang salitang binabago. Mga 2 hanggang 5 minuto ito, tapos gagawin na ang video.',
+  revise: 'Inihahanda ulit ng PC ang script mo ayon sa feedback mo, tapos gagawin na ang video.',
+  approved: 'Ginagawa na ang video mula sa script mo. Magsisimula ito pag libre na ang PC mo.',
+};
 
 async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -52,18 +59,26 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const { data: folderRows } = await supabase.from('folders').select('id,name,parent').order('name');
   const options = folderOptions((folderRows ?? []) as Folder[]);
   const inFolder = options.find(o => o.id === reel.folder);
+  const own = !!reel.own_script && Array.isArray(reel.script);
+  // An owner's script is as long as its words take to read, whatever length the PC plans its time by.
+  const length = own ? `mga ${readSeconds(reel.script!, reel.language)} segundo` : lengthOf(reel.length).label;
 
   return (
     <article className="space-y-6">
       <header className="space-y-2">
         <p className="text-sm text-cream/50">
           {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
-          {' · '}{lengthOf(reel.length).label}{' · '}{when.format(new Date(reel.created_at))}
+          {' · '}{length}{' · '}{when.format(new Date(reel.created_at))}
         </p>
         <h1 className="font-serif text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
           {reel.episode && <span className="mr-2 rounded-md bg-gold px-2 py-0.5 align-middle text-base text-night">EPISODE {reel.episode}</span>}
           {headline(reel).title}
         </h1>
+        {own && (
+          <p className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-xs font-semibold text-gold">
+            <span aria-hidden>✍</span> Sariling script: gagamitin nang buo, walang babaguhin
+          </p>
+        )}
         {episodes.length > 1 && (
           <nav aria-label="Mga episode" className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-cream/50">Mga episode:</span>
@@ -72,8 +87,8 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
               : <Link key={e.id} href={`/reels/${e.id}`} className={`${pill} bg-white/10 hover:bg-white/20`}>{e.episode}</Link>))}
           </nav>
         )}
-        {headline(reel).prompt && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
-        <p className="text-sm font-semibold">{STATUS_LABEL[reel.status]}</p>
+        {headline(reel).prompt && !own && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
+        <p className="text-sm font-semibold">{statusLabel(reel)}</p>
         {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center text-sm text-cream/60 hover:text-gold touch:min-h-11"><span className="min-w-0 truncate">📁 {inFolder.label}</span></Link>}
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
@@ -82,8 +97,8 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         <div className="card space-y-3">
           {reel.status === 'rendering' ? <RenderProgress step={reel.step} times={reel.step_times} length={reel.length} /> : (
             <p className="flex items-center gap-3">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent" />
-              {WAITING[reel.status]}
+              <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent" />
+              {(own && OWN_WAITING[reel.status]) || WAITING[reel.status]}
             </p>
           )}
           <PcStatus />
@@ -106,14 +121,22 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           <h2 className="font-serif text-lg font-bold text-[#f0a49b]">What went wrong</h2>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80 wrap-anywhere">{reel.error}</pre>
           <ActionButton action={retryReel.bind(null, reel.id)} className="btn-gold">
-            {retryStatus(reel) === 'approved' ? 'Try the video again' : 'Try the script again'}
+            {retryStatus(reel) === 'approved' ? 'Try the video again' : own ? 'Subukan ulit' : 'Try the script again'}
           </ActionButton>
         </div>
       )}
 
       {reel.script && reel.status !== 'script_ready' && (
-        <details className="card">
-          <summary className="-my-2.5 cursor-pointer py-2.5 font-semibold">The approved script</summary>
+        <details className="card" open={own}>
+          <summary className="-my-2.5 cursor-pointer py-2.5 font-semibold">
+            {own ? `Ang script mo (${reel.script.length} linya)` : 'The approved script'}
+          </summary>
+          {own && (
+            <p className="mt-2 text-xs text-cream/55">
+              Ito ang babasahin: ang mga salita mo, walang binago. Ang [lola] at ibang boses sa simula ng linya ay hindi
+              binabasa: pinipili lang nito kung sinong tauhan ang magsasalita.
+            </p>
+          )}
           <ol className="mt-3 list-decimal space-y-1 pl-6 text-cream/85 wrap-anywhere">{reel.script.map((l, i) => <li key={i}>{l}</li>)}</ol>
         </details>
       )}
