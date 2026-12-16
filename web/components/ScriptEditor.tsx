@@ -34,7 +34,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length }:
         {hooks.map((h, i) => (
           <label key={i} className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${hook === i ? 'border-gold bg-gold/10' : 'border-white/10'}`}>
             <input type="radio" name="hook" checked={hook === i} onChange={() => pickHook(i)} className="mt-1 accent-[#ecbd52]" />
-            <span>{h}</span>
+            <span className="min-w-0 wrap-anywhere">{h}</span>
           </label>
         ))}
       </fieldset>

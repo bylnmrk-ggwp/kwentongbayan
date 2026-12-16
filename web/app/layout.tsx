@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
 
@@ -13,6 +13,9 @@ export const metadata: Metadata = {
   description: 'Gumawa ng Kwentong Bayan reels at shorts: mga alamat at kwento ng ating bayan.',
   robots: { index: false, follow: false },
 };
+
+// The phone's address bar takes the studio's night blue, and the browser's own controls are dark.
+export const viewport: Viewport = { themeColor: '#090c29', colorScheme: 'dark' };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (

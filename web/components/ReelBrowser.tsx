@@ -1,25 +1,34 @@
 import Link from 'next/link';
 import { STATUS_LABEL, folderOptions, folderPath, type Folder, type Reel } from '@/lib/reel';
+import { SEARCH_LIMIT, searchHref } from '@/lib/search';
 import { ThinProgress } from '@/components/RenderProgress';
 import { FolderCard, FolderPicker, NewFolderButton } from '@/components/Folders';
+import { ReelSearch } from '@/components/ReelSearch';
 
 export type ListedReel = Pick<Reel, 'id' | 'created_at' | 'topic' | 'title' | 'engine' | 'status' | 'post' | 'duration' |
   'step' | 'step_times' | 'length' | 'episode' | 'folder'>;
+
+// What the search bar found: the reels that match ?q=, in any folder and any status, newest first. `failed` when the
+// database didn't answer.
+export type Found = { q: string; reels: ListedReel[]; failed: boolean };
 
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
 const badge: Record<string, string> = {
   done: 'bg-emerald-400/15 text-emerald-300', failed: 'bg-banig/30 text-[#f0a49b]', script_ready: 'bg-gold/20 text-gold',
 };
+const crumb = 'inline-flex items-center rounded-full px-2 py-1.5 touch:min-h-11 touch:px-3';
 
-// The reels list, opened at one folder like a phone's file manager: the path to it, the folders inside it, then only
-// the reels that are directly in it. At the top (Lahat) that is the reels in no folder, so a reel put in a folder
-// shows only inside it.
-export function ReelBrowser({ current, folders, reels, placed, thumbs }: {
+// The reels list, opened at one folder like a phone's file manager: the search bar, the path to the folder, the
+// folders inside it, then only the reels that are directly in it. At the top (Lahat) that is the reels in no folder,
+// so a reel put in a folder shows only inside it. While searching, it shows what the search found instead, from every
+// folder, each with the folder it is in.
+export function ReelBrowser({ current, folders, reels, placed, thumbs, found }: {
   current: Folder | null;                       // null: the top (Lahat)
   folders: Folder[];                            // all of the owner's folders
   reels: ListedReel[];                          // the reels directly in `current`
   placed: (string | null)[];                    // every reel's folder, for the counts on the folder cards
   thumbs: Map<string, string | undefined>;
+  found: Found | null;                          // null: no search
 }) {
   const here = current?.id ?? null;
   const inside = folders.filter(f => f.parent === here);
@@ -34,65 +43,123 @@ export function ReelBrowser({ current, folders, reels, placed, thumbs }: {
         <NewFolderButton key={here ?? 'top'} parent={here} />
       </div>
 
-      {current && (
-        <nav aria-label="Kinaroroonan" className="-mx-1 overflow-x-auto">
-          <ol className="flex w-max items-center gap-1 px-1 text-sm">
-            <li><Link href="/" className="rounded-full px-2 py-1.5 text-cream/70 hover:bg-white/10 hover:text-gold">🏠 Lahat</Link></li>
-            {path.map((f, i) => (
-              <li key={f.id} className="flex items-center gap-1">
-                <span aria-hidden className="text-cream/40">›</span>
-                {i === path.length - 1
-                  ? <span aria-current="page" className="max-w-[12rem] truncate rounded-full bg-gold/15 px-2 py-1.5 font-semibold text-gold">📁 {f.name}</span>
-                  : <Link href={`/?folder=${f.id}`} className="max-w-[10rem] truncate rounded-full px-2 py-1.5 text-cream/70 hover:bg-white/10 hover:text-gold">{f.name}</Link>}
-              </li>
-            ))}
-          </ol>
-        </nav>
-      )}
+      <ReelSearch q={found?.q ?? ''} folder={here} />
 
-      {inside.length > 0 && (
-        <ul aria-label="Mga folder" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
-          {inside.map(f => (
-            <li key={f.id}>
-              <FolderCard folder={f} reels={placed.filter(p => p === f.id).length} folders={folders.filter(x => x.parent === f.id).length} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {found ? <SearchResults found={found} here={here} options={options} thumbs={thumbs} /> : (
+        <>
+          {current && (
+            <nav aria-label="Kinaroroonan">
+              <ol className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm">
+                <li><Link href="/" className={`${crumb} text-cream/70 hover:bg-white/10 hover:text-gold`}>🏠 Lahat</Link></li>
+                {path.map((f, i) => (
+                  <li key={f.id} className="flex min-w-0 items-center gap-1">
+                    <span aria-hidden className="text-cream/40">›</span>
+                    {i === path.length - 1
+                      ? <span aria-current="page" className={`${crumb} max-w-[14rem] bg-gold/15 font-semibold text-gold`}><span className="min-w-0 truncate">📁 {f.name}</span></span>
+                      : <Link href={`/?folder=${f.id}`} className={`${crumb} max-w-[10rem] text-cream/70 hover:bg-white/10 hover:text-gold`}><span className="min-w-0 truncate">{f.name}</span></Link>}
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )}
 
-      {empty && (
-        <p className="text-cream/50">
-          {current ? 'Walang laman ang folder na ito. Para maglagay ng reel dito, piliin ito sa "Ilipat sa" ng reel.'
-            : 'No reels yet. Start one above.'}
-        </p>
-      )}
+          {inside.length > 0 && (
+            <ul aria-label="Mga folder" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
+              {inside.map(f => (
+                <li key={f.id} className="min-w-0">
+                  <FolderCard folder={f} reels={placed.filter(p => p === f.id).length} folders={folders.filter(x => x.parent === f.id).length} />
+                </li>
+              ))}
+            </ul>
+          )}
 
-      {reels.length > 0 && (
-        <ul aria-label="Mga reel" className="grid gap-3 sm:grid-cols-2">
-          {reels.map(r => (
-            <li key={r.id} className="card space-y-3 p-3 transition hover:border-gold/60">
-              <Link href={`/reels/${r.id}`} className="flex gap-3">
-                {thumbs.get(r.id)
-                  // eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing
-                  ? <img src={thumbs.get(r.id)} alt="" className="h-24 w-[3.375rem] shrink-0 rounded-md object-cover sm:h-28 sm:w-16" />
-                  : <div className="flex h-24 w-[3.375rem] shrink-0 items-center justify-center rounded-md bg-night/80 text-2xl sm:h-28 sm:w-16">🌙</div>}
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="line-clamp-2 font-semibold leading-snug">
-                    {r.episode && !r.post && <span className="mr-1.5 text-gold">EP {r.episode}</span>}
-                    {r.post?.titles[0] ?? r.title ?? r.topic}
-                  </p>
-                  <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${badge[r.status] ?? 'bg-white/10 text-cream/70'}`}>
-                    {STATUS_LABEL[r.status]}
-                  </span>
-                  {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} length={r.length} />}
-                  <p className="text-xs text-cream/45">{when.format(new Date(r.created_at))}</p>
-                </div>
-              </Link>
-              {options.length > 0 && <FolderPicker id={r.id} folder={r.folder} options={options} />}
-            </li>
-          ))}
-        </ul>
+          {empty && (
+            <p className="text-cream/50">
+              {current ? 'Walang laman ang folder na ito. Para maglagay ng reel dito, piliin ito sa "Ilipat sa" ng reel.'
+                : 'No reels yet. Start one above.'}
+            </p>
+          )}
+
+          {reels.length > 0 && <ReelCards reels={reels} options={options} thumbs={thumbs} label="Mga reel" />}
+        </>
       )}
     </section>
+  );
+}
+
+// What a search found, or why it found nothing, with a way back to the list.
+function SearchResults({ found, here, options, thumbs }: {
+  found: Found; here: string | null; options: { id: string; label: string }[]; thumbs: Map<string, string | undefined>;
+}) {
+  const back = searchHref('', here);
+  const said = `“${found.q.trim()}”`;
+  if (found.failed || found.reels.length === 0) {
+    return (
+      <div role="status" className="card space-y-3 text-center">
+        <p className="text-3xl" aria-hidden>{found.failed ? '⚠' : '🔍'}</p>
+        <p className="font-semibold wrap-anywhere">
+          {found.failed ? 'Hindi natuloy ang paghahanap. Subukan ulit.' : `Walang reel na tugma sa ${said}.`}
+        </p>
+        {!found.failed && (
+          <p className="text-sm text-cream/60">
+            Hinanap ito sa pamagat at topic ng lahat ng reel mo, sa bawat folder. Subukan ang ibang salita, o mas maikli.
+          </p>
+        )}
+        <Link href={back} className="btn-ghost w-full sm:w-auto">✕ Burahin ang hinahanap</Link>
+      </div>
+    );
+  }
+  const capped = found.reels.length >= SEARCH_LIMIT;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p role="status" className="min-w-0 text-sm text-cream/70 wrap-anywhere">
+          {capped ? `Ang ${SEARCH_LIMIT} pinakabagong reel` : `${found.reels.length} reel`} na tugma sa{' '}
+          <span className="font-semibold text-cream">{said}</span>, mula sa lahat ng folder
+          {capped && '. Dagdagan ang salita para lumiit ang listahan'}
+        </p>
+        <Link href={back} className="inline-flex items-center text-sm text-gold hover:underline touch:min-h-11">✕ Burahin ang hinahanap</Link>
+      </div>
+      <ReelCards reels={found.reels} options={options} thumbs={thumbs} label="Mga nahanap na reel" showFolder />
+    </div>
+  );
+}
+
+// The reels as cards: one column on a phone, two on a wider screen. `showFolder` says which folder each is in, for
+// search results that come from every folder.
+function ReelCards({ reels, options, thumbs, label, showFolder = false }: {
+  reels: ListedReel[]; options: { id: string; label: string }[]; thumbs: Map<string, string | undefined>; label: string;
+  showFolder?: boolean;
+}) {
+  return (
+    <ul aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {reels.map(r => (
+        <li key={r.id} className="card min-w-0 space-y-3 p-3 transition hover:border-gold/60">
+          <Link href={`/reels/${r.id}`} className="flex gap-3">
+            {thumbs.get(r.id)
+              // eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing
+              ? <img src={thumbs.get(r.id)} alt="" className="h-24 w-[3.375rem] shrink-0 rounded-md object-cover sm:h-28 sm:w-16" />
+              : <div className="flex h-24 w-[3.375rem] shrink-0 items-center justify-center rounded-md bg-night/80 text-2xl sm:h-28 sm:w-16">🌙</div>}
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="line-clamp-3 font-semibold leading-snug wrap-anywhere">
+                {r.episode && !r.post && <span className="mr-1.5 text-gold">EP {r.episode}</span>}
+                {r.post?.titles[0] ?? r.title ?? r.topic}
+              </p>
+              <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${badge[r.status] ?? 'bg-white/10 text-cream/70'}`}>
+                {STATUS_LABEL[r.status]}
+              </span>
+              {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} length={r.length} />}
+              {showFolder && options.length > 0 && (
+                <p className="truncate text-xs text-cream/60">
+                  {r.folder ? `📁 ${options.find(o => o.id === r.folder)?.label ?? 'Folder'}` : '🏠 Lahat (walang folder)'}
+                </p>
+              )}
+              <p className="text-xs text-cream/45">{when.format(new Date(r.created_at))}</p>
+            </div>
+          </Link>
+          {options.length > 0 && <FolderPicker id={r.id} folder={r.folder} options={options} />}
+        </li>
+      ))}
+    </ul>
   );
 }

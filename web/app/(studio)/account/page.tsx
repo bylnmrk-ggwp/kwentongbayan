@@ -17,5 +17,5 @@ export default function AccountPage() {
 
 async function SignedInAs() {
   const { data } = await (await createClient()).auth.getClaims();
-  return <p className="text-sm text-cream/70">Signed in as {data?.claims.email}</p>;
+  return <p className="text-sm text-cream/70 wrap-anywhere">Signed in as {data?.claims.email}</p>;
 }

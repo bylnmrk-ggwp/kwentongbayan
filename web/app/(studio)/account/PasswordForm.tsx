@@ -21,7 +21,7 @@ export function PasswordForm() {
       </div>
       {state?.error && <p role="alert" className="text-sm text-[#f0a49b]">{state.error}</p>}
       {state?.ok && <p role="status" className="text-sm text-emerald-300">{state.ok}</p>}
-      <button type="submit" disabled={pending} className="btn-gold">{pending ? 'Saving…' : 'Change password'}</button>
+      <button type="submit" disabled={pending} className="btn-gold w-full sm:w-auto">{pending ? 'Saving…' : 'Change password'}</button>
     </form>
   );
 }

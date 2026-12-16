@@ -16,10 +16,10 @@ export function ReportModal({ report, children }: { report: Pick<Report, 'id'>; 
   });
   return (
     <dialog ref={ref} onCancel={e => { e.preventDefault(); close(); }} aria-labelledby="report-title"
-      className="m-auto max-h-[90vh] w-[min(42rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-gold/40 bg-[#14123a] p-5 text-cream backdrop:bg-black/70 sm:p-6">
+      className="m-auto max-h-[90dvh] w-[min(42rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-gold/40 bg-[#14123a] p-5 text-cream backdrop:bg-black/70 sm:p-6">
       <div className="mb-4 flex items-start justify-between gap-4">
         <h2 id="report-title" className="font-serif text-2xl font-bold text-gold">Report ngayong gabi</h2>
-        <button type="button" onClick={close} disabled={pending} aria-label="Isara" className="btn-ghost px-3 py-1">✕</button>
+        <button type="button" onClick={close} disabled={pending} aria-label="Isara" className="btn-ghost shrink-0 px-3 py-1 touch:min-w-11">✕</button>
       </div>
       {children}
       <div className="mt-5 flex flex-wrap gap-3">

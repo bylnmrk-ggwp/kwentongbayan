@@ -18,6 +18,7 @@ import { postedToday, postingPace, type ReelStat } from '@/lib/dashboard';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
+const pill = 'inline-grid min-w-8 place-items-center rounded-full px-2.5 py-0.5 touch:min-h-11 touch:min-w-11';
 
 export default function ReelPage({ params }: PageProps<'/reels/[id]'>) {
   return (
@@ -59,7 +60,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
           {' · '}{lengthOf(reel.length).label}{' · '}{when.format(new Date(reel.created_at))}
         </p>
-        <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">
+        <h1 className="font-serif text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
           {reel.episode && <span className="mr-2 rounded-md bg-gold px-2 py-0.5 align-middle text-base text-night">EPISODE {reel.episode}</span>}
           {headline(reel).title}
         </h1>
@@ -67,13 +68,13 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           <nav aria-label="Mga episode" className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-cream/50">Mga episode:</span>
             {episodes.map(e => (e.id === reel.id
-              ? <span key={e.id} aria-current="page" className="rounded-full bg-gold/20 px-2.5 py-0.5 font-semibold text-gold">{e.episode}</span>
-              : <Link key={e.id} href={`/reels/${e.id}`} className="rounded-full bg-white/10 px-2.5 py-0.5 hover:bg-white/20">{e.episode}</Link>))}
+              ? <span key={e.id} aria-current="page" className={`${pill} bg-gold/20 font-semibold text-gold`}>{e.episode}</span>
+              : <Link key={e.id} href={`/reels/${e.id}`} className={`${pill} bg-white/10 hover:bg-white/20`}>{e.episode}</Link>))}
           </nav>
         )}
-        {headline(reel).prompt && <p className="text-sm text-cream/60">Prompt mo: “{headline(reel).prompt}”</p>}
+        {headline(reel).prompt && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
         <p className="text-sm font-semibold">{STATUS_LABEL[reel.status]}</p>
-        {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-block text-sm text-cream/60 hover:text-gold">📁 {inFolder.label}</Link>}
+        {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center text-sm text-cream/60 hover:text-gold touch:min-h-11"><span className="min-w-0 truncate">📁 {inFolder.label}</span></Link>}
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
 
@@ -103,7 +104,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
       {reel.status === 'failed' && (
         <div className="card space-y-3 border-banig/60">
           <h2 className="font-serif text-lg font-bold text-[#f0a49b]">What went wrong</h2>
-          <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80">{reel.error}</pre>
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80 wrap-anywhere">{reel.error}</pre>
           <ActionButton action={retryReel.bind(null, reel.id)} className="btn-gold">
             {retryStatus(reel) === 'approved' ? 'Try the video again' : 'Try the script again'}
           </ActionButton>
@@ -112,8 +113,8 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
 
       {reel.script && reel.status !== 'script_ready' && (
         <details className="card">
-          <summary className="cursor-pointer font-semibold">The approved script</summary>
-          <ol className="mt-3 list-decimal space-y-1 pl-6 text-cream/85">{reel.script.map((l, i) => <li key={i}>{l}</li>)}</ol>
+          <summary className="-my-2.5 cursor-pointer py-2.5 font-semibold">The approved script</summary>
+          <ol className="mt-3 list-decimal space-y-1 pl-6 text-cream/85 wrap-anywhere">{reel.script.map((l, i) => <li key={i}>{l}</li>)}</ol>
         </details>
       )}
 
@@ -158,12 +159,13 @@ async function Done({ reel }: { reel: Reel }) {
   return (
     <div className="space-y-6">
       <ReelVideo source={source}>
-        <div className="grid max-w-2xl grid-cols-2 gap-3 sm:gap-4">
+        {/* On a phone the video fills the width, and the thumbnail sits small beside its caption under it. */}
+        <div className="grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
           <figure className="space-y-2">
             <VideoPlayer poster={thumb} />
             <figcaption className="text-xs text-cream/50">Video{reel.duration ? ` · ${Math.round(reel.duration)} s` : ''}</figcaption>
           </figure>
-          <figure className="space-y-2">
+          <figure className="grid grid-cols-[5.5rem_1fr] items-end gap-3 sm:block sm:space-y-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing */}
             <img src={thumb} alt={`Thumbnail: ${post?.thumbnail_text ?? ''}`} className="aspect-[9/16] w-full rounded-xl object-cover" />
             <figcaption className="text-xs text-cream/50">Thumbnail (cover)</figcaption>
@@ -187,7 +189,7 @@ async function Done({ reel }: { reel: Reel }) {
             <ol className="space-y-2">
               {post.titles.map((t, i) => (
                 <li key={i} className="flex items-center justify-between gap-3 rounded-lg bg-night/60 p-3">
-                  <span><span className="mr-2 text-cream/40">{i + 1}.</span>{t}</span>
+                  <span className="min-w-0 wrap-anywhere"><span className="mr-2 text-cream/40">{i + 1}.</span>{t}</span>
                   <CopyButton text={t} />
                 </li>
               ))}
@@ -196,7 +198,7 @@ async function Done({ reel }: { reel: Reel }) {
           <section className="space-y-2">
             <h2 className="font-serif text-lg font-bold text-gold">Caption</h2>
             <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
-              <p className="whitespace-pre-wrap">{post.caption}</p>
+              <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{post.caption}</p>
               <CopyButton text={post.caption} />
             </div>
           </section>
@@ -205,7 +207,7 @@ async function Done({ reel }: { reel: Reel }) {
               <h2 className="font-serif text-lg font-bold text-gold">Unang comment (i-pin)</h2>
               <p className="text-xs text-cream/50">Pagka-post, i-comment ito sa reel mo at i-pin, para may masagot agad ang nanonood.</p>
               <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
-                <p className="whitespace-pre-wrap">{post.first_comment}</p>
+                <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{post.first_comment}</p>
                 <CopyButton text={post.first_comment} />
               </div>
             </section>
@@ -213,7 +215,7 @@ async function Done({ reel }: { reel: Reel }) {
           <section className="space-y-2">
             <h2 className="font-serif text-lg font-bold text-gold">Hashtags</h2>
             <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
-              <p className="text-gold/90">{tags}</p>
+              <p className="min-w-0 text-gold/90 wrap-anywhere">{tags}</p>
               <CopyButton text={tags} />
             </div>
           </section>

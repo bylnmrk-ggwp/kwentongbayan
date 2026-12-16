@@ -20,7 +20,7 @@ export async function PcStatus() {
   const pc = pcState(data?.seen_at, now());
   return (
     <p className={`flex items-center gap-2 text-sm ${pc.online ? 'text-emerald-300' : 'text-[#f0a49b]'}`}>
-      <span className={`h-2.5 w-2.5 rounded-full ${pc.online ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-banig'}`} />
+      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${pc.online ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-banig'}`} />
       {pc.online ? 'PC online: reels will be made now'
         : pc.ago !== null ? `PC offline, last seen ${ago(pc.ago)}. Reels wait until it is on.`
         : 'PC offline: the worker has never run. Start it on your PC.'}

@@ -13,7 +13,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
     setTimeout(() => setState('idle'), 1500);
   }
   return (
-    <button type="button" onClick={copy} className="btn-ghost shrink-0 px-3 py-1 text-xs">
+    <button type="button" onClick={copy} className="btn-ghost shrink-0 px-3 py-1 text-xs touch:text-sm">
       {state === 'copied' ? 'Copied ✓' : state === 'failed' ? 'Select and copy it' : label}
     </button>
   );

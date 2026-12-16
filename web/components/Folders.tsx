@@ -15,7 +15,7 @@ export function NewFolderButton({ parent }: { parent: string | null }) {
     return r;
   }, null);
   if (!open) {
-    return <button type="button" onClick={() => setOpen(true)} className="btn-ghost shrink-0 px-3 py-2 text-sm">＋ Bagong folder</button>;
+    return <button type="button" onClick={() => setOpen(true)} className="btn-ghost shrink-0 px-3 py-2">＋ Bagong folder</button>;
   }
   return (
     <form action={action} className="card w-full space-y-3 p-4">
@@ -142,7 +142,7 @@ export function FolderPicker({ id, folder, options }: { id: string; folder: stri
       <label className="flex items-center gap-2 text-xs text-cream/60">
         <span className="shrink-0">📁 Ilipat sa:</span>
         <select value={shown} onChange={e => move(e.target.value)} disabled={pending}
-          className="field min-w-0 flex-1 py-1.5 text-sm">
+          className="field min-w-0 flex-1 truncate py-1.5 text-sm touch:text-base">
           <option value="">Walang folder (Lahat)</option>
           {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
