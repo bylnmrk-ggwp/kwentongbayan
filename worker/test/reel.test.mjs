@@ -311,6 +311,19 @@ test('a long series hands Claude only the last 6 episodes before this one', () =
   assert.ok(!p.includes('Linya ng episode 3.') && p.includes('Linya ng episode 4.') && p.includes('Linya ng episode 9.'));
 });
 
+test('long episodes: only as many earlier scripts as fit in about 60,000 characters, always the one just before', () => {
+  const script = (ep, n) => Array.from({ length: n }, (_, i) => `Episode ${ep}, linya ${i + 1}: ${'x'.repeat(80)}`);
+  const reel = { id: ID, topic: 'T', title: 'T', engine: 'stick-figure', notes: '', series: 'x', episode: 6 };
+  const earlier = [1, 2, 3, 4, 5].map(ep => ({ episode: ep, title: 'T', script: script(ep, 180) }));   // about 19,000 characters each
+  const p = scriptPrompt(reel, 'd.json', null, [], earlier);
+  assert.ok(p.includes('Episode 5, linya 1:') && p.includes('Episode 4, linya 1:') && p.includes('Episode 3, linya 1:'));
+  assert.ok(!p.includes('Episode 2, linya 1:') && !p.includes('Episode 1, linya 1:'));
+  const huge = [{ episode: 1, title: 'T', script: script(1, 200) }, { episode: 2, title: 'T', script: script(2, 1000) }];
+  const q = scriptPrompt({ ...reel, episode: 3 }, 'd.json', null, [], huge);
+  assert.ok(q.includes('Episode 2, linya 1000:'), 'the episode just before is there whole, however long');
+  assert.ok(!q.includes('Episode 1, linya 1:'));
+});
+
 test("an episode's post kit names the episode and asks what happens next", () => {
   const p = renderPrompt({ id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Isa.'], title: 'Ang Lihim ni Lola', episode: 2 }, 'reels/s');
   assert.match(p, /This is Episode 2 of "Ang Lihim ni Lola": the first title starts with "EPISODE 2: ", thumbnail_text starts with "EP 2"/);
@@ -350,7 +363,21 @@ test('minutes the owner typed get their own seconds, lines, words and time (the 
   assert.deepEqual(lengthOf({ length: '300s' }).lines, [33, 132]);
   assert.equal(lengthOf({ length: '300s' }).scale, 8);
   assert.equal(lengthOf({ length: '60s' }), LENGTHS['60s'], '1 minute is the list\'s ~1 minuto');
-  for (const bad of ['45s', '330s', '20s', '150']) assert.equal(lengthOf({ length: bad }), LENGTHS.short, bad);
+  for (const bad of ['45s', '315s', '20s', '0s', '150', '1000020s', '-60s', '1e3s']) assert.equal(lengthOf({ length: bad }), LENGTHS.short, bad);
+});
+
+test('a typed length has no longest: past 5 minutes it gets seconds, lines, words and time in proportion (as web/lib/reel.ts)', () => {
+  assert.deepEqual(lengthOf({ length: '330s' }).seconds, [297, 363], 'past the old 5-minute limit');
+  assert.deepEqual(lengthOf({ length: '600s' }),
+    { seconds: [540, 660], lines: [67, 264], words: { tagalog: '1270 to 1550', english: '1460 to 1780' }, scale: 16 });
+  assert.deepEqual(lengthOf({ length: '3600s' }).lines, [405, 1584]);
+  assert.equal(lengthOf({ length: '3600s' }).scale, 96);
+  assert.deepEqual(lengthOf({ length: '999990s' }).seconds, [899991, 1099989], 'the most the database can hold, about 277 hours');
+  assert.equal(validateDraft({ hooks: ['h1', 'h2', 'h3'], script: lines(250) }, { length: '600s' }).script.length, 250);
+  assert.throws(() => validateDraft({ hooks: ['h1', 'h2', 'h3'], script: lines(250) }, { length: '300s' }), /need 33 to 132 script lines, got 250/);
+  const base = { id: ID, slug: 's', topic: 'T', engine: 'bayan', notes: '', language: 'tagalog' };
+  assert.ok(scriptPrompt({ ...base, length: '600s' }, 'd.json').includes('67 to 264 sentences and 1270 to 1550 words in total (about 540 to 660 seconds read aloud)'));
+  assert.match(renderPrompt({ ...base, voice: '', script: ['Isa.'], length: '600s' }, 'reels/s'), /Length: about 540 to 660 seconds/);
 });
 
 test('a typed length reaches the script, the draft check and the render', () => {

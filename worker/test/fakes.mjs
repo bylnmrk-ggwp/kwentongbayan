@@ -1,10 +1,12 @@
 // Stand-ins for the worker's dependencies, so the stages can be tested without Claude, ffmpeg or Supabase.
-import { copyFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { readRange } from '../lib/pieces.mjs';
 
 // Same contract as supabaseStore (lib/store.mjs); its real behaviour is tested in store.integration.test.mjs.
 export function memoryStore(rows = []) {
   const s = {
     rows, uploads: [], beats: 0,
+    objects: new Map(),                     // the bucket: object path -> the bytes uploaded there
     async heartbeat() { s.beats++; },
     async claim(from, to) {
       const r = rows.filter(r => from.includes(r.status)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
@@ -19,7 +21,14 @@ export function memoryStore(rows = []) {
       for (const r of stuck) Object.assign(r, { status: back[r.status], step: null });
       return stuck.length;
     },
-    async upload(objectPath, localFile, contentType) { s.uploads.push({ objectPath, localFile, contentType }); },
+    async upload(objectPath, localFile, contentType, range = null) {
+      s.uploads.push({ objectPath, localFile, contentType, ...(range && { range }) });
+      s.objects.set(objectPath, range ? readRange(localFile, range.start, range.end) : readFileSync(localFile));
+    },
+    async files(folder) {
+      return [...s.objects.keys()].filter(p => p.startsWith(`${folder}/`)).map(p => p.slice(folder.length + 1));
+    },
+    async remove(paths) { for (const p of paths) s.objects.delete(p); },
     reports: [],
     async studioReels() {
       return rows.filter(r => r.status === 'done').map(r => ({ story: r.title || r.topic, style: r.engine, length: r.length,
@@ -57,7 +66,7 @@ export function fakeClaude(write = () => {}, { code = 0, output = '{"result":"ok
 export function fakeMedia({ seconds = 35.5 } = {}) {
   const m = {
     calls: [],
-    async compress(src, dst, sec) { m.calls.push(['compress', src, dst, sec]); copyFileSync(src, dst); },
+    async compress(src, dst, ...more) { m.calls.push(['compress', src, dst, ...more]); copyFileSync(src, dst); },
     async still(src, sec, dst) { m.calls.push(['still', src, sec, dst]); writeFileSync(dst, 'jpg'); },
     async thumbnail(frame, text, dst) { m.calls.push(['thumbnail', frame, text, dst]); writeFileSync(dst, 'jpg'); },
     async duration(file) { m.calls.push(['duration', file]); return seconds; },

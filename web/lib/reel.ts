@@ -32,7 +32,7 @@ export type Reel = {
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
   folder: string | null;                               // the folder the owner put it in, or none
-  music: boolean;                                      // background music under the voice, picked on the website
+  music: boolean;                                      // background music under the voice: off for every new reel (newReel)
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -74,14 +74,16 @@ export const LENGTHS: LengthSpec[] = [
   { value: 'long', label: '~2–3 minuto', seconds: [120, 180], lines: [16, 70], scale: 4 },
 ];
 
-// Or the minutes the owner typed: 30 s to 5 minutes in half minutes, kept in seconds like '60s' and '90s' (1 and 1.5
-// minutes are those two). A longer video won't fit Supabase's 50 MB at a bitrate that still looks sharp
-// (worker/lib/media.mjs videoKbps). Typed minutes aim within 10% of the time, and take longer to make in proportion.
-export const TYPED_MINUTES = { min: 0.5, max: 5, step: 0.5 } as const;
+// Or the minutes the owner typed: 30 s or more in half minutes, kept in seconds like '60s' and '90s' (1 and 1.5
+// minutes are those two). There is no longest: a video too big for one Supabase upload goes up in pieces that the reel
+// page joins again (lib/pieces.ts). The seconds have at most 6 digits (about 277 hours) only so the database's check
+// can never overflow its number (supabase/migrations/20261216000000_reel_any_length.sql). Typed minutes aim within
+// 10% of the time, and take longer to make in proportion. The same rule as worker/lib/reel.mjs typedSeconds.
+export const TYPED_MINUTES = { min: 0.5, step: 0.5 } as const;
 const typedSeconds = (value: string): number | null => {
-  const m = /^(\d+)s$/.exec(value);
+  const m = /^(\d{2,6})s$/.exec(value);
   const s = m ? Number(m[1]) : NaN;
-  return s >= TYPED_MINUTES.min * 60 && s <= TYPED_MINUTES.max * 60 && s % (TYPED_MINUTES.step * 60) === 0 ? s : null;
+  return s >= TYPED_MINUTES.min * 60 && s % (TYPED_MINUTES.step * 60) === 0 ? s : null;
 };
 // The same numbers as worker/lib/reel.mjs typedLength.
 const typedLength = (s: number): LengthSpec => {
@@ -106,17 +108,14 @@ export const lengthOf = (value: Length | null | undefined): LengthSpec => {
   return (value && preset(value)) ?? (s !== null ? typedLength(s) : LENGTHS[0]);
 };
 
+// Every new reel is made with no background music, only the voice and its sound effects: the owner chose that for all
+// reels (2026-12-16), and adds a song from Facebook's music library when posting if they want one. Each insert into
+// reels goes through here, so none can forget it; the column stays, so reels made before keep what they had and the
+// worker still reads it (worker/lib/reel.mjs musicLine).
+export const newReel = <T extends object>(fields: T): T & { music: false } => ({ ...fields, music: false });
+
 // A single story, or a story told in episodes: Episode 1 stops at a real turn, and each next episode is made from the
 // reel page and picks up where the last one stopped.
-// Background music under the voice: the PC makes it in code to suit the story (piano for a sad family story, guitar
-// for a sad couple, suspense, hope), so nothing in it can be claimed. Off leaves the voice and sound effects alone,
-// for instance to add a song from Facebook's music library when posting.
-export const MUSIC = [
-  { value: 'on', label: 'ON: may background music' },
-  { value: 'off', label: 'OFF: boses at sound effects lang' },
-] as const;
-export const parseMusic = (value: string): boolean | null => (value === 'on' ? true : value === 'off' ? false : null);
-
 export const KINDS = [
   { value: 'single', label: 'Isang kwento' },
   { value: 'series', label: 'May episodes (Episode 1, may bitin sa dulo)' },

@@ -5,10 +5,15 @@ import { slugFor, validateDraft, validatePost, scriptPrompt, renderPrompt, linkI
 import { renderStep, later } from './progress.mjs';
 import { lastEvening, reportDue, reportPrompt, validateReport } from './report.mjs';
 import { compactPage, statsDue } from './stats.mjs';
+import { uploadVideo } from './pieces.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 // How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale).
 const RENDER_MS = 3_600_000;
+// How long Claude may take to write a script: an hour, plenty for one up to 5 minutes (scale 8); a longer reel's script
+// gets more in proportion, so a long one isn't cut off halfway.
+const SCRIPT_MS = 3_600_000;
+const scriptMs = reel => SCRIPT_MS * Math.max(1, lengthOf(reel).scale / 8);
 
 // A result is saved again after a short wait if the network drops: a reel must never stay "in progress" because
 // the one write that ends it was lost. Tests pass retryMs: [0, 0, 0].
@@ -98,7 +103,7 @@ export async function runScriptStage(reel, deps) {
     const past = await deps.store.pastStories(reel.id, reel.series).catch(e => { deps.log?.('past stories:', e.message); return []; });
     // A later episode can't be written without the ones before it, so failing to read them fails the reel.
     const earlier = reel.series && reel.episode > 1 ? await deps.store.episodes(reel.series, reel.episode) : [];
-    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source, past, earlier), { stage: 'script' });
+    const res = await claude(scriptPrompt({ ...reel, slug }, rel, source, past, earlier), { stage: 'script', timeoutMs: scriptMs(reel) });
     output = res.output ?? '';
     if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
     if (!existsSync(file)) throw new Error(`draft: Claude did not write ${rel}`);
@@ -144,12 +149,14 @@ export async function runRenderStage(reel, deps) {
     steps.mark('upload');
     const seconds = await media.duration(video);
     const upload = join(dir, 'upload.mp4'), cover = join(dir, 'cover.jpg'), thumb = join(dir, 'thumbnail.jpg');
-    await media.compress(video, upload, seconds);
+    await media.compress(video, upload);
     await media.still(video, Math.min(cover_time, Math.max(0, seconds - 0.1)), cover);
     await media.thumbnail(cover, post.thumbnail_text, thumb);
-    await store.upload(`${reel.id}/reel.mp4`, upload, 'video/mp4');
-    await store.upload(`${reel.id}/thumbnail.jpg`, thumb, 'image/jpeg');
-    await store.upload(`${reel.id}/post.md`, postMd, 'text/markdown; charset=utf-8');
+    // A dropped connection is tried again rather than failing hours of work; a long video goes up in pieces.
+    const retry = write => retrying(deps, write);
+    await uploadVideo(store, reel.id, upload, { max: deps.pieceBytes, retry });
+    await retry(() => store.upload(`${reel.id}/thumbnail.jpg`, thumb, 'image/jpeg'));
+    await retry(() => store.upload(`${reel.id}/post.md`, postMd, 'text/markdown; charset=utf-8'));
     await steps.done();
     await save(deps, reel.id, { status: 'done', step: null, duration: seconds, post, error: null });
   } catch (e) {

@@ -11,6 +11,8 @@ import { CopyButton } from '@/components/CopyButton';
 import { ActionButton } from '@/components/ActionButton';
 import { NextEpisode } from '@/components/NextEpisode';
 import { FolderPicker } from '@/components/Folders';
+import { ReelVideo, VideoDownload, VideoPlayer, type VideoSource } from '@/components/ReelVideo';
+import { PIECES_LIST, POST_KIT, THUMBNAIL, VIDEO, parsePieces, type Pieces } from '@/lib/pieces';
 import Link from 'next/link';
 import { postedToday, postingPace, type ReelStat } from '@/lib/dashboard';
 
@@ -125,39 +127,55 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
+type Bucket = ReturnType<Awaited<ReturnType<typeof createClient>>['storage']['from']>;
+const HOUR = 3600;
+
+// A video uploaded in pieces: a signed link for each, in the list's order, for the browser to download and join.
+async function piecesSource(bucket: Bucket, id: string, list: Pieces, fileName: string): Promise<VideoSource> {
+  const { data } = await bucket.createSignedUrls(list.pieces.map(p => `${id}/${p.name}`), HOUR);
+  const byPath = new Map((data ?? []).map(d => [d.path, d.signedUrl]));
+  const urls = list.pieces.map(p => byPath.get(`${id}/${p.name}`)).filter((u): u is string => !!u);
+  return { kind: 'pieces', id, urls, list, fileName };
+}
+
 async function Done({ reel }: { reel: Reel }) {
   const supabase = await createClient();
   const bucket = supabase.storage.from('reels');
   const name = reel.slug ?? 'kwentong-bayan';
   const signed = (path: string, download?: string) =>
-    bucket.createSignedUrl(`${reel.id}/${path}`, 3600, download ? { download } : undefined).then(r => r.data?.signedUrl);
-  const [video, thumb, videoFile, thumbFile, postFile] = await Promise.all([
-    signed('reel.mp4'), signed('thumbnail.jpg'),
-    signed('reel.mp4', `${name}.mp4`), signed('thumbnail.jpg', `${name}-thumbnail.jpg`), signed('post.md', `${name}-post.md`),
+    bucket.createSignedUrl(`${reel.id}/${path}`, HOUR, download ? { download } : undefined).then(r => r.data?.signedUrl);
+  // The list of pieces is there only for a video too big for one upload; every other reel has one reel.mp4.
+  const pieces = bucket.download(`${reel.id}/${PIECES_LIST}`).then(async r => (r.data ? parsePieces(await r.data.text()) : null));
+  const [video, thumb, videoFile, thumbFile, postFile, list] = await Promise.all([
+    signed(VIDEO), signed(THUMBNAIL),
+    signed(VIDEO, `${name}.mp4`), signed(THUMBNAIL, `${name}-thumbnail.jpg`), signed(POST_KIT, `${name}-post.md`), pieces,
   ]);
+  const source: VideoSource = list ? await piecesSource(bucket, reel.id, list, `${name}.mp4`)
+    : { kind: 'whole', play: video, download: videoFile };
   const post = reel.post;
   const tags = post?.hashtags.join(' ') ?? '';
 
   return (
     <div className="space-y-6">
-      <div className="grid max-w-2xl grid-cols-2 gap-3 sm:gap-4">
-        <figure className="space-y-2">
-          <video src={video} controls playsInline preload="metadata" poster={thumb}
-            className="aspect-[9/16] w-full rounded-xl bg-black object-contain" />
-          <figcaption className="text-xs text-cream/50">Video{reel.duration ? ` · ${Math.round(reel.duration)} s` : ''}</figcaption>
-        </figure>
-        <figure className="space-y-2">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing */}
-          <img src={thumb} alt={`Thumbnail: ${post?.thumbnail_text ?? ''}`} className="aspect-[9/16] w-full rounded-xl object-cover" />
-          <figcaption className="text-xs text-cream/50">Thumbnail (cover)</figcaption>
-        </figure>
-      </div>
+      <ReelVideo source={source}>
+        <div className="grid max-w-2xl grid-cols-2 gap-3 sm:gap-4">
+          <figure className="space-y-2">
+            <VideoPlayer poster={thumb} />
+            <figcaption className="text-xs text-cream/50">Video{reel.duration ? ` · ${Math.round(reel.duration)} s` : ''}</figcaption>
+          </figure>
+          <figure className="space-y-2">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing */}
+            <img src={thumb} alt={`Thumbnail: ${post?.thumbnail_text ?? ''}`} className="aspect-[9/16] w-full rounded-xl object-cover" />
+            <figcaption className="text-xs text-cream/50">Thumbnail (cover)</figcaption>
+          </figure>
+        </div>
 
-      <div className="grid gap-3 sm:flex sm:flex-wrap">
-        <a href={videoFile} className="btn-gold">⬇ Download video</a>
-        <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
-        <a href={postFile} className="btn-ghost">⬇ Download post kit</a>
-      </div>
+        <div className="grid gap-3 sm:flex sm:flex-wrap">
+          <VideoDownload />
+          <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
+          <a href={postFile} className="btn-ghost">⬇ Download post kit</a>
+        </div>
+      </ReelVideo>
       <Suspense fallback={null}>
         <PostingPace />
       </Suspense>

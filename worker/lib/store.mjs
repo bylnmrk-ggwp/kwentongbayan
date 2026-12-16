@@ -2,6 +2,7 @@
 // is limited to the owner's reels by hand. A reel from any other account never reaches Claude, which runs with full
 // rights on this PC.
 import { readFileSync } from 'node:fs';
+import { readRange } from './pieces.mjs';
 
 const must = ({ data, error }, what) => {
   if (error) throw new Error(`${what}: ${error.message}`);
@@ -96,8 +97,20 @@ export function supabaseStore(db, { owner } = {}) {
       must(await db.from('page_stats').update({ reels: null }).eq('owner', owner).lt('taken_at', old).not('reels', 'is', null), 'saveStats prune');
     },
 
-    async upload(objectPath, localFile, contentType) {
-      must(await db.storage.from('reels').upload(objectPath, readFileSync(localFile), { contentType, upsert: true }), `upload ${objectPath}`);
+    // A whole file, or with `range` only bytes [start, end) of it: one piece of a video too big for one upload
+    // (lib/pieces.mjs). A re-upload on a retry overwrites.
+    async upload(objectPath, localFile, contentType, range = null) {
+      const body = range ? readRange(localFile, range.start, range.end) : readFileSync(localFile);
+      must(await db.storage.from('reels').upload(objectPath, body, { contentType, upsert: true }), `upload ${objectPath}`);
+    },
+
+    // The names of the files in a reel's folder, so a new upload can clear out what an earlier one left.
+    async files(folder) {
+      return must(await db.storage.from('reels').list(folder, { limit: 1000 }), `list ${folder}`).map(f => f.name);
+    },
+
+    async remove(paths) {
+      must(await db.storage.from('reels').remove(paths), `remove ${paths.join(', ')}`);
     },
   };
 }

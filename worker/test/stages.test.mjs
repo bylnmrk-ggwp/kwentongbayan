@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
 import { runScriptStage, runRenderStage, runReportStage, tick } from '../lib/stages.mjs';
 import { memoryStore, fakeClaude, fakeMedia } from './fakes.mjs';
 
@@ -414,8 +415,8 @@ test('script stage: if the earlier episodes cannot be read, the reel fails inste
   assert.equal(claude.prompts.length, 0);
 });
 
-test('render stage: a longer reel gets more time to make and is shrunk for its length', async () => {
-  for (const [length, minutes] of [[undefined, 60], ['long', 240]]) {
+test('render stage: a longer reel gets more time to make, and every reel keeps the full picture quality', async () => {
+  for (const [length, minutes] of [[undefined, 60], ['long', 240], ['3600s', 5760]]) {
     const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, length })]);
     const opts = [];
     const claude = async (prompt, o) => { opts.push(o); writeRender()(); return { code: 0, output: '' }; };
@@ -423,7 +424,58 @@ test('render stage: a longer reel gets more time to make and is shrunk for its l
     await runRenderStage(store.rows[0], { store, claude, media, root });
     assert.equal(store.rows[0].status, 'done', store.rows[0].error);
     assert.equal(opts[0].timeoutMs, minutes * 60_000, length ?? 'short');
-    assert.equal(media.calls.find(c => c[0] === 'compress')[3], 150, 'compress is told how long the reel is');
+    assert.deepEqual(media.calls.find(c => c[0] === 'compress').slice(3), [], 'no length to squeeze the video to');
+  }
+});
+
+test('script stage: a script for a reel past 5 minutes gets more time to be written, in proportion', async () => {
+  for (const [length, minutes] of [[undefined, 60], ['long', 60], ['300s', 60], ['600s', 120], ['3600s', 720]]) {
+    const store = memoryStore([reelRow({ length })]);
+    const opts = [];
+    const claude = async (prompt, o) => { opts.push(o); return { code: 1, output: '' }; };
+    await runScriptStage(store.rows[0], { store, claude, root });
+    assert.equal(opts[0].timeoutMs, minutes * 60_000, length ?? 'short');
+  }
+});
+
+const renderBig = bytes => () => {
+  writeRender()();
+  writeFileSync(join(root, 'reels', 'alamat-ng-pinya-abcdef', 'alamat-ng-pinya-abcdef.mp4'), bytes);
+};
+
+test('render stage: a video too big for one upload goes up in pieces and their list, byte for byte', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const bytes = randomBytes(1000);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderBig(bytes)), media: fakeMedia(), root, pieceBytes: 400 });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.deepEqual([...store.objects.keys()].sort(), ['post.md', 'reel.mp4.000', 'reel.mp4.001', 'reel.mp4.002', 'reel.mp4.json', 'thumbnail.jpg']
+    .map(n => `${ID}/${n}`));
+  const list = JSON.parse(store.objects.get(`${ID}/reel.mp4.json`));
+  assert.deepEqual(list, { size: 1000, pieces: [{ name: 'reel.mp4.000', size: 400 }, { name: 'reel.mp4.001', size: 400 }, { name: 'reel.mp4.002', size: 200 }] });
+  assert.deepEqual(Buffer.concat(list.pieces.map(p => store.objects.get(`${ID}/${p.name}`))), bytes);
+});
+
+test("render stage: a retry's smaller video leaves none of the earlier try's pieces behind", async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderBig(randomBytes(1000))), media: fakeMedia(), root, pieceBytes: 400 });
+  store.rows[0].status = 'rendering';
+  const small = randomBytes(300);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderBig(small)), media: fakeMedia(), root, pieceBytes: 400 });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.deepEqual([...store.objects.keys()].sort(), [`${ID}/post.md`, `${ID}/reel.mp4`, `${ID}/thumbnail.jpg`]);
+  assert.deepEqual(store.objects.get(`${ID}/reel.mp4`), small);
+});
+
+test('render stage: an upload the network drops is tried again; one that keeps failing fails the reel', async () => {
+  for (const [drops, status] of [[2, 'done'], [9, 'failed']]) {
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+    const upload = store.upload;
+    let left = drops;
+    store.upload = async (...args) => { if (args[0].endsWith('.001') && left-- > 0) throw new Error('upload: fetch failed'); return upload(...args); };
+    await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderBig(randomBytes(1000))), media: fakeMedia(), root,
+      pieceBytes: 400, retryMs: [0, 0, 0] });
+    assert.equal(store.rows[0].status, status, store.rows[0].error);
+    if (status === 'failed') assert.match(store.rows[0].error, /fetch failed/);
   }
 });
 

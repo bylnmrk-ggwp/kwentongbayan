@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { compress, still, duration, thumbnail, measureThumbnail, WATERMARK, videoKbps } from '../lib/media.mjs';
+import { compress, still, duration, thumbnail, measureThumbnail, WATERMARK, VIDEO_KBPS } from '../lib/media.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'kb-media-'));
 const src = join(dir, 'src.mp4');
@@ -88,20 +88,12 @@ test('a short title stays big', async () => {
   assert.equal(m.fontSize, 150);
 });
 
-test('a short reel keeps the full bitrate; a long one gets less, so it stays under the 50 MB upload limit', () => {
-  assert.equal(videoKbps(35), 3500);
-  assert.equal(videoKbps(90), 3500);
-  for (const s of [100, 150, 180, 240]) {
-    const kbps = videoKbps(s);
-    assert.ok(kbps < 3500, `${s} s`);
-    assert.ok(((kbps + 128) * 1000 / 8) * s <= 45e6, `${s} s fits in 45 MB`);
-  }
-  assert.equal(videoKbps(180), 1872);
-});
-
-test('compress shrinks a long reel to the bitrate its length allows', async () => {
-  const out = join(dir, 'long.mp4');
-  await compress(src, out, 3 * 100);                // 3 s of test video, sized as if it ran 300 s
-  const bits = statSync(out).size * 8;
-  assert.ok(bits / 3 < 1.6 * (videoKbps(300) + 128) * 1000, `${Math.round(bits / 3000)} kbps`);
+test('every reel gets the full bitrate, however long: a video too big for one upload goes up in pieces instead', async () => {
+  assert.equal(VIDEO_KBPS, 3500);
+  assert.equal(compress.length, 2, 'compress is not told the length, so nothing squeezes a long reel');
+  const out = join(dir, 'full.mp4');
+  await compress(src, out);
+  const kbps = statSync(out).size * 8 / 3 / 1000;
+  // The old squeeze gave a 5-minute reel about 1070k; the full bitrate is about 3500k plus the 128k sound.
+  assert.ok(kbps > 2500 && kbps < 1.6 * (VIDEO_KBPS + 128), `${Math.round(kbps)} kbps`);
 });

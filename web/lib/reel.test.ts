@@ -1,7 +1,8 @@
 // node --test lib/reel.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, wordCount, MUSIC, parseMusic, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX } from './reel.ts';
+import { readFileSync } from 'node:fs';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX } from './reel.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -209,23 +210,33 @@ test("a character's voice tag is not a spoken word", () => {
   assert.equal(wordCount(['Sabi niya [raw] totoo.']), 4, 'only a tag at the start of a line is a voice tag');
 });
 
-test('background music is on or off, and anything else is not a choice', () => {
-  assert.deepEqual(MUSIC.map(m => m.value), ['on', 'off']);
-  assert.equal(parseMusic('on'), true);
-  assert.equal(parseMusic('off'), false);
-  assert.equal(parseMusic(''), null);
-  assert.equal(parseMusic('yes'), null);
+test('every new reel is made with no background music', () => {
+  assert.deepEqual(newReel({ topic: 'Alamat ng Pinya', length: 'short' }), { topic: 'Alamat ng Pinya', length: 'short', music: false });
+  assert.equal(newReel({ topic: 'T', music: true }).music, false, 'even a copy of a reel that had music');
 });
 
-test('the owner can type the minutes: 30 s to 5 minutes in half minutes, kept as seconds like 60s and 90s', () => {
+test('every insert into reels on the website goes through newReel, so none is made with music', () => {
+  const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
+  const inserts = actions.match(/from\('reels'\)\s*\.insert\(/g) ?? [];
+  const wrapped = actions.match(/from\('reels'\)\s*\.insert\(newReel\(/g) ?? [];
+  assert.ok(inserts.length >= 2, 'createReel and the report suggestions (queueReel), and the next episode');
+  assert.equal(wrapped.length, inserts.length);
+  assert.doesNotMatch(actions, /music:\s*(true|reel\.music|parseMusic)/);
+});
+
+test('the owner can type the minutes: 30 s or more in half minutes, with no longest, kept as seconds like 60s and 90s', () => {
   assert.equal(minutesLength(2.5), '150s');
   assert.equal(minutesLength(0.5), '30s');
   assert.equal(minutesLength(5), '300s');
+  assert.equal(minutesLength(5.5), '330s', 'past the old 5-minute limit');
+  assert.equal(minutesLength(60), '3600s');
+  assert.equal(minutesLength(16666.5), '999990s', 'the most the database can hold, about 277 hours');
   assert.equal(minutesLength(1), '60s', 'one minute is the ~1 minuto choice');
-  for (const bad of [0, 0.25, 5.5, 2.4, NaN, -1]) assert.equal(minutesLength(bad), null, String(bad));
-  for (const ok of ['short', '60s', '90s', 'long', '30s', '150s', '300s']) assert.equal(parseLength(ok), ok);
-  for (const bad of ['', '20s', '45s', '330s', '150', '2.5m', 'custom']) assert.equal(parseLength(bad), null, bad);
+  for (const bad of [0, 0.25, 2.4, 10.25, NaN, -1, Infinity, 16667, 1e21]) assert.equal(minutesLength(bad), null, String(bad));
+  for (const ok of ['short', '60s', '90s', 'long', '30s', '150s', '300s', '330s', '1800s', '999990s']) assert.equal(parseLength(ok), ok);
+  for (const bad of ['', '20s', '45s', '315s', '0s', '1000020s', '150', '2.5m', 'custom', '-60s', '1e3s']) assert.equal(parseLength(bad), null, bad);
   assert.equal(lengthMinutes('150s'), 2.5);
+  assert.equal(lengthMinutes('600s'), 10);
   assert.equal(lengthMinutes('short'), null, 'a choice from the list is not typed minutes');
   assert.equal(lengthMinutes('60s'), null);
 });
@@ -239,4 +250,13 @@ test('typed minutes get their own seconds, lines and making time; the list keeps
   assert.throws(() => cleanScript(Array(100).fill('x'), 'long'), /16 to 70 lines/);
   assert.equal(renderProgress(null, null, 0, '300s').minutesLeft, renderProgress(null, null, 0, 'short').minutesLeft * 8);
   assert.deepEqual(['short', 'long', '150s', '300s'].map(l => makingMinutes(l as never)), [20, 80, 80, 160]);
+});
+
+test('a reel longer than 5 minutes gets lines, time and making time in proportion, the same numbers as the worker', () => {
+  assert.deepEqual(lengthOf('600s'), { value: '600s', label: '~10 minuto', seconds: [540, 660], lines: [67, 264], scale: 16 });
+  assert.deepEqual(lengthOf('3600s'), { value: '3600s', label: '~60 minuto', seconds: [3240, 3960], lines: [405, 1584], scale: 96 });
+  assert.equal(cleanScript(Array(250).fill('x'), '600s').length, 250);
+  assert.throws(() => cleanScript(Array(250).fill('x'), '300s'), /33 to 132 lines/);
+  assert.equal(makingMinutes('600s'), 320);
+  assert.equal(renderProgress(null, null, 0, '3600s').minutesLeft, 20 * 96);
 });
