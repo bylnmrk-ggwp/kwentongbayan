@@ -31,6 +31,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything but Next's own files and the public brand images (link previews must load without signing in).
-  matcher: ['/((?!_next/static|_next/image|logo\\.png|icon\\.png|apple-icon\\.png|opengraph-image).*)'],
+  // Everything but Next's own files, the public brand images (link previews must load without signing in), and the
+  // service worker and app manifest, which the browser fetches on its own, without the session (app/manifest.ts,
+  // public/sw.js).
+  matcher: ['/((?!_next/static|_next/image|logo\\.png|icon\\.png|apple-icon\\.png|opengraph-image|sw\\.js|manifest\\.webmanifest).*)'],
 };

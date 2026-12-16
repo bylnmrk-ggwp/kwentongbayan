@@ -21,6 +21,12 @@ Sign in with your email and password (change the password under **Account**). Th
 3. **Watch it being made**: the reel page shows each step (voice, animation, drawing the video, titles, logo and upload), a progress bar and about how long is left, and moves on by itself; the reels list shows a thin bar.
 4. **Download**: about 15 to 45 minutes later you get the video, the thumbnail, 3 titles, the caption and the hashtags, each with a copy button. The video carries the channel logo, see-through, at the top centre, so a copy re-uploaded by someone else still shows it is Kwentong Bayan's (`brand/kwentong-bayan-logo.png`; size and placement in `WATERMARK`, `worker/lib/media.mjs`).
 
+**On your phone** (Android, Chrome):
+
+- **Abiso sa phone.** Tap **I-on ang abiso sa phone** (once, on the reel list or under **Account**) and allow notifications. Your phone then tells you when a script is ready to approve, when a video is done, and when a reel fails, even with the studio closed; tapping one opens the reel. **Subukan ang abiso** sends a test. Each phone or browser is turned on separately.
+- **I-share sa Facebook.** On a finished reel, this hands the video straight to your phone's share sheet: pick Facebook (or Reels). The caption and hashtags are copied first, so you only paste them. On a computer the button isn't there; use **Download video**.
+- **Storage.** The free Supabase plan holds 1 GB, about 35 minutes of video. Once you have downloaded or shared a video, your PC takes it out of the cloud after 7 days (pick 3, 7, 14, 30 days or **Huwag burahin** under **Account**). The thumbnail, caption and script stay, and the PC keeps its copy in `reels/<name>/`: **Ibalik ang video** on the reel's page puts it back. A video you never downloaded or shared is never removed. The reel list shows how much is used, with a warning from 80%.
+
 **Your PC must be on.** The website runs on Vercel and keeps your reels in Supabase, but the reels themselves are made on this PC (Claude Code, Voicebox, ffmpeg, Chrome). The studio shows **PC online** or **PC offline, last seen …**. Reels you queue while it's off wait and start when it's back. Keep Voicebox open too.
 
 The worker that makes them starts by itself, with no window, every time you sign in to Windows (after a restart or after turning the PC on). Every 5 minutes Windows also checks it is still running and starts it again if it has stopped. The Tagalog voice below works the same way.
@@ -30,13 +36,15 @@ powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1           # 
 powershell -ExecutionPolicy Bypass -File worker\install-startup.ps1 -Remove   # stop starting it
 ```
 
+**Phone notifications need a key pair on the PC**, made once: `cd worker`, `node scripts/vapid.mjs`, and paste the two lines it prints into `worker\.env`, then restart the worker. The worker publishes the public key for the website itself, so nothing else changes. Without the keys the worker runs as before and logs `no VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY in worker/.env: no phone notifications`. New keys mean each phone turns notifications on again (the website does it by itself when the studio next opens there).
+
 To see what it's doing, open `worker\worker.log`. Only one worker runs at a time: to run it in a window instead, first run `install-startup.ps1 -Remove`, then double-click `worker\start.cmd`. A second copy refuses to start, and the logon task takes over again a minute after the other one stops. The worker only ever takes reels from your own account (`OWNER_ID` in `worker\.env`).
 
 **Where the keys live** (never in git; this repo is public):
 
 | File | Holds |
 |---|---|
-| `worker\.env` | Supabase URL and **secret key**. Only the worker on this PC uses it |
+| `worker\.env` | Supabase URL and **secret key**, and the VAPID keys for phone notifications (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, optional `VAPID_SUBJECT`). Only the worker on this PC uses it |
 | `web\.env.local` | Supabase URL and publishable key, for running the website locally. The same two values are set on Vercel |
 | `.env.local` | Supabase database password, for `supabase db push` |
 

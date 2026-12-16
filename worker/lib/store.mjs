@@ -112,5 +112,60 @@ export function supabaseStore(db, { owner } = {}) {
     async remove(paths) {
       must(await db.storage.from('reels').remove(paths), `remove ${paths.join(', ')}`);
     },
+
+    // --- Phone notifications (lib/notify.mjs) ---
+
+    // The VAPID public key this PC signs its pushes with, for the website to subscribe phones with; null: no pushes.
+    async publishPushKey(key) {
+      must(await db.from('worker_status').update({ push_key: key }).eq('id', 1), 'publishPushKey');
+    },
+
+    // What a notification about a reel names it by.
+    async reelTitle(id) {
+      const rows = must(await reels().select('title,topic,episode').eq('id', id).eq('owner', owner).limit(1), 'reelTitle');
+      return rows[0] ?? null;
+    },
+
+    // Every phone (browser) of the owner's that turned notifications on.
+    async pushSubscriptions() {
+      return must(await db.from('push_subscriptions').select('endpoint,p256dh,auth,test_requested_at').eq('owner', owner),
+        'pushSubscriptions');
+    },
+
+    // A phone that turned notifications off, or a test sent: by endpoint, the push service's address for the phone.
+    async dropPushSubscription(endpoint) {
+      must(await db.from('push_subscriptions').delete().eq('owner', owner).eq('endpoint', endpoint), 'dropPushSubscription');
+    },
+    async clearPushTest(endpoint) {
+      must(await db.from('push_subscriptions').update({ test_requested_at: null }).eq('owner', owner).eq('endpoint', endpoint),
+        'clearPushTest');
+    },
+
+    // --- Storage cleanup (lib/cleanup.mjs) ---
+
+    // How many days after a download the video leaves the bucket: undefined when the owner never picked (the default),
+    // null for "huwag burahin".
+    async keepVideoDays() {
+      const rows = must(await db.from('studio_settings').select('keep_video_days').eq('owner', owner).limit(1), 'keepVideoDays');
+      return rows.length ? rows[0].keep_video_days : undefined;
+    },
+
+    // Finished reels whose video is still in the bucket and was downloaded or shared before `before`.
+    async downloadedVideos(before) {
+      return must(await reels().select('id,slug,status,downloaded_at,video_removed_at,restore_requested_at').eq('owner', owner)
+        .eq('status', 'done').lt('downloaded_at', before).is('video_removed_at', null).is('restore_requested_at', null)
+        .order('downloaded_at').limit(100), 'downloadedVideos');
+    },
+
+    // Reels whose video the owner asked to have back ("Ibalik ang video").
+    async restoreRequests() {
+      return must(await reels().select('id,slug,status,video_removed_at,restore_requested_at').eq('owner', owner)
+        .not('restore_requested_at', 'is', null).order('restore_requested_at').limit(20), 'restoreRequests');
+    },
+
+    // Whether a reel is still there (the owner may delete it while its video goes back up).
+    async reelExists(id) {
+      return must(await reels().select('id').eq('id', id).eq('owner', owner).limit(1), 'reelExists').length > 0;
+    },
   };
 }
