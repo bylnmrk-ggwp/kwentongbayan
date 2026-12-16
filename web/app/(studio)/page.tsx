@@ -6,6 +6,8 @@ import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { NewReelForm } from '@/components/NewReelForm';
 import { ReelBrowser, type Found, type ListedReel } from '@/components/ReelBrowser';
+import { PushPrompt } from '@/components/PushToggle';
+import { StorageLine } from '@/components/Storage';
 
 const LISTED = 'id,created_at,topic,title,engine,status,post,duration,step,step_times,length,episode,folder,own_script';
 
@@ -57,10 +59,22 @@ async function Studio({ searchParams }: { searchParams: PageProps<'/'>['searchPa
   return (
     <>
       <PcStatus />
+      <Suspense fallback={null}><PhoneBar /></Suspense>
       <NewReelForm defaultVoice={process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? ''} startOpen={(placedRows ?? []).length === 0} />
       <ReelBrowser current={current} folders={folders} reels={reels} placed={(placedRows ?? []).map(r => r.folder)} thumbs={thumbs}
         found={found} />
       {shown.some(r => WORKING.includes(r.status)) && <AutoRefresh />}
+    </>
+  );
+}
+
+// Under the PC's status: how full the cloud storage is, and once, the offer of phone notifications.
+async function PhoneBar() {
+  const { data } = await (await createClient()).from('worker_status').select('push_key').maybeSingle();
+  return (
+    <>
+      <StorageLine />
+      <PushPrompt pushKey={data?.push_key ?? null} />
     </>
   );
 }

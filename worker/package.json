@@ -5,10 +5,11 @@
   "description": "Runs on the owner's PC: takes reels queued on the website, makes them with Claude Code and uploads them.",
   "scripts": {
     "start": "node --env-file=.env index.mjs",
-    "test": "node --test test/reel.test.mjs test/pieces.test.mjs test/stages.test.mjs test/lock.test.mjs test/claude.test.mjs test/progress.test.mjs test/listen.test.mjs test/media.test.mjs test/report.test.mjs test/facebook.test.mjs test/env.test.mjs test/stats.test.mjs",
-    "test:db": "node --env-file=.env --test test/rls.integration.test.mjs test/store.integration.test.mjs"
+    "test": "node --test test/reel.test.mjs test/pieces.test.mjs test/stages.test.mjs test/lock.test.mjs test/claude.test.mjs test/progress.test.mjs test/listen.test.mjs test/media.test.mjs test/report.test.mjs test/facebook.test.mjs test/env.test.mjs test/stats.test.mjs test/notify.test.mjs test/cleanup.test.mjs",
+    "test:db": "node --env-file=.env --test test/rls.integration.test.mjs test/store.integration.test.mjs test/phone-rls.integration.test.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0"
+    "@supabase/supabase-js": "^2.120.0",
+    "web-push": "^4.0.0"
   }
 }

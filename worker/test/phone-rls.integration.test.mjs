@@ -1,0 +1,103 @@
+// Row-level security for phone notifications and the storage cleanup, against the real Supabase project, once
+// supabase/migrations/20261216100000_push_notifications.sql and 20261216110000_video_cleanup.sql are applied.
+//   node --env-file=.env --test test/phone-rls.integration.test.mjs
+// Creates two throwaway users (A and B) and deletes them afterwards.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
+
+const { SUPABASE_URL: URL, SUPABASE_SECRET_KEY: SECRET } = process.env;
+const skip = !URL || !SECRET ? 'SUPABASE_URL / SUPABASE_SECRET_KEY not set' : false;
+const opts = { auth: { persistSession: false, autoRefreshToken: false } };
+let admin, publishable, A, B;
+
+async function makeUser(tag) {
+  const email = `push-${tag}-${randomBytes(4).toString('hex')}@example.com`;
+  const password = randomBytes(18).toString('base64url');
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  assert.ifError(error);
+  const client = createClient(URL, publishable, opts);
+  assert.ifError((await client.auth.signInWithPassword({ email, password })).error);
+  return { id: data.user.id, client };
+}
+
+before(async () => {
+  if (skip) return;
+  admin = createClient(URL, SECRET, opts);
+  publishable = readFileSync(new globalThis.URL('../../web/.env.local', import.meta.url), 'utf8')
+    .match(/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=(.+)/)[1].trim();
+  A = await makeUser('a');
+  B = await makeUser('b');
+});
+
+after(async () => {
+  if (skip) return;
+  for (const u of [A, B]) if (u) await admin.auth.admin.deleteUser(u.id);    // cascades to their rows
+});
+
+const sub = n => ({ endpoint: `https://fcm.googleapis.com/fcm/send/rls-${n}-${randomBytes(4).toString('hex')}`, p256dh: 'BKey', auth: 'auth' });
+
+test("a phone's subscription is its owner's: another user can't read, delete or test it", { skip }, async () => {
+  const mine = sub(1);
+  const made = await A.client.from('push_subscriptions').insert(mine).select('owner,endpoint').single();
+  assert.ifError(made.error);
+  assert.equal(made.data.owner, A.id);
+  assert.equal((await B.client.from('push_subscriptions').select('*').eq('endpoint', mine.endpoint)).data.length, 0);
+  await B.client.from('push_subscriptions').delete().eq('endpoint', mine.endpoint);
+  await B.client.from('push_subscriptions').update({ test_requested_at: new Date().toISOString() }).eq('endpoint', mine.endpoint);
+  const still = await admin.from('push_subscriptions').select('test_requested_at').eq('endpoint', mine.endpoint).single();
+  assert.equal(still.data.test_requested_at, null);
+  // B can't put a subscription under A's name either.
+  assert.ok((await B.client.from('push_subscriptions').insert({ ...sub(2), owner: A.id })).error);
+});
+
+test('the owner may ask for a test and delete a phone, but not change its address or keys', { skip }, async () => {
+  const mine = sub(3);
+  assert.ifError((await A.client.from('push_subscriptions').insert(mine)).error);
+  assert.ifError((await A.client.from('push_subscriptions').update({ test_requested_at: new Date().toISOString() }).eq('endpoint', mine.endpoint)).error);
+  assert.ok((await A.client.from('push_subscriptions').update({ endpoint: 'https://evil.example/x' }).eq('endpoint', mine.endpoint)).error);
+  assert.ok((await A.client.from('push_subscriptions').insert({ ...sub(4), endpoint: 'http://not-https.example/' })).error);
+  const del = await A.client.from('push_subscriptions').delete().eq('endpoint', mine.endpoint).select();
+  assert.ifError(del.error);
+  assert.equal(del.data.length, 1);
+});
+
+test('the anonymous role sees no subscriptions or settings', { skip }, async () => {
+  const anon = createClient(URL, publishable, opts);
+  assert.equal(((await anon.from('push_subscriptions').select('*')).data ?? []).length, 0);
+  assert.equal(((await anon.from('studio_settings').select('*')).data ?? []).length, 0);
+});
+
+test("settings are the owner's own: one row, upserted; another user can't read or change it", { skip }, async () => {
+  const set = await A.client.from('studio_settings').upsert({ keep_video_days: 14 }, { onConflict: 'owner' }).select().single();
+  assert.ifError(set.error);
+  assert.equal(set.data.owner, A.id);
+  const never = await A.client.from('studio_settings').upsert({ keep_video_days: null }, { onConflict: 'owner' }).select().single();
+  assert.ifError(never.error);
+  assert.equal(never.data.keep_video_days, null);
+  assert.equal((await B.client.from('studio_settings').select('*').eq('owner', A.id)).data.length, 0);
+  await B.client.from('studio_settings').update({ keep_video_days: 1 }).eq('owner', A.id);
+  assert.equal((await admin.from('studio_settings').select('keep_video_days').eq('owner', A.id).single()).data.keep_video_days, null);
+  assert.equal((await A.client.from('studio_settings').upsert({ keep_video_days: 0 }, { onConflict: 'owner' })).error?.code, '23514');
+});
+
+test('storage_used counts the bucket for a signed-in user, and nothing for anyone else', { skip }, async () => {
+  const used = await A.client.rpc('storage_used');
+  assert.ifError(used.error);
+  assert.ok(Number.isInteger(Number(used.data)) && Number(used.data) >= 0, String(used.data));
+  const anon = await createClient(URL, publishable, opts).rpc('storage_used');
+  assert.ok(anon.error, 'anon must not call storage_used');
+});
+
+test('the website may mark a reel downloaded and ask for its video back', { skip }, async () => {
+  const reel = await A.client.from('reels').insert({ topic: 't', engine: 'stick-figure', voice: 'v' }).select('id').single();
+  assert.ifError(reel.error);
+  const now = new Date().toISOString();
+  const upd = await A.client.from('reels').update({ downloaded_at: now, restore_requested_at: now }).eq('id', reel.data.id)
+    .select('downloaded_at,restore_requested_at').single();
+  assert.ifError(upd.error);
+  assert.ok(upd.data.downloaded_at && upd.data.restore_requested_at);
+  assert.equal((await B.client.from('reels').update({ downloaded_at: now }).eq('id', reel.data.id).select()).data.length, 0);
+});

@@ -9,10 +9,15 @@ export type VideoSource =
   | { kind: 'whole'; play?: string; download?: string }
   | { kind: 'pieces'; id: string; urls: string[]; list: Pieces; fileName: string };
 
-type Video = { play?: string; download?: string; fileName?: string; got?: number; total?: number; failed?: boolean; retry?: () => void };
+type Video = { play?: string; download?: string; fileName?: string; got?: number; total?: number; failed?: boolean; retry?: () => void;
+  blob?: Blob; saved?: () => void };
 const VideoContext = createContext<Video>({});
 
-type Joined = { url?: string; got: number; failed?: boolean };
+// The video as the share button (ShareButton.tsx) needs it: the joined pieces' blob, when there are pieces, and
+// `saved`, to say the owner downloaded or shared it (the storage cleanup counts from then).
+export const useReelVideo = () => useContext(VideoContext);
+
+type Joined = { url?: string; got: number; failed?: boolean; blob?: Blob };
 
 // Downloads and joins the pieces once per reel: a page refresh that signs new links doesn't start it over. The joined
 // video's link is let go when the page closes or the reel changes, so the browser frees its memory.
@@ -37,7 +42,7 @@ function useJoined(source: VideoSource): Joined & { retry: () => void } {
     fetchPieces(p.urls, p.list, { signal: stop.signal, onBytes }).then(video => {
       url = URL.createObjectURL(video);
       if (gone) URL.revokeObjectURL(url);
-      else setJoined({ url, got: p.list.size });
+      else setJoined({ url, got: p.list.size, blob: video });
     }, () => {
       if (!gone) setJoined(j => ({ ...j, failed: true }));
     });
@@ -50,13 +55,15 @@ function useJoined(source: VideoSource): Joined & { retry: () => void } {
   return { ...joined, retry: () => { setJoined({ got: 0 }); setAttempt(a => a + 1); } };
 }
 
-// Holds the reel's video for the player and the download button inside it.
-export function ReelVideo({ source, children }: { source: VideoSource; children: ReactNode }) {
+// Holds the reel's video for the player and the download button inside it. `onSaved` runs when the owner downloads
+// or shares the video.
+export function ReelVideo({ source, children, onSaved }: { source: VideoSource; children: ReactNode; onSaved?: () => unknown }) {
   const joined = useJoined(source);
+  const saved = onSaved && (() => { void Promise.resolve(onSaved()).catch(() => {}); });
   const value: Video = source.kind === 'whole'
-    ? { play: source.play, download: source.download }
+    ? { play: source.play, download: source.download, saved }
     : { play: joined.url, download: joined.url, fileName: source.fileName, got: joined.got, total: source.list.size,
-      failed: joined.failed, retry: joined.retry };
+      failed: joined.failed, retry: joined.retry, blob: joined.blob, saved };
   return <VideoContext.Provider value={value}>{children}</VideoContext.Provider>;
 }
 
@@ -100,7 +107,7 @@ export function VideoPlayer({ poster }: { poster?: string }) {
 
 export function VideoDownload() {
   const v = useContext(VideoContext);
-  if (v.download || v.total === undefined) return <a href={v.download} download={v.fileName} className="btn-gold">⬇ Download video</a>;
+  if (v.download || v.total === undefined) return <a href={v.download} download={v.fileName} onClick={v.saved} className="btn-gold">⬇ Download video</a>;
   return (
     <span aria-disabled="true" className="btn-gold cursor-wait opacity-50">
       ⬇ Download video {v.failed ? '' : '(hinihintay…)'}
