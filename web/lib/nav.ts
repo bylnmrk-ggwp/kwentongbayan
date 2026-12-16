@@ -3,7 +3,7 @@
 export const NAV = [
   { href: '/', label: 'Mga reel', icon: '🎬' },
   { href: '/dashboard', label: 'Dashboard', icon: '📊' },
-  { href: '/account', label: 'Account', icon: '👤' },
+  { href: '/account', label: 'Settings', icon: '⚙️' },
 ] as const;
 
 // Whether the sidebar marks this page as the one open: its own path and the pages under it. "Mga reel" also covers

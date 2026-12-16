@@ -6,16 +6,20 @@ import { PushToggle } from '@/components/PushToggle';
 import { StorageCard } from '@/components/Storage';
 import { PasswordForm } from './PasswordForm';
 
-export const metadata: Metadata = { title: 'Account' };
+export const metadata: Metadata = { title: 'Settings' };
 
+// Settings: the account (email, password), phone notifications, and where the videos are kept (the PC and the cloud).
 export default function AccountPage() {
   return (
     <div className="max-w-md space-y-6">
-      <h1 className="font-serif text-2xl font-bold text-gold">Account</h1>
-      <Suspense fallback={null}><SignedInAs /></Suspense>
+      <h1 className="font-serif text-2xl font-bold text-gold">Settings</h1>
+      <section className="space-y-3" aria-labelledby="account-title">
+        <h2 id="account-title" className="font-serif text-lg font-bold text-gold"><span aria-hidden="true">👤 </span>Account</h2>
+        <Suspense fallback={null}><SignedInAs /></Suspense>
+        <PasswordForm />
+      </section>
       <Suspense fallback={null}><PhoneNotifications /></Suspense>
       <Suspense fallback={null}><StorageCard /></Suspense>
-      <PasswordForm />
     </div>
   );
 }

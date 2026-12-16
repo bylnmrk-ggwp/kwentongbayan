@@ -1,7 +1,7 @@
 // Where the videos are. The PC is where they live: the worker copies every finished reel into a folder on the Desktop,
 // "Kwentong Bayan Videos" (worker/lib/pcfolder.mjs). The cloud (Supabase's free plan, 1 GB in all) is only a
 // short-lived drop box, so the owner can watch, download or share the newest videos on the phone: the PC takes a video
-// out a day after it is downloaded or shared (the days picked on the Account page), and keeps the cloud's videos under
+// out a day after it is downloaded or shared (the days picked on the Settings page), and keeps the cloud's videos under
 // a budget, the oldest out first, downloaded or not (worker/lib/room.mjs). The thumbnail, the post kit, the script and
 // the reel stay, and "Kunin mula sa PC" puts a video back.
 
@@ -88,7 +88,7 @@ export function pcLine(pc: Partial<PcNumbers> | null | undefined): PcLine | null
   };
 }
 
-// How long after a download the video stays in the cloud: the owner's choice on the Account page, 1, 3 or 7 days,
+// How long after a download the video stays in the cloud: the owner's choice on the Settings page, 1, 3 or 7 days,
 // and 1 until they pick (the same as worker/lib/cleanup.mjs DEFAULT_KEEP_DAYS). The budget may take it out sooner.
 export const DEFAULT_KEEP_DAYS = 1;
 export const KEEP_MAX_DAYS = 7;
