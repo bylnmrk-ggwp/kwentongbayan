@@ -17,7 +17,8 @@ description: Makes a 9:16 reel of an everyday Filipino story set in a 3D baranga
 
 The engine is a copy of the zach-d-films engine (renderer, post, render.mjs, captions.py; MIT) with its own world:
 `src/bayan.js` (the barangay), `src/tauhan.js` (the people), `src/ifugao.js` (a world of long ago), `src/ink.js` (the
-outlines) and `src/shots.js` (the edit: a worked 20 s example).
+outlines), `src/kamera.js` (camera moves) and `src/shots.js` (the edit: a worked 20 s example), plus the modules under
+"More of the world" below (vehicles, buildings, animals, nature, props).
 It already holds everything earlier reels added (new skies, poses, Ifugao people and clothes, props, memory freeing for
 long reels): start every reel from the engine, never by copying an older reel's engine files over it. When a reel adds
 something reusable to `bayan.js`, `tauhan.js` or `main.js`, bring it back into the engine afterwards.
@@ -55,15 +56,17 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
 - Inside a house: `silid({ w, d, h, kulay, sahig, oras, bintana, pinto, ilaw: 'puti' | 'dilaw' })` (three walls, the front open to the camera, origin at the floor's middle, back wall at z = −d/2, a window to the outside and a door that opens: `userData.door`) and furniture: `sopa` (`userData.upuan`), `mesa`, `silya` (monobloc), `tv({ kulay, bukas })`, `bentilador` (spin `userData.elisi.rotation.z`), `ref`, `kama` (`userData.higaan`), `altar({ sindi })`, `orasan` (`userData.oras`, `userData.minuto` hands), `kalendaryo(text)`.
 
 ## The people: `src/tauhan.js`
-- `tao({ ...LOOKS.tindera, pangalan })` → a person. Looks: `tindera` (duster, curlers), `tambay` (sando, towel), `lola`, `lolo`, `bata`, `batang_babae`, `dalaga`, `binata`, `nanay`, `tatay`, `rider` (helmet), `kapitan` (barong), `misteryosa`. Or build one: `balat` (maputi, kayumanggi, morena, moreno, maitim), `buhok` (maikli, kalbo, kulot, spiky, bun, curlers, mahaba, bob, pigtails), `kulayBuhok`, `damit` (tshirt, sando, polo, barong, blusa, jacket, duster, bestida) + `kulay` + `disenyo` (guhit, bulaklak, tuldok, numero), `ibaba` (shorts, pantalon, palda) + `kulayIbaba`, `edad` ('bata' | 'matanda'), `katawan` ('payat' | 'mataba'), `taas` (metres), `salamin`, `bigote`, `tuwalya`, `sombrero` ('cap' | 'helmet'), `sapatos`.
+- **Since 2026-12-16 every person is drawn in the new look, `estilo: 'bilog'`**: a big round warm-white face whatever the skin, ring eyes, pink blush, thin stick limbs, white round hands (the look of the Pinoy 2D-in-3D horror and story channels the owner studies, `$ROOT/references/bayan-assets/STUDY.md`). `estilo: 'dati'` draws the first look, pixel for pixel. Everything in this section works in both; `docs/tauhan.md` lists what is new: 32 more looks (`magsasaka`, `magsasakaSalakot`, `mangingisda`, `dalagangBukid`, `binatangBukid`, `lolaDuster`, `lolongTungkod`, `pari`, `madre`, `albularyo`, `pulis`, `doktor`, `nars`, `guro`, `estudyanteLalaki`, `estudyanteBabae`, `tsuper`, `tinderaPalengke`, `kargador`, `engkanto`, `nilalang` (a shadow creature, red eyes), `ikakasal`, `nobyo`, `inaKarga` (mother with a baby), `sundalo`, `tanod`, `pulubi`, `donya`, and the bean-bodied `bidaButil`, `nanayButil`, `tatayButil`, `trabahador`), clothes (`kamisa`, `baro`, `sotana`, `coat`, `uniporme`, `terno`, `saya`, salakot, buntal, panyo, belo…), `hugis: 'butil'` (bean body), `mataHugis: 'tuldok'` (dot eyes), emote marks (`kislap`, `ugat`, `tanong`), poses `karga` and `sigaw`, 14 more `hawak` props (maso, pala, itak, lambat, tungkod, sanggol, kandila, flashlight, bayong, rosaryo, bulaklak, gasera, timba, salakotHawak) and `lugarTaas` for raised props. Reference sheets: `$ROOT/references/bayan-assets/tauhan/` (`looks.png`, `mukha.png`, `pose.png`, `hawak.png`).
+- `tao({ ...LOOKS.tindera, pangalan })` → a person. Looks: `tindera` (duster, curlers), `tambay` (sando, towel), `lola`, `lolo`, `bata`, `batang_babae`, `dalaga`, `binata`, `nanay`, `tatay`, `rider` (helmet), `kapitan` (barong), `misteryosa`. Or build one: `balat` (maputi, kayumanggi, morena, moreno, maitim), `buhok` (maikli, kalbo, kulot, spiky, bun, curlers, mahaba, bob, pigtails), `kulayBuhok`, `damit` (tshirt, sando, polo, barong, blusa, jacket, duster, bestida) + `kulay` + `disenyo` (guhit, bulaklak, tuldok, numero, `camo`: a soldier's camouflage, `tsaleko`: an orange safety vest with reflective bands over the shirt), `ibaba` (shorts, pantalon, palda) + `kulayIbaba`, `edad` ('bata' | 'matanda'), `katawan` ('payat' | 'mataba'), `taas` (metres), `salamin`, `bigote`, `tuwalya`, `sombrero` ('cap' | 'helmet' | 'hardhat': a construction hard hat, keep it yellow since white blooms under stage lights | 'toga': a graduation cap with a gold tassel; with `damit: 'bestida', kulay: '#1d1a24'` for the gown | 'sarado': a closed full-face helmet with a dark visor that hides the face, for a rider nobody should recognise yet), `apron` (its colour), `sapatos`.
 - `scene.add(p.root); p.root.position.set(x, y, z)`: the feet go there; the card turns to the camera by itself.
 - In `update(t)`: `p.set({ t, pose, view, flip, mukha, hawak, alpha, lean, bob })`.
   - `pose`: `tayo`, `baywang` (hands on hips), `turo` / `turoTaas` (point), `gulat` (hands up), `takipBibig`, `bulong` (whisper), `isip` (hand on chin), `krus` (arms crossed), `dasal`, `hawakUlo`, `kaway`, `upo` (sit), `sakay` (ride), or `{ arms, legs }` angles, or a function of t. Walking: `view: 'gilid'` with `pose: lakad(phase)` (or `takbo(phase)` running); phase = distance walked / .55 * PI. `flip: -1` faces the other way.
   - `view`: `harap` (front, default), `gilid` (side profile, for walking), `likod` (back).
-  - `mukha`: `mata` (normal, masaya, pikit, gulat, duda, antok, galit, x), `tingin: [x, y]` (where the eyes look, −1..1), `kilay` (> 0 worried or sad, < 0 angry), `bibig` (ngiti, tuwa, seryoso, simangot, o, ngisi, salita + `buka` 0..1, sigaw), `lingon` (−1..1 turns the face), `pawis`, `luha`, `galit` (anger mark), `pula` (0..1 red rising), `pisngi` (blush), `tilt`.
+  - `mukha`: `mata` (normal, masaya, pikit, gulat, duda, antok, galit, x, itim: all black, not human), `tingin: [x, y]` (where the eyes look, −1..1), `kilay` (> 0 worried or sad, < 0 angry), `bibig` (ngiti, tuwa, seryoso, simangot, o, ngisi, ngisiLaki: a wide toothy grin that is wrong, salita + `buka` 0..1, sigaw), `sipilyo` (a toothbrush in the mouth: its colour), `bulaBibig` (0..1 toothpaste foam), `lingon` (−1..1 turns the face), `pawis`, `luha`, `galit` (anger mark), `pula` (0..1 red rising), `harina` (0..1 flour on the face: patches, past .4 the whole face white), `pisngi` (blush), `tilt`.
   - `hawak` (right hand): `telepono`, `walis`, `plastik`, `tasa`, `pera`, `payong`.
   - Talking: `mukha: { bibig: 'salita', buka: talk(t) }`. Seated: `root.y = seat height − p.upoTaas`.
 - Ifugao and other people of long ago: looks `ifugaoLalaki`, `ifugaoBabae`, `ifugaoMatanda`, `wigan`, `bugan`, `maknongan`; or build them with `damit: 'wala'` (bare chest), `ibaba: 'bahag'` (loincloth) or `'tapis'` (woven wrap skirt), `disenyo: 'habi'` / `'habiPuti'` (woven bands), `buhok: 'bao'` (bowl cut), `yapak` (barefoot), `pudong` (headband colour), `balbas` (long beard colour). More poses: `iyak` (crying into the hands), `tanaw` (shading the eyes), `tiyan` (hands on the belly), `lamig` (hugging himself, cold), `yakap` (hug, side view), `luhod` (kneeling, side view), `upoYakap` (seated, hugging the knees), `palakpak` (clapping, a function of `t`: `POSES.palakpak(t)`). More `hawak`: `tulos` (a staff, `state.tulosAng`), `sulo` (torch), `kawayan` (bamboo tube), `prutas`, `patpat` (stick).
+- A shadow or a dark figure: `p.set({ anino: 0..1, kulayAnino, matangAnino: 0..1, kulayMata })` darkens the whole card to a silhouette that keeps its outline; `matangAnino` opens two pale eyes in its head (they follow `mukha.tilt` and `lingon`).
 - Eyes blink by themselves every 0.5 to 2.3 s (4 frames: half, shut, shut, half), each person on their own rhythm; `mukha.kurap` (0, .5, 1) overrides.
 - Signs: `bula('PSST!', { laki, isip })` (speech or thought bubble sprite: set `.position`, fade with `.material.opacity`; it hangs from its tail, 24% from its left edge, so place it left of where it should centre; long lines shrink to fit), `marka('!' | '?' | '...' | 'puso' | 'galit')`.
 
@@ -85,13 +88,117 @@ From the second Efren reel: kariton `laman` `'panulat'` (a cup of pencils), `sup
 (a wall of portrait tiles: `userData.tile(k)` a tile's spot, `userData.update(out, T)` darkens tile k after `out[k]`,
 gold rings on the tiles in `userData.piling`, `userData.hero` the hero's big tile).
 
+## A classroom: `src/eskwelahan.js`
+From the reel of the fish vendor who went back to school: `klasrum({ oras })` (three walls with a window, a bulletin
+board, ABAKADA letters and a clock, the front open to the camera, 3 rows of 5 armchairs facing +Z; `userData.upuan[]`
+the seat spots, row 0 at the back: seat a card at the spot + 0.2 m in z, `root.y = seat - p.upoTaas`; leave the seat
+in front of your lead empty or a classmate hides her), `upuanEskwela()` (a school armchair), `libroPatong(n)` (a stack
+of books), `kuwadernoBukas()` (an open notebook lying flat), and hand props `ISDA` (a fish) and `KUWADERNO` (a notebook).
+A group of four on a stage at 9:16: two in front and two on a 0.5 m riser behind (that reel's `APAT`, `riser` in
+shots.js), or the back row's faces hide behind the front row's big heads and toga caps.
+
+## A bakery: `src/panaderya.js`
+From the reel of the husband who rode pillion every night (reels/ang-babae-sa-motor-saan-pumupunta-ang-as-6d1268):
+`panaderya()` (the bakery's work room at night: a brick oven with a glowing mouth on the back wall, the kneading table
+with flour dust and a roll of dough, racks of trays, flour sacks; `userData.mesaP` where the baker stands behind the
+table, `pugon.userData.apoy` the fire light, `sako[]` the sacks), `pugon`, `masaMesa`, `estante`, `bandeha({ puno })` (a
+tray of pandesal), `pandesal()`, `sako({ sulat })`, `garapon({ sulat })` (a jar of savings with a label; `userData.laman`
+scales the money inside), `supotPan()` (a paper bag of pandesal), `harinaUsok()` (a puff of flour: `userData.update(k)`),
+and `HAWAK2` hand props (`helmet(kulay)`, `pandesal`, `supot`, `pala`, `garapon`). A store sign takes two lines with
+`\n` (`tindahan: 'PANADERYA NI\nLOLA SENYANG'`); one long line shrinks to fit but reads small. Two riders on one
+`motor`: driver at seat x .06, pillion at x -.62 (any closer and his big head hides behind her helmet), both at
+`y = .93 - p.upoTaas`; that reel's `riders()` in shots.js turns them to side or front view for the camera. A sack on a
+shoulder reads best as a 3D `sako` behind the card's head.
+
+## Phones, a rented unit, far away: `src/siwang.js`
+From the video-call horror reel (reels/anak-sino-yang-nasa-likod-mo-ang-mukha-s-304a71): `yunit()` (a rented unit with
+walls all round: bedroom, sala, kitchen, bathroom, the front door with two padlocks; floor plan in `U`; tube lights that
+switch on room by room with `set(name, k)`, a bedside lamp whose shadow-casting light throws the fan's shadow on the
+door, `pinto` the bedroom door hinge, `kisame` the ceiling and `walls.harapK` to hide for top or outside shots),
+`dubaiSilid()` + `skyline()` (a room abroad at dusk with towers in the window), `mapa()` (a night map from lon 30 to 130:
+the Philippines in gold, `userData.arc(k)` draws a dashed arc Pasig to Dubai, `mapXZ(lon, lat)`), `mukhaSiwang()` (a pale
+half-face card to peek from behind a door jamb), `telepono()` (a 3D phone whose screen you repaint each frame with
+`userData.draw((g, W, H) => …)`), `kandado()`, `suwits()`, and 2D phone screens for the `ui` layer: `uiTawag` (a video
+call with a corner picture), `uiChat` (a chat whose photo is a hole the 3D frame shows through; `pangalan` the sender,
+`mensahe` the earlier messages), `uiAbiso` (a notification; its last argument `{ pangalan, teksto }`), `ulo(g, P, x, y, w, h)` (a person's head from their card, for those screens).
+- **The `ui` layer** (`index.html` `#ui`, `main.js`): `update` may return `ui(g, W, H)` to draw crisp 2D over the picture
+  and under the captions (phone screens, chats, a white flash). A photo that zooms like a still: keep the camera fixed and
+  call `camera.setViewOffset(w, h, -x, -y, 720, 1280)` with the photo's rect on screen; that reel's `foto()` in shots.js.
+- A card's head is about 0.56 m across: a selfie camera has to stand about 0.9 m off the face (fov 78) to show the room
+  behind. Cards lean back toward a camera above their middle: set `p.maxTilt` to about .2 for close shots at face height.
+
+## A jeepney: `src/dyip.js`
+From the ghost-passenger reel (reels/ang-huling-pasahero-ni-mang-tonyo-sino-a-98fe6b): `dyip({ kulay, guhit, kulay3,
+ruta, pangalan, ilaw, loob, loobLakas, neon, neonLakas })` (a jeepney facing +X with an open back, two benches, a neon
+tube under the roof, headlights and brake lights; `DY` its sizes: floor `FL`, seat `SEAT`, `TSUPER` / `TABI` the
+driver's and front passenger's seats; `userData.upuan(side, x)` a bench spot, `likod(side)` the last spot on a bench,
+`gulong` wheels, `preno(k)` brake lights, `salamin` the rear-view mirror, `rosaryo` swinging from it, `estribo` the back
+step). Seat a card at a spot with `root.y = spot.y - p.upoTaas`; parent riders to the jeep so they move with it. Also
+`barya({ n })` (coins in a palm, `userData.lamig(k)` frosts them), `usok()` (mist, steam or exhaust:
+`userData.update(t, k)`), `kabaong`, `kandilaPatayan` (a wake), `chip(text, …)` (a small label for the `ui` layer).
+- **A second view in a window** (`main.js`): `update` may return `pip: { camera, rect: [x, y, w, h] }` (frame pixels from
+  the top left) and that camera's view of the same scene is drawn into the rect, with no post: a rear-view mirror, a
+  screen, a window.
+- Iron gate leaves open into the yard with `gate[0].rotation.y = +a`, `gate[1].rotation.y = -a`. A talking mouth
+  (`bibig: 'salita'`) opens into a grin: for someone quiet, sad or scared, alternate `'o'` and `'seryoso'`
+  (or `'simangot'`) instead.
+
+## A bathroom with a real mirror, a wake: `src/banyo.js`
+From the shadow-that-waves reel (reels/ang-aninong-kumakaway-sino-ang-lalaking-4e9532): `banyo({ lakas, fill })` (a small
+tiled bathroom, x ±`BN.W`/2, z `BN.Z0` (the mirror wall) to `BN.Z1` (the wall behind him); a pedestal sink with a drip
+`R.lababo.userData.patak`, toilet, pail and dipper, a high jalousie window, a door, a bare bulb whose light casts
+shadows: `ilaw(k)` dims or flickers it). The mirror really reflects: a twin room (`M`, `scale.z = -1`) stands behind a
+hole in the wall, so for each card at p put a twin card at `BN.mir(p)` with the view turned round (`harap` <-> `likod`):
+then the reflection can act on its own (stop brushing, grin, go dark) while he does not. `salaminSet(false)` swaps the
+reflection for the bare wall (the mirror taken down: move `salamin`). For a shot from the mirror's side hide `R.likod`,
+`salamin` and `M.G` and stand the camera behind the wall (z about -3.5, fov 32 to 38: him and the wall behind both fit).
+Also `sapader(p, at, n)` (a card laid flat on a wall as a shadow: set `anino`; give its mirror twin `flip: -1`),
+`higa(p, yaw)` (a card lying face up), `kabaongBukas()` (an open coffin, `userData.higaan`), `korona()` (a funeral
+wreath), `kuwadro(draw, { w, h, laso })` (a framed photo, a black ribbon), `lumangLarawan(draw, { w, h })` (an old
+curled print), and 2D `ui` screens `uiVideo(g, W, H, { k, haba, rec, glitch, T, pamagat })` (a phone recording or its
+playback) and `uiLarawan(g, W, H, { k, petsa, petsaK })` (an old print's border, scratches and orange date stamp).
+- Cards lean back toward a camera above them, about their feet: with a camera close and high the head swings back
+  behind the sink or the wall in front of them. Set `p.maxTilt` to .1 to .2 for those.
+
+## Time stopping, a park, a hospital: `src/oras.js`
+From the time-stops reel (reels/huminto-ang-oras-maliban-kay-ethan-sino-3537db): `patak({ n, area, seed })` (rain that
+can hang in the air: `userData.update(tau, centre, stretch, cam)`, where tau is the world's own clock (hold it and the
+drops stop), stretch 0 = round hanging drops, 1 = falling streaks), `talsik()` (a splash stopped mid-air),
+`kalapati({ pakpak })` (a pigeon), `parke()` (a city plaza of radius 7 with paths along ±x and ±z, benches
+`anchors.bangko[]`, lamps, hedges, trees past radius 11, towers far off; and in the middle `malakingOrasan()`, a clock
+tower whose face sits at y 5.7 facing +z, hands at 10:10, with a lit board at y 3.6: `userData.panel('10/10')`),
+`kainan()` (an expensive restaurant room), `ospitalSilid({ oras, lakas })` (a hospital room: bed, IV stand, a monitor
+whose green line is `userData.beat(t, bpm, spike)`, a stool `userData.upuanBata`), `lobo({ kulay })` (a balloon:
+`userData.tali(handPoint, t)` hangs its string), `banderitas(a, b)`, `keyk()` (ten candles, `userData.apoy(k)`),
+`bola()`, and 2D `ui` screens `uiRelo` (a wristwatch), `uiTunog` (how a voice travels through the air, the air
+stopping, a red X: pass `ulo1`/`ulo2` head drawers from siwang's `ulo`) and `uiKalendaryo` (a month page, a day ringed).
+- A stopped world: people stopped in time get a fixed `t` and `mukha.kurap: 0`; return `{ sat: .66, tint: [.95, .99, 1.06] }`
+  from `update` to drain and cool the picture while the world is stopped.
+- A card that lies in bed (a lean about its hips) leans away from wherever the camera is: from a low camera at the
+  bed's foot it is edge-on and disappears; film it from above (y over 2) or from the side. To aim at its face, place
+  the camera, call `p.root.userData.harap(camera)`, update `p.card`'s matrix and take `p.card.localToWorld((0, .83 * p.taas, 0))`.
+- A card standing behind a window leans back toward the camera too and its head slips behind the dark backing: set
+  `p.maxTilt = 0` for people at windows.
+
+## More of the world (2026-12-16): one module each, documented in `docs/`
+Each is its own file in `engine/src` (import only what a reel uses). Every one has a guide with all its options and
+gotchas in `docs/<name>.md` and reference images in `$ROOT/references/bayan-assets/<name>/` (`_sheet.jpg` shows them all):
+read the guide before using a module.
+- **`kamera.js`** (`docs/kamera.md`): the camera grammar. `frame(who, { size: 'ecu'…'ews', az, el })` frames people above the captions; moves `pushIn`, `pullOut`, `orbit`, `crane`, `truck`, `dolly`, `follow`, `aerial`, `overShoulder`, `lowAngle`, `highAngle`, `dutch`, `handheld`, `shock`, `rackFocus`, `reveal`, `closeUp`, `whip` / `whipOut`-`whipIn`, `flashOut`-`flashIn`, `split` (split screen); `apply(c, kuha, { street: 4 })` keeps the camera out of the houses; `checkFaces` warns in the render log when a face is cut or under the captions. The template `src/shots.js` (11 shots in 20 s) uses it in every shot: copy its patterns. `docs/kamera.md` ends with which move fits which story beat and how long to hold it. main.js runs `dofFix` on every shot, so depth of field treats cards and grills by their cut-out.
+- **`sasakyan.js`** (`docs/sasakyan.md`): `kotse` (`taxi`), `mobilPulis` (flashing lights), `suv`, `van`, `ambulansya`, `pickup`, `trak`, `bus` (passengers through the windows, cut-away), `bisikleta`, `padyak`, `kalesa`, `bangka` (outrigger), `alon` (ripples), `lantsa` (ferry), `eroplano` (jet, at real size), `maliitNaEroplano`, `helikopter`, `paliparan` (airport; set the camera's near/far and a low fog). The kalesa's horse: `const h = hayop('kabayo', { kalesa: true }); const at = k.userData.kabayo; h.root.position.set(at.x, 0, at.z); k.add(h.root);` and each frame `h.set({ t, gawa: 'lakad', view: 'gilid', flip: 1 })` (film it from the side).
+- **`gusali.js`** (`docs/gusali.md`): `kubo` and `kuboLoob` (inside), `bahayNaBato` and `lumangSala` (capiz windows, altar), `simbahan` (bells swing, doors open), `kapilya`, `munisipyo`, `barangayHall`, `paaralan`, `ospital`, `gasolinahan`, `kort`, `mall`, `condo`, `mansyon`, `kalyeBato`, `farol`, `bandila`, `kampana`, `gasera`, `lumangUpuan`. Wide buildings are small in 9:16: film a part of them. A building's stand spot is `userData.harapan`.
+- **`hayop.js`** (`docs/hayop.md`): 24 animals drawn like the people, on cards with ring eyes, blinking and actions (`gawa`: lakad, takbo, kain, tahol, tilaok…): aso, tuta, pusa, kuting, kalabaw (rideable: `P.isakay(person)`), baka, kabayo, baboy, biik, kambing, daga, unggoy, manok, tandang, sisiw, pato, ibon, agila, isda, kuhol, palaka, butiki, ahas, paniki; flocks `kawan`, bat swarms `panikian`, fish schools `paaralan`.
+- **`kalikasan.js`** (`docs/kalikasan.md`): `balete` (hanging roots, a hollow, a rope swing, fireflies), `niyog`, `saging`, `mangga`, `akasya`, `punoGubat`, `kawayanKumpol`, `gubat2` (jungle, balete forest, coconut grove), `kagubatanGabi`, `palayan` (seedlings, green, golden; walkable dikes) and `palayanCrossSection`, `ilog2` (a river) and `alon`, `bundok2` (hills and a volcano, five palettes: put it at the camera's x and z), `damo2`, `bato`, `batuhan`, `alitaptap`, `sinagLiwanag` (light shafts), `suloKawayan`. These groups move only when the reel calls `group.userData.update(t)` in its shot's update.
+- **`gamit.js`** (`docs/gamit.md`): 3D props. Province and old times: `duyan` (sways, a baby), `banig`, `papag` (mosquito net), `banga`, `palayok` (on a wood fire), `kalanUling`, `poso` (pumps, water runs), `batya` + `palupalo`, `bilao`, `tiklis`, `kaban` (opens: clothes, letters or gold), `kabangBato` (glows from the gap), `gasera` (lights the room), `suloTayo`, `parol`, `krus`, `santo`, `rosaryoNakasabit`, `salakotSabit`, `lubidDuyan`. Home: `kalan` (LPG), `ricecooker`, `radyo`, `aparador`, `tokador`, `computer` and `laptop` (screens you can repaint), `washing`, `sabitan`, `poster`, `karatulaBahay`, `alarmClock`, `duffel`, `cupcake`, `pintoGate`, `cctv`, `aircon`. Street: `payong`, `tent`, `atm`, `jeepStop`, `waitingShed`, `karatula`, `paskil`, `kioskLotto`, `hollowBlocks`, `buhangin`, `fishball`, `taho`. Twelve props carry a point light: drop the ones a shot doesn't need.
+- **`userData.harap` is only for the card-turn function**: main.js calls it on every object that has it, so a stand spot in front of something is named `harapan` or `tayuan`.
+
 ## Framing and look
 - The street is narrow: between the facades z is −4.3 to 4.3. Keep cameras inside that (z −4 to 4) at street level, or above the roofs (y > 9) for top shots: anywhere else the camera is inside a house.
 - Top-down at night is the signature establishing shot (lamps pooling light on the road, wires across the frame). Then street level, the store window, a window from inside a house, a room.
-- At 9:16, fov 34 to 42. A person 1.6 m tall fills the frame from about 4 m away; for two people side by side stand back 4.5 to 5 m.
+- At 9:16, fov 34 to 42. A person 1.6 m tall fills the frame from about 4 m away; for two people side by side stand back 4.5 to 5 m. At fov 34 the frame sees only about 10° either side of where the camera looks, so a second person or prop a little off-axis is already out of frame: check every two-shot in a still.
 - Captions end at y 1000 of 1280 and a second line grows upward (to about y 875): keep faces above about y 860. Faces read best from the front or at `lingon` ±0.5; use `gilid` for walking across the frame.
 - Night: `bloom` .5 to .7. Day: .3. A little depth of field (`dof: { focus: distance to the face, aperture: .003 }`) on close shots.
 - **Ink outlines** (`src/ink.js`, the look of the viral 2D-people-in-a-3D-world shorts, measured in `$ROOT/references/`): every solid thing in the world gets a black line on its silhouette and sharp creases, thinner far away, fading into the fog like the thing itself; tiny things (far grass, grains) get none. People cards hide the lines behind them and keep their own drawn outline. Sprites, rain, glows and anything that doesn't write depth get no lines. `update` may return `{ ink: 0..1 }` to soften them (0 = off); `obj.userData.noInk = true` leaves one object out. Speech bubbles and marks (`bula`, `marka`) are drawn after the lines (layer `OVERLAY`), so a line never crosses them.
-- More returns from `update`: `sepia` (0..1, a warm memory or flashback look), `vig` (vignette, default .32), `exposure`, `bloom`, `dof`, `ink`. A stage's `userData.env` sets its reflection strength.
+- More returns from `update`: `sepia` (0..1, a warm memory or flashback look), `sat` (colour, default 1.08; 0 is grey), `tint` (`[r, g, b]` multipliers, a colour wash), `vig` (vignette, default .32), `exposure`, `bloom`, `dof`, `ink`. A stage's `userData.env` sets its reflection strength.
 - Story sense: everyday Filipino life: the store, gossip, neighbours, family, the barangay; a turn the story really has, and a last line people answer in the comments.
 - Copied files: `render.mjs`, `src/anim.js`, `captions.py` and the renderer in `src/main.js` come from the zach-d-films engine (MIT, see `engine/LICENSE-zach-d-films`). `src/ink.js` is ported from the cartoon-3d-short skill's `ink.ts` (mromidev/claude-animated-shorts, MIT).

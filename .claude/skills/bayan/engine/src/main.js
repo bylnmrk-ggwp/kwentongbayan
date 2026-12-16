@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { InkPass, OverlayPass } from './ink.js';
+import { dofFix } from './kamera.js';
 import { SHOTS, CAPTIONS, DURATION, FADES } from './shots.js';
 
 const W = 720, H = 1280;
@@ -34,14 +35,14 @@ const ink = new InkPass(W, H);
 const overlay = new OverlayPass();
 const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.4, 0.5, 1.0);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.32 }, uSepia: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.32 }, uSepia: { value: 0 }, uSat: { value: 1.08 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uSepia; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uSepia, uSat; uniform vec3 uTint; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime*7.13) * 43758.5453); }
     void main(){ vec4 c = texture2D(tDiffuse, vUv);
       vec2 q = vUv - 0.5; q.x *= 0.5625;
       c.rgb *= 1.0 - uVig * smoothstep(0.2, 0.65, length(q));
-      c.rgb = mix(vec3(dot(c.rgb, vec3(.299,.587,.114))), c.rgb, 1.08);
+      c.rgb = mix(vec3(dot(c.rgb, vec3(.299,.587,.114))), c.rgb, uSat) * uTint;   // sat: 0 grey .. 1.08 (default); tint: a colour wash
       float lum = dot(c.rgb, vec3(.299,.587,.114)); c.rgb = mix(c.rgb, vec3(lum * 1.08, lum * .92, lum * .72) + vec3(.04, .02, 0.), uSepia);   // a memory: warm sepia
       c.rgb += (h(vUv*1280.0) - 0.5) * 0.016;
       gl_FragColor = c; }`,
@@ -58,6 +59,9 @@ composer.addPass(grade);
 const capEl = document.getElementById('cap');
 const fadeEl = document.getElementById('fade');
 const hud = document.getElementById('hud');
+// a 2D layer over the picture and under the captions: a shot's update may return { ui(g, W, H) } to draw phone screens,
+// chat windows or photo frames in crisp 2D (cleared every frame)
+const uiEl = document.getElementById('ui'), ui = uiEl.getContext('2d');
 const built = new Map();
 // a long reel has many shots: free the ones the playhead has left (shared, cached geometry and materials stay)
 function dropFar(i) {
@@ -65,7 +69,7 @@ function dropFar(i) {
     if (Math.abs(k - i) <= 1) continue;
     s.scene.traverse(o => {
       if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose();
-      if (o.userData.own && o.material) { o.material.map?.dispose(); o.material.dispose(); }
+      if (o.userData.own && o.material) for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); }   // one material or an array
     });
     built.delete(k);
   }
@@ -74,6 +78,7 @@ function getShot(i) {
   if (!built.has(i)) {
     dropFar(i);
     const s = SHOTS[i].build({ W, H });
+    dofFix(s.scene);   // depth of field sees card people and grills by their cut-out, and skips light beams (kamera.js)
     s.scene.environment = envTex;
     s.scene.environmentIntensity = s.scene.userData.env ?? (s.scene.userData.oras === 'gabi' ? 0.12 : s.scene.userData.oras === 'hapon' ? 0.35 : 0.6);
     built.set(i, s);
@@ -112,7 +117,21 @@ window.renderAt = (t) => {
   grade.uniforms.uTime.value = t;
   grade.uniforms.uSepia.value = r.sepia ?? 0;
   grade.uniforms.uVig.value = r.vig ?? 0.32;
+  grade.uniforms.uSat.value = r.sat ?? 1.08;
+  grade.uniforms.uTint.value.set(...(r.tint ?? [1, 1, 1]));
   composer.render();
+  // a second view of the same scene in a window of the frame (a rear-view mirror, a screen): update returns
+  // { pip: { camera, rect: [x, y, w, h] } } in frame pixels from the top left. No post on it; cards turn to its camera.
+  if (r.pip) {
+    const [x, y, w, h] = r.pip.rect.map(Math.round), pc = r.pip.camera;
+    pc.aspect = w / h; pc.updateProjectionMatrix(); pc.updateMatrixWorld();
+    sc.traverse(o => { if (o.userData.harap && o.visible) o.userData.harap(pc); });
+    renderer.setScissorTest(true); renderer.setScissor(x, H - y - h, w, h); renderer.setViewport(x, H - y - h, w, h);
+    renderer.render(sc, pc);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+  }
+  ui.setTransform(1, 0, 0, 1, 0, 0); ui.clearRect(0, 0, W, H);
+  if (r.ui) { ui.save(); r.ui(ui, W, H, t); ui.restore(); }
   // captions pop in, then hold
   const c = CAPTIONS.filter(c => t >= c[0]).pop();
   const on = c && (c[2] == null || t < c[2]);

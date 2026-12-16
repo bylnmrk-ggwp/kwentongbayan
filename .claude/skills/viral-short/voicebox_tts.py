@@ -7,8 +7,9 @@ It reads like a person telling a story, not lines pasted end to end:
 - Lines in a row in the same voice are read in one take (up to 3 lines and 40 words), so the voice carries from one
   sentence to the next with its own pauses and breaths. The hook is a take of its own. Where a take can't be split
   back into its lines (no pause where a line should end), its lines are read one by one instead.
-- Between takes: 0.3 s, a beat after the hook, more after a question or a trailing "…", and up to 0.5 s where the
-  story turns ("Pero…", "Kasi…", "Kinabukasan…"), a little uneven as a person speaks.
+- Between sentences: about 0.4 s, as the storytellers the owner studied rest (inside a take too: silence is added
+  where the model ran two sentences together), a beat after the hook, more after a question or a trailing "…", and
+  up to 0.7 s where the story turns ("Pero…", "Kasi…", "Kinabukasan…"), a little uneven as a person speaks.
 - The quiet breath before a take's first word is kept; only plain silence is cut.
 - Every take is brought to the same loudness (at most 3 dB either way) and eased in and out, so nothing clicks.
 
@@ -125,19 +126,59 @@ def takes(items):
 
 
 def pause_before(prev, nxt, i, new_voice):
-    """seconds of air before line i (the first line of a take), after line i - 1 (prev)"""
-    p = .40 if i == 1 else .30
+    """seconds of air before line i (the first line of a take), after line i - 1 (prev). A storyteller lets every
+    sentence land: the horror narrators the owner studied (2026-12-16) rest about 0.4 s between sentences (median),
+    up to 0.6 s, longer where the story turns."""
+    p = .46 if i == 1 else .40
     end = prev.rstrip().rstrip('"”’\'')
     if end.endswith(('?', '!')):
         p += .08
     if end.endswith(('…', '...')):
         p += .12
     if new_voice:
-        p = max(p, .35)
+        p = max(p, .42)
     if TURN.match(nxt):
-        p = max(p, .50)
+        p = max(p, .56)
     p += ((i * 37) % 9 - 4) / 100        # a little uneven, as a person speaks; the same every run
-    return round(min(p, .65), 3)
+    return round(min(p, .7), 3)
+
+
+def line_rest(prev, nxt, i):
+    """the least quiet, in seconds, between line i - 1 (prev) and line i when one take reads both"""
+    p = .40
+    end = prev.rstrip().rstrip('"”’\'')
+    if end.endswith(('?', '!')):
+        p += .06
+    if end.endswith(('…', '...')):
+        p += .12
+    if TURN.match(nxt):
+        p = max(p, .54)
+    p += ((i * 53) % 7 - 3) / 100
+    return round(min(p, .7), 3)
+
+
+def breathe(samples, rate, spans, texts, first):
+    """A take that reads several lines, with at least line_rest() of quiet between them: the model runs sentences
+    together, a storyteller doesn't. Silence goes into the middle of each pause that is too short (a pause is never
+    shortened), with a 5 ms fade either side so nothing clicks; the spans move to match. first is the take's first
+    line number."""
+    if len(spans) < 2:
+        return samples, spans
+    fade = max(1, int(.005 * rate))
+    out, new, done, shift = array.array('h'), [], 0, 0
+    for k, (st, en) in enumerate(spans):
+        if k:
+            add = int(max(0.0, line_rest(texts[k - 1], texts[k], first + k) - (st - spans[k - 1][1])) * rate)
+            if add:
+                mid = int((spans[k - 1][1] + st) / 2 * rate)
+                out.extend(samples[done:mid - fade])
+                out.extend(int(samples[j] * (mid - j) / fade) for j in range(mid - fade, mid))
+                out.extend(array.array('h', bytes(2 * add)))
+                out.extend(int(samples[j] * (j - mid) / fade) for j in range(mid, mid + fade))
+                done, shift = mid + fade, shift + add
+        new.append((round(st + shift / rate, 3), round(en + shift / rate, 3)))
+    out.extend(samples[done:])
+    return out, new
 
 
 # --- measuring a take ---------------------------------------------------------------------------------------------
@@ -290,6 +331,7 @@ def main():
             out.extend(array.array('h', bytes(2 * int(gap * rate))))
             t += gap
         gain = min(10 ** (3 / 20), max(10 ** (-3 / 20), target / level(samples)))
+        samples, spans = breathe(samples, rate, spans, [items[i][1] for i in group], group[0])
         out.extend(finish(samples, rate, gain))
         for i, (st, en) in zip(group, spans):
             meta.append({'i': i, 'text': items[i][1], 'start': round(t + st, 3), 'dur': round(en - st, 3),

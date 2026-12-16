@@ -1,0 +1,62 @@
+# tauhan.js: the new look (2026-12-16), for SKILL.md
+
+Written into `engine/src/tauhan.js`. Same exports as before (`tao`, `LOOKS`, `POSES`, `lakad`, `takbo`, `ik`, `BALAT`, `BUHOK`, `bula`, `marka`), same `P` API (`set`, `punto`, `upoTaas`, `maxTilt`, `root.userData.harap`), same canvas layout (feet at `FOOT`, `siwang.js ulo()` still crops the head with its default `cy`).
+
+## Two looks: `estilo`
+
+- **`'bilog'` (the default now)**: a big round warm-white face (`#f8f5ef` whatever `balat`) in a plum ink line that is heavier at the bottom right; no ears or nose; pink blush ovals; ring eyes (white, black ring, solid pupil, no catchlight); short thick rounded brows drawn over the fringe; a small mouth (open shapes dark red with a pink tongue); flat glossy hair (one lighter arc); thin stick limbs in the skin colour with a thin ink line, sleeves and trousers over them; round white hands; small dark rounded shoes or slippers. About 2.8 heads tall, a child 2.4. Old people get wrinkle lines and grey brows. `balat` still colours the arms and legs.
+- **`'dati'`**: the first look, pixel-identical to the old module (checked on 480 look × pose × face × prop cases). Old reels that copy their own `tauhan.js` are untouched; to keep a new reel in the old look: `tao({ ...LOOKS.tindera, estilo: 'dati' })`.
+
+Everything below works in both looks unless it says bilog.
+
+## New `tao()` options
+
+- Body, bilog only: `hugis: 'butil'` (a bean: one rounded oval from shoulders to hips in the shirt colour, wider at the bottom, stick arms from its upper sides, stick legs from its bottom; a dress makes a longer bean), `mataHugis: 'tuldok'` (small solid dot eyes, no white; half lids for `duda`/`antok`, `gulat` shrinks the dot inside a white ring; brows longer, heavier and 1.35× as mobile with `kilay`; no blush unless `pisngi: true`), `kamay: 'tuldok'` (small ink-dot hands).
+- `lugarTaas` (0..): room above the head in body units, for raised torches and long props (`sigaw` + `sulo` needs .3–.35). Feet stay at the root; only the card grows upward.
+- `damit`: `kamisa` (collarless shirt, sleeves rolled below the elbow), `baro` (with wide sheer sleeves the arm shows through; `kulay2` the sleeve), `sotana` (cassock to the feet, buttons, white collar tab), `coat` (white doctor's coat over a shirt of `kulay`; `kulay2` the coat), `uniporme` (pressed polo or blouse, creases and a name pin; `pin: false` off), `terno` (a gown with butterfly sleeves, to the feet).
+- `habaDamit: 'paa'`: a `bestida` or `duster` to the feet. `punit: true`: a torn jagged hem (dress, sotana, shirt, skirt).
+- `ibaba`: `saya` (a long skirt), `rolyo` (trousers rolled to mid-shin with a cuff). `disenyoIbaba` on any skirt: `guhit`, `patadyong` (a woven check), `bulaklak`, `tuldok`.
+- `disenyo: 'banda'`: reflective bands across a work shirt.
+- `sombrero`: `salakot`, `buntal` (straw hat with a dark band), `panyo` (head scarf knotted at the side; `tuldok: true` white polka dots), `putong` (a head cloth or towel wrap), `pulis` (peaked police cap), `nars` (nurse's cap with a red cross), `belo` (a veil to the shoulders; a dark one is a nun's veil with a white band, a light one a bridal veil). Colour: `kulaySombrero`. The old `cap`, `hardhat`, `helmet`, `sarado`, `toga` stay (bilog: the cap sits higher so the visor clears the eyes).
+- `buhok`: `wala` (none: under a veil), `hawi` (swept to one side with a flick), `gusot` (a ghost's long tangled hair over the face and to the knees), `tirintas` (a braid), `nakapusod` (a ponytail; `tali` the tie's colour).
+- Over the clothes: `tsaleko` (vest colour), `kwintas` (bead necklace colour), `istetoskopyo: true`, `kurbata` (tie colour), `laso` (bow at the collar), `tsapa: true` (a gold shield badge) or `tsapa: { text: 'K', kulay, tinta }` (a round badge with a letter; bigger on a bean), `sulat: 'TANOD'` (printed on the back, small on the chest; `kulaySulat`), `panyoLeeg` (neckerchief colour), `bag` (backpack colour: straps in front, the pack behind in side and back views), `apron` (bilog: only its ties from the back).
+- Feet: `kulaySapatos` (shoe colour), `tsinelas` (slipper colour).
+- A look may carry defaults for `set()`: `hawak`, `pose`, `mukha`, `anino`, `matangAnino`, `kulayAnino`, `kulayMata`. `set({ mukha })` replaces the face as before: spread `...P.look.mukha` to keep a look's face.
+
+## Faces (`mukha`)
+
+- Every `mata` and `bibig` works in bilog. Bilog `duda` is a half-lidded side-eye and `antok` heavier lids looking down, unless `tingin` is given; `galit` lids slant down to the nose.
+- New emote marks drawn on the card by the head (bilog): `kislap: true` (yellow sparkles: proud, smug), `ugat: true` (a bold red anger vein in the hair's corner), `tanong: true` (a question mark at the head's top corner). `pawis`, `luha`, `galit`, `pula` as before.
+- `marka()` sprites gain `'ugat'` and `'kislap'`.
+- `matangAnino` in bilog: the eyes sit where the ring eyes are; `kulayMata` also tints the core (nilalang: red); no eyes from the back.
+
+## Hand props
+
+- `hawak` (right hand) and now `hawakKaliwa` (left hand) take: `telepono`, `walis`, `plastik`, `tasa`, `pera`, `payong`, `tulos`, `sulo`, `kawayan`, `prutas`, `patpat`, and new `maso` (sledgehammer), `pala` (shovel), `itak` (bolo), `lambat` (hand net on a pole, over the shoulder), `tungkod` (a cane to the ground), `sanggol` (a swaddled baby held in both arms; use pose `karga`), `kandila`, `flashlight` (front: the lens and rays toward us; side: a short beam), `bayong`, `rosaryo`, `bulaklak` (a bouquet; white on a `terno`), `gasera` (oil lamp), `timba` (pail), `salakotHawak` (a salakot held at the side).
+- `hawakAng` (radians) turns the new long props (maso, pala, itak, lambat, tungkod, flashlight, salakotHawak).
+- `P.ilawPunto`: the flame or lens of `kandila`, `flashlight`, `gasera` or `sulo` in the card's local space (null otherwise; the right hand's if both hold one). Put a 3D glow there each frame: `p.root.updateMatrixWorld(true); glow.position.copy(p.card.localToWorld(p.ilawPunto.clone()))` with `glowSprite` or `ilaw`.
+- `P.kamay.L` / `P.kamay.R`: both hands in card-local space, every frame.
+- An arm in a pose may be `{ ik: [x, y], ikGilid: [x, y] }`: a second hand point for the side view.
+
+## New poses
+
+`karga` (cradling: with `hawak: 'sanggol'`), `sigaw` (both arms up, pumping: a mob; with `hawak` + `hawakKaliwa: 'sulo'` and `lugarTaas: .35`).
+
+## New LOOKS
+
+Old ones all kept. New: `magsasaka` (buntal, striped sando, rolled trousers, mustache), `magsasakaSalakot` (kamisa, salakot, towel), `mangingisda` (head wrap, shorts, barefoot), `dalagangBukid` (baro't saya with patadyong, polka-dot scarf), `binatangBukid` (kamisa, red neckerchief, salakot), `lolaDuster`, `lolongTungkod` (buntal, vest over kamisa, cane by default), `pari` (black sotana, collar tab, glasses), `madre` (dark veil, cassock), `albularyo` (red head cloth, beads, rolled trousers), `pulis` (peaked cap, gold badge, uniform), `doktor` (white coat, tie, stethoscope), `nars` (all white, nurse's cap), `guro` (blouse with name pin, glasses, bun), `estudyanteLalaki` / `estudyanteBabae` (white uniform, backpack; her ponytail, bow and checked skirt), `tsuper` (cap, towel, mustache), `tinderaPalengke` (apron, ponytail), `kargador` (sando, towel, head wrap), `engkanto` (pale, tangled black hair, torn white dress to the feet), `nilalang` (a tall dark shadow creature: torn dark dress, `anino: 1`, red `matangAnino`), `ikakasal` (terno, bridal veil, bouquet), `nobyo` (barong), `inaKarga` (a mother holding a baby: `pose: 'karga'`, `hawak: 'sanggol'`), `sundalo` (camo uniform, cap), `tanod` (vest with TANOD on the back, cap), `pulubi` (torn clothes, barefoot), `donya` (old rich lady: pearls, glasses, long saya), and the bean ones: `bidaButil` (a young man: brown swept hair, orange bean shirt with a 'K' badge), `nanayButil` (a long maroon dress bean, bun), `tatayButil` (brown shirt; starts smug: duda eyes, ngisi, sparkles), `trabahador` (yellow hard hat, orange shirt with reflective bands).
+
+## Gotchas
+
+- Cards use `alphaTest: .5`: soft beams and glows drawn on the card come out hard-edged. Make light in 3D at `P.ilawPunto`.
+- A raised prop needs `lugarTaas`, or its top is cut at the card's edge; a pole held out sideways (`lambat` with a raised arm) can still pass the card's side edge (the card is .78 of the height wide).
+- `payong` is drawn above the hand: hold it up with an arm `{ ik: [.1, -.74] }` and `lugarTaas: .3`.
+- The bilog face is pale on any skin, so a dark-skinned person reads by arms, legs and hair only; use `balat` for that.
+
+## Reference images (this folder)
+
+- `<look>.png`: every look (51) front, side and back (the card as drawn).
+- `looks.png`: all looks, front, one sheet. `mukha.png`: every `mata` × `bibig`, then luha, pawis, galit, pula, kilay, tingin, lingon, tilt, kurap, harina, sipilyo, kislap, ugat, tanong, pisngi, and old, glasses, mustache, child, beard, matangAnino, nilalang and engkanto faces. `mukha-tuldok.png`: the same for dot eyes (`bidaButil`). `pose.png`: every POSES entry plus walk and run phases. `hawak.png`: every prop, front and side.
+- `cast-luma.png` (the old looks in the new style), `cast-bago-1.png`, `cast-bago-2.png` (the new looks), `cast-butil.png` (the bean line-up), all in the barangay street at dusk; `cast-sulo-gabi.png` (a mob with torches at night: `sigaw` + 3D glows at `ilawPunto`); `cast-kanto-gabi.png` (nilalang and engkanto with a scared child's flashlight and a beggar's gasera).
+- `dati-vs-bilog.png`: the same eight people in both looks. `_sheet1-3.jpg`: contact sheets.
+- Lab tools in `_lab/tauhan`: `sheet.html` + `sheet.mjs <kind> <out>` draw sheets straight from the card canvases (`kind`: looks, looks2d, mukha, tuldok, pose, hawak; `regress` checks `dati` against `tauhan.orig.js`).
