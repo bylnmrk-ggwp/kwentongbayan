@@ -37,12 +37,14 @@ export const LENGTHS = {
   '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '200 to 240', english: '225 to 265' }, scale: 2.4 },
   long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '300 to 420', english: '340 to 480' }, scale: 4 },
 };
-// Or the minutes the owner typed, kept in seconds like '60s' and '90s': 30 s to 5 minutes in half minutes. They aim
-// within 10% of the time, with words for the same pace as the list's lengths. The same numbers as web/lib/reel.ts.
+// Or the minutes the owner typed, kept in seconds like '60s' and '90s': 30 s or more in half minutes, with no longest
+// (a video too big for one upload goes up in pieces, lib/pieces.mjs). At most 6 digits (about 277 hours) only so the
+// database's check can never overflow its number. They aim within 10% of the time, with words for the same pace as
+// the list's lengths. The same numbers as web/lib/reel.ts.
 const typedSeconds = length => {
-  const m = /^(\d+)s$/.exec(length ?? '');
+  const m = /^(\d{2,6})s$/.exec(length ?? '');
   const s = m ? Number(m[1]) : NaN;
-  return s >= 30 && s <= 300 && s % 30 === 0 ? s : null;
+  return s >= 30 && s % 30 === 0 ? s : null;
 };
 const tens = n => Math.round(n / 10) * 10;
 function typedLength(s) {
@@ -147,9 +149,21 @@ const holdFor = reel => (isShort(reel) ? HOLD
   : `${HOLD} This reel runs longer than most shorts, so it must earn every second: re-hook about every 15 seconds with a new question, danger or turn the story really has, never two calm lines in a row, and no padding or slow setup.`);
 
 // A story told in episodes. Episode 1 starts the story and stops at a real turn; each later one gets the scripts the
-// owner approved for the episodes before it (data, newest last, at most the last 6 so the prompt stays a sensible
-// size) and picks up where the last one stopped.
-const EARLIER_KEPT = 6;
+// owner approved for the episodes before it (data, newest last) and picks up where the last one stopped. Only the last
+// 6 go in, and only as many of those as fit in about 60,000 characters (the one just before always does), so the
+// prompt stays a sensible size however long the episodes run.
+const EARLIER_KEPT = 6, EARLIER_CHARS = 60_000;
+function earlierKept(earlier) {
+  const kept = [];
+  let chars = 0;
+  for (const e of earlier.slice(-EARLIER_KEPT).reverse()) {
+    chars += JSON.stringify(e.script ?? []).length;
+    if (kept.length && chars > EARLIER_CHARS) break;
+    kept.unshift({ episode: e.episode, script: e.script });
+  }
+  return kept;
+}
+
 function episodeLines(reel, earlier) {
   if (!reel.episode) return '';
   const n = reel.episode;
@@ -159,8 +173,7 @@ function episodeLines(reel, earlier) {
 Episodes: this is Episode 1 of a story told in episodes (the owner picked "May episodes"). Choose or tell a story with enough turns for several episodes, and tell only its beginning. ${end} "title" is the name of the whole story, not of this episode.
 `;
   }
-  const kept = earlier.slice(-EARLIER_KEPT).map(e => ({ episode: e.episode, script: e.script }));
-  const data = JSON.stringify(kept).replace(/</g, '\\u003c');
+  const data = JSON.stringify(earlierKept(earlier)).replace(/</g, '\\u003c');
   return `
 Episodes: this is Episode ${n} of "${reel.title ?? reel.topic}". The scripts of the episodes before it, as the owner approved them:
 <earlier_episodes>

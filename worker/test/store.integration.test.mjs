@@ -88,6 +88,19 @@ test('update, heartbeat and upload reach Supabase', { skip }, async () => {
   await admin.storage.from('reels').remove([`${r.id}/post.md`]);
 });
 
+test('a byte range uploads only those bytes; files lists a reel folder and remove empties it', { skip }, async () => {
+  const r = await insert('rendering');
+  const f = join(mkdtempSync(join(tmpdir(), 'kb-up-')), 'upload.mp4');
+  writeFileSync(f, '0123456789');
+  await store.upload(`${r.id}/reel.mp4.000`, f, 'application/octet-stream', { start: 0, end: 6 });
+  await store.upload(`${r.id}/reel.mp4.001`, f, 'application/octet-stream', { start: 6, end: 10 });
+  assert.deepEqual((await store.files(r.id)).sort(), ['reel.mp4.000', 'reel.mp4.001']);
+  const got = async n => (await (await admin.storage.from('reels').download(`${r.id}/${n}`)).data.text());
+  assert.equal(`${await got('reel.mp4.000')}${await got('reel.mp4.001')}`, '0123456789');
+  await store.remove([`${r.id}/reel.mp4.000`, `${r.id}/reel.mp4.001`]);
+  assert.deepEqual(await store.files(r.id), []);
+});
+
 test('the database stamps when each step starts, keeps earlier steps, and clears them with the step', { skip }, async () => {
   const r = await insert('rendering');
   const row = async () => (await admin.from('reels').select('step,step_times').eq('id', r.id).single()).data;

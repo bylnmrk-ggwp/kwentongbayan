@@ -3,13 +3,15 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, parseKind, parseLanguage, parseLength, parseMusic, parseStyle, retryStatus, type Kind, type Status, type Suggestion } from '@/lib/reel';
+import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, retryStatus, type Kind, type Status, type Suggestion } from '@/lib/reel';
+import { reelFiles } from '@/lib/pieces';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> } | null;
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 const tooLong = (label: string, max: number) => `${label} is too long (over ${max} characters).`;
+const LENGTH_PROBLEM = 'Pick how long the reel is: one from the list, or 0.5 minutes or more in half minutes.';
 
 export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   const supabase = await createClient();
@@ -42,32 +44,31 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
 
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
   const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
-    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), music = text(form, 'music');
+    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind');
   const problem = !topic ? 'Write a topic first.'
     : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
     : !parseLanguage(language) ? 'Pick the voiceover language.'
-    : !parseLength(length) ? 'Pick how long the reel is: one from the list, or 0.5 to 5 minutes in half minutes.'
+    : !parseLength(length) ? LENGTH_PROBLEM
     : !parseKind(kind) ? 'Pick one story or episodes.'
-    : parseMusic(music) === null ? 'Pick background music on or off.'
     : voice.length > 100 ? tooLong('The voice name', 100)
     : null;
-  const values = { topic, engine, language, voice, notes, length, kind, music };
+  const values = { topic, engine, language, voice, notes, length, kind };
   if (problem) return { error: problem, values };
   const supabase = await createClient();
-  const { id, error } = await queueReel(supabase, { topic, engine, language, voice, notes, length, kind: kind as Kind, music: parseMusic(music)! });
+  const { id, error } = await queueReel(supabase, { topic, engine, language, voice, notes, length, kind: kind as Kind });
   if (error) return { error, values };
   redirect(`/reels/${id}`);
 }
 
-// Puts a new reel in line for the PC. Episode 1 of a story told in episodes is named by its own id, so that id is
-// made here.
+// Puts a new reel in line for the PC, with no background music (newReel). Episode 1 of a story told in episodes is
+// named by its own id, so that id is made here.
 async function queueReel(supabase: Awaited<ReturnType<typeof createClient>>,
-  r: { topic: string; engine: string; language: string; voice: string; notes: string; length: string; kind: Kind; music: boolean }) {
+  r: { topic: string; engine: string; language: string; voice: string; notes: string; length: string; kind: Kind }) {
   const id = crypto.randomUUID();
-  const series = r.kind === 'series' ? { series: id, episode: 1 } : {};
-  const { topic, engine, language, voice, notes, length, music } = r;
-  const { error } = await supabase.from('reels').insert({ id, topic, engine, language, voice, notes, length, music, ...series });
+  const series: { series?: string; episode?: number } = r.kind === 'series' ? { series: id, episode: 1 } : {};
+  const { topic, engine, language, voice, notes, length } = r;
+  const { error } = await supabase.from('reels').insert(newReel({ id, topic, engine, language, voice, notes, length, ...series }));
   return { id, error: error?.message ?? null };
 }
 
@@ -97,31 +98,31 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
   if (!s || !parseLength(s.length) || !parseKind(s.kind)) return { error: 'This suggestion is no longer there. Reload the page.' };
   const { id, error } = await queueReel(supabase, { topic: s.topic.slice(0, 300), engine: 'auto', language: 'tagalog',
     voice: process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? '', notes: `Mula sa report ng ${report!.for_date}: ${s.why}`,
-    length: s.length, kind: s.kind, music: true });
+    length: s.length, kind: s.kind });
   if (error) return { error };
   await supabase.from('reports').update({ seen_at: new Date().toISOString() }).eq('id', reportId).is('seen_at', null);
   redirect(`/reels/${id}`);
 }
 
-// The next episode of a story told in episodes, made with the same style, language and voice. Its length is picked
+// The next episode of a story told in episodes, made with the same style, language and voice, and like every new reel
+// with no background music (newReel), whatever the episode before had. Its length is picked
 // again (30-45 s unless the owner picks longer: on the page, minute-long episodes lost most viewers). The worker
 // writes its script from the scripts the owner approved for the episodes before it. Each number exists once per story
 // (a unique index), so a double tap makes one episode.
 export async function nextEpisode(id: string, notes: string, length: string): Promise<FormState> {
   const note = String(notes ?? '').trim();
   const len = parseLength(String(length ?? ''));
-  if (!len) return { error: 'Pick how long the reel is: one from the list, or 0.5 to 5 minutes in half minutes.' };
+  if (!len) return { error: LENGTH_PROBLEM };
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels')
-    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder,music').eq('id', id).maybeSingle();
+    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
   if (!canContinue(reel)) return { error: 'Approve this episode\'s script first.' };
   const episode = reel.episode + 1;
-  const { data, error } = await supabase.from('reels').insert({
+  const { data, error } = await supabase.from('reels').insert(newReel({
     topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
     voice: reel.voice, length: len, notes: note, series: reel.series, episode, folder: reel.folder,
-    music: reel.music,
-  }).select('id').single();
+  })).select('id').single();
   if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };
   redirect(`/reels/${data.id}`);
 }
@@ -176,13 +177,17 @@ export async function retryReel(id: string): Promise<FormState> {
 
 const BUSY: Status[] = ['scripting', 'rendering'];
 
-// The files go first: once the row is gone, storage no longer lets the owner delete them.
+// The files go first: once the row is gone, storage no longer lets the owner delete them. Everything in the reel's
+// folder goes, so a video uploaded in pieces leaves none of them behind.
 export async function deleteReel(id: string): Promise<FormState> {
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels').select('status').eq('id', id).maybeSingle();
   if (!reel) redirect('/');
   if (!canDelete(reel.status)) return { error: 'Your PC is working on this reel. Delete it when it is done or failed.' };
-  const { error: filesError } = await supabase.storage.from('reels').remove([`${id}/reel.mp4`, `${id}/thumbnail.jpg`, `${id}/post.md`]);
+  const bucket = supabase.storage.from('reels');
+  const { data: listed, error: listError } = await bucket.list(id, { limit: 1000 });
+  if (listError) return { error: `Could not delete the files: ${listError.message}` };
+  const { error: filesError } = await bucket.remove(reelFiles(id, (listed ?? []).map(f => f.name)));
   if (filesError) return { error: `Could not delete the files: ${filesError.message}` };
   const { error } = await supabase.from('reels').delete().eq('id', id).not('status', 'in', `(${BUSY.join(',')})`);
   if (error) return { error: error.message };

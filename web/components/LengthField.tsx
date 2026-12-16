@@ -31,12 +31,12 @@ export function LengthField({ id, label, name, defaultValue = 'short', onChange,
         <div className="mt-2">
           <label htmlFor={`${id}-minutes`} className="label">Ilang minuto</label>
           <input id={`${id}-minutes`} type="number" inputMode="decimal" required autoFocus value={minutes}
-            min={TYPED_MINUTES.min} max={TYPED_MINUTES.max} step={TYPED_MINUTES.step} placeholder="hal. 2.5"
+            min={TYPED_MINUTES.min} step={TYPED_MINUTES.step} placeholder="hal. 2.5"
             onChange={e => pick(TYPED, e.target.value)} className="field" aria-describedby={`${id}-minutes-hint`} />
           <p id={`${id}-minutes-hint`} className="mt-1.5 text-xs text-cream/50" aria-live="polite">
             {value
               ? `Mga ${duration(makingMinutes(value))} gawin ang video pagka-approve mo ng script.`
-              : `${TYPED_MINUTES.min} hanggang ${TYPED_MINUTES.max} minuto, kada kalahating minuto (hal. 2 o 2.5).`}
+              : `${TYPED_MINUTES.min} minuto pataas, kada kalahating minuto (hal. 2, 2.5 o 10).`}
           </p>
         </div>
       )}
