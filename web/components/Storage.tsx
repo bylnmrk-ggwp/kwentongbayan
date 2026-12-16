@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { cloudNote, fetchNote, keepDays, keepNote, keepValue, onPcText, pcFileText, pcLine, storageMeter, type Meter, type PcLine,
   type PcNumbers, type StoredVideo } from '@/lib/storage';
@@ -41,12 +40,6 @@ function Bar({ meter }: { meter: Meter }) {
   );
 }
 
-// "Pansamantala sa cloud: 90 MB sa 1 GB" with the amount kept on one line on a narrow phone.
-function Amount({ text }: { text: string }) {
-  const at = text.lastIndexOf(': ');
-  return at < 0 ? text : <>{text.slice(0, at + 2)}<span className="whitespace-nowrap">{text.slice(at + 2)}</span></>;
-}
-
 function LowDisk({ pc }: { pc: PcLine }) {
   return (
     <div role="alert" className="space-y-1 rounded-lg border border-gold/50 bg-gold/10 p-3 text-sm text-gold">
@@ -56,36 +49,7 @@ function LowDisk({ pc }: { pc: PcLine }) {
   );
 }
 
-// On the reel list: the cloud with a thin bar, and the PC; a warning when the cloud is filling up or the PC's drive is low.
-export async function StorageLine() {
-  const { meter, pc: numbers } = await readMeter(await createClient());
-  const pc = pcLine(numbers);
-  if (!meter && !pc) return null;
-  return (
-    <div className="space-y-2">
-      {meter && (meter.level === 'ok' ? (
-        <Link href="/account#storage" className="flex items-center gap-3 rounded-lg text-sm text-cream/60 hover:text-gold touch:min-h-11">
-          <span className="min-w-0"><span aria-hidden="true">☁️ </span><Amount text={meter.text} /></span>
-          <span className="ml-auto w-16 shrink-0 sm:ml-0 sm:w-40"><Bar meter={meter} /></span>
-        </Link>
-      ) : (
-        <div role="alert" className={`space-y-2 rounded-lg border p-3 text-sm ${meter.level === 'full' ? 'border-banig bg-banig/20 text-[#f0a49b]' : 'border-gold/50 bg-gold/10 text-gold'}`}>
-          <p className="font-semibold">⚠ {meter.text} ({meter.percent}%)</p>
-          <Bar meter={meter} />
-          <p className="text-cream/80">{meter.hint}</p>
-          <Link href="/account#storage" className="inline-flex items-center font-semibold underline underline-offset-4 touch:min-h-11">Tingnan sa Account</Link>
-        </div>
-      ))}
-      {pc && (pc.low ? <LowDisk pc={pc} /> : (
-        <Link href="/account#storage" className="flex items-center rounded-lg text-sm text-cream/60 hover:text-gold touch:min-h-11">
-          <span className="min-w-0"><span aria-hidden="true">💻 </span>{pc.text}</span>
-        </Link>
-      ))}
-    </div>
-  );
-}
-
-// The Account page's card: the PC (where the videos live), the cloud (where they pass through), and how long a
+// The Settings page's card: the PC (where the videos live), the cloud (where they pass through), and how long a
 // downloaded video stays there.
 export async function StorageCard() {
   const supabase = await createClient();

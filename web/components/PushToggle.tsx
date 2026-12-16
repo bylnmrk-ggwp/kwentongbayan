@@ -4,7 +4,7 @@ import { forgetPushSubscription, requestTestPush, savePushSubscription } from '@
 import { PROMPT_ANSWERED, PUSH_CHOICE, PUSH_TEXT, keepPush, pushSupported, pushView, readPush, showPrompt, testSent, turnOff, turnOn,
   type PushNav, type PushPermission, type PushView } from '@/lib/push';
 
-// Phone notifications on this phone (lib/push.ts): the switch on the Account page, and a one-time prompt on the reel
+// Phone notifications on this phone (lib/push.ts): the switch on the Settings page, and a one-time prompt on the reel
 // list. The PC sends them (worker/lib/notify.mjs); public/sw.js shows them.
 
 const never = () => () => {};
@@ -67,7 +67,7 @@ function Message({ note }: { note: Note }) {
   return <p role={note.alert ? 'alert' : 'status'} className={`text-sm ${note.alert ? 'text-[#f0a49b]' : 'text-emerald-300'}`}>{note.alert ? '' : '✓ '}{note.text}</p>;
 }
 
-// The Account page's card: on, off, and "Subukan ang abiso", which has the PC send this phone a test.
+// The Settings page's card: on, off, and "Subukan ang abiso", which has the PC send this phone a test.
 export function PushToggle({ pushKey, pcOnline }: { pushKey: string | null; pcOnline: boolean }) {
   const { view, here, setHere } = usePush(pushKey);
   const [note, setNote] = useState<Note>(null);
@@ -116,7 +116,7 @@ export function PushToggle({ pushKey, pcOnline }: { pushKey: string | null; pcOn
 }
 
 // The gentle prompt on the reel list: once, while notifications could be turned on here and the browser hasn't asked
-// yet. Either answer hides it for good; the Account page keeps the switch.
+// yet. Either answer hides it for good; the Settings page keeps the switch.
 const answeredHere = () => localStorage.getItem(PROMPT_ANSWERED) === '1';
 export function PushPrompt({ pushKey }: { pushKey: string | null }) {
   const { view, here, setHere } = usePush(pushKey);
@@ -132,7 +132,7 @@ export function PushPrompt({ pushKey }: { pushKey: string | null }) {
     const r = await switchOn(pushKey!);
     answer();
     setHere(r.here);
-    setNote(r.note?.alert ? r.note : { text: 'Naka-on na ang abiso. Mapapalitan mo ito sa Account.' });
+    setNote(r.note?.alert ? r.note : { text: 'Naka-on na ang abiso. Mapapalitan mo ito sa Settings.' });
   });
   const later = () => {
     answer();

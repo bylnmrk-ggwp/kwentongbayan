@@ -7,7 +7,6 @@ import { AutoRefresh } from '@/components/AutoRefresh';
 import { NewReelForm } from '@/components/NewReelForm';
 import { ReelBrowser, type Found, type ListedReel } from '@/components/ReelBrowser';
 import { PushPrompt } from '@/components/PushToggle';
-import { StorageLine } from '@/components/Storage';
 
 const LISTED = 'id,created_at,topic,title,engine,status,post,duration,step,step_times,length,episode,folder,own_script,video_removed_at';
 
@@ -68,14 +67,11 @@ async function Studio({ searchParams }: { searchParams: PageProps<'/'>['searchPa
   );
 }
 
-// Under the PC's status: where the videos are (the PC, and the cloud for a while), and once, the offer of phone
-// notifications.
+// Under the PC's status, once: the offer of phone notifications. Where the videos are (the PC and the cloud) is on the
+// Settings page, not here (the owner asked to keep the reel list free of it).
 async function PhoneBar() {
   const { data } = await (await createClient()).from('worker_status').select('push_key').maybeSingle();
   return (
-    <>
-      <StorageLine />
-      <PushPrompt pushKey={data?.push_key ?? null} />
-    </>
+    <PushPrompt pushKey={data?.push_key ?? null} />
   );
 }
