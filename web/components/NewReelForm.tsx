@@ -22,7 +22,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-serif text-xl font-bold text-gold">Bagong reel</h2>
         <button type="button" onClick={() => setOpen(false)} disabled={pending} aria-label="Isara ang form"
-          className="grid h-10 w-10 place-items-center rounded-full text-xl text-cream/60 hover:bg-white/10 hover:text-gold">✕</button>
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl text-cream/60 hover:bg-white/10 hover:text-gold">✕</button>
       </div>
       <div>
         <label htmlFor="topic" className="label">Topic o prompt</label>

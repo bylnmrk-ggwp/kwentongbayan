@@ -10,6 +10,17 @@
   --font-serif: var(--font-lora), Georgia, serif;
 }
 
+/* A phone or any touch screen: taps need room (about 44 px a target), and a field under 16 px makes the phone zoom
+   in when it is tapped. A computer with a mouse keeps the tighter sizes. */
+@custom-variant touch {
+  @media (pointer: coarse), (width < 40rem) {
+    @slot;
+  }
+}
+
+/* Dark menus, pickers and scrollbars from the browser itself, like the rest of the studio. */
+:root { color-scheme: dark; }
+
 body {
   background:
     radial-gradient(1200px 500px at 85% -10%, rgb(236 189 82 / 0.10), transparent 60%),
@@ -17,6 +28,8 @@ body {
     var(--color-night);
   background-attachment: fixed;
   color: var(--color-cream);
+  /* A long Tagalog word or a link breaks onto the next line instead of pushing the page sideways. */
+  overflow-wrap: break-word;
 }
 
 /* While a modal (the phone menu, the nightly report) is open, the page behind it stays put. */
@@ -24,14 +37,14 @@ html:has(dialog:modal) { overflow: hidden; }
 
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition
-    disabled:cursor-not-allowed disabled:opacity-50;
+    disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-11;
 }
 @utility btn-gold { @apply btn bg-gold text-night hover:bg-[#f5cf72]; }
 @utility btn-ghost { @apply btn border border-cream/25 text-cream hover:border-gold hover:text-gold; }
 @utility btn-danger { @apply btn border border-banig text-[#f0a49b] hover:bg-banig hover:text-cream; }
 @utility card { @apply rounded-2xl border border-white/10 bg-dusk/70 p-5 shadow-lg shadow-black/20; }
 @utility field {
-  @apply w-full rounded-lg border border-white/15 bg-night/70 px-3 py-2 text-cream placeholder:text-cream/35
-    focus:border-gold focus:outline-none;
+  @apply w-full rounded-lg border border-white/15 bg-night/70 px-3 py-2 text-base text-cream placeholder:text-cream/35
+    focus:border-gold focus:outline-none touch:min-h-11;
 }
 @utility label { @apply mb-1 block text-sm font-medium text-cream/80; }

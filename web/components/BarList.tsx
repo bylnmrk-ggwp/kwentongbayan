@@ -13,22 +13,32 @@ export function BarList({ title, caption, bars, max }: { title: string; caption?
       </figcaption>
       {bars.length ? (
         <ol className="space-y-2.5">
-          {bars.map(b => (
-            <li key={b.key}>
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate">
-                  {b.href ? <a href={b.href} target="_blank" rel="noreferrer" className="hover:text-gold">{b.label}</a> : b.label}
-                  {b.note && <span className="ml-1 text-xs text-cream/50">{b.note}</span>}
-                </span>
-                <span className="shrink-0 font-semibold tabular-nums">
-                  {b.weak && <span aria-label="mahina">⚠ </span>}{b.figure}
-                </span>
-              </div>
-              <div className="mt-1 h-2 rounded-full bg-white/10" aria-hidden>
-                <div className="h-2 rounded-full bg-gold" style={{ width: `${Math.max(1.5, Math.min(100, (b.value / whole) * 100))}%` }} />
-              </div>
-            </li>
-          ))}
+          {bars.map(b => {
+            const row = (
+              <>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate">
+                    {b.label}
+                    {b.note && <span className="ml-1 text-xs text-cream/50">{b.note}</span>}
+                  </span>
+                  <span className="shrink-0 font-semibold tabular-nums">
+                    {b.weak && <span aria-label="mahina">⚠ </span>}{b.figure}
+                  </span>
+                </div>
+                <div className="mt-1 h-2 rounded-full bg-white/10" aria-hidden>
+                  <div className="h-2 rounded-full bg-gold" style={{ width: `${Math.max(1.5, Math.min(100, (b.value / whole) * 100))}%` }} />
+                </div>
+              </>
+            );
+            // A row with a link is one tap target as a whole, the name and its bar, tall enough for a finger.
+            return (
+              <li key={b.key}>
+                {b.href
+                  ? <a href={b.href} target="_blank" rel="noreferrer" className="-my-1.5 block rounded-md py-1.5 hover:text-gold">{row}</a>
+                  : row}
+              </li>
+            );
+          })}
         </ol>
       ) : (
         <p className="text-sm text-cream/50">Wala pang sapat na numero.</p>

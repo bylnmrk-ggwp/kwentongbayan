@@ -147,7 +147,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
             return (
               <li key={r.id} className="space-y-2 py-3">
                 <div>
-                  {r.link ? <a href={r.link} target="_blank" rel="noreferrer" className="font-semibold hover:text-gold">{r.title || 'Reel'}</a> : <span className="font-semibold">{r.title || 'Reel'}</span>}
+                  {r.link ? <a href={r.link} target="_blank" rel="noreferrer" className="-my-2.5 block py-2.5 font-semibold wrap-anywhere hover:text-gold">{r.title || 'Reel'}</a> : <span className="font-semibold wrap-anywhere">{r.title || 'Reel'}</span>}
                   <span className="block text-xs text-cream/50">
                     {r.posted ? day.format(new Date(r.posted)) : '—'}{r.seconds !== null && ` · ${Math.round(r.seconds)}s`}
                   </span>
@@ -158,7 +158,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
                   <Stat label={`Sa ${HOOK_AT} s`} value={pct(h)} warn={weak(r, h, WEAK_HOOK)} />
                 </dl>
                 <div className="flex items-center justify-between gap-3 text-xs text-cream/70">
-                  <span>{n(r.followers)} followers · {n(r.reactions)} react · {n(r.comments)} com · {n(r.shares)} share</span>
+                  <span className="min-w-0">{n(r.followers)} followers · {n(r.reactions)} react · {n(r.comments)} com · {n(r.shares)} share</span>
                   <Retention graph={r.retention} />
                 </div>
               </li>
@@ -184,7 +184,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
                 const w = watched(r), h = holdAt(r, HOOK_AT), plus = signed(new24.get(r.id) ?? null);
                 return (
                   <tr key={r.id} className="align-top">
-                    <td className="py-2 pr-3">
+                    <td className="py-2 pr-3 wrap-anywhere">
                       {r.link ? <a href={r.link} target="_blank" rel="noreferrer" className="hover:text-gold">{r.title || 'Reel'}</a> : r.title || 'Reel'}
                       <span className="block text-xs text-cream/50">
                         {r.posted ? day.format(new Date(r.posted)) : '—'}{r.seconds !== null && ` · ${Math.round(r.seconds)}s`}

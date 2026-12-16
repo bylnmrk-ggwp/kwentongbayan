@@ -8,13 +8,13 @@ import { NAV, isCurrent } from '@/lib/nav';
 
 // The studio's menu as a sidebar. On a computer (lg and up) it stays on the left. On a phone it waits behind the ☰
 // button in a top bar and slides in as a native <dialog>: Escape, ✕, a tap outside it or picking a page closes it,
-// and focus stays inside while it is open.
+// and focus stays inside while it is open. Each keeps clear of a notch or the phone's own bars (the safe-area insets).
 export function StudioNav() {
   const menu = useRef<HTMLDialogElement>(null);
   const close = () => menu.current?.close();
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-white/10 bg-night/85 px-2 py-2 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-white/10 bg-night/85 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(0.5rem,env(safe-area-inset-left))] backdrop-blur lg:hidden">
         <button type="button" onClick={() => menu.current?.showModal()} aria-label="Buksan ang menu" aria-haspopup="dialog"
           aria-controls="studio-menu" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-2xl text-cream/80 hover:bg-white/10 hover:text-gold">
           ☰
@@ -24,7 +24,7 @@ export function StudioNav() {
 
       <dialog id="studio-menu" ref={menu} aria-label="Menu" onClick={e => { if (e.target === e.currentTarget) close(); }}
         className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-white/10 bg-[#0d1033] p-0 text-cream transition-transform duration-200 ease-out backdrop:bg-black/60 starting:-translate-x-full lg:hidden">
-        <div className="flex h-full flex-col gap-6 p-4">
+        <div className="flex h-full flex-col gap-6 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
           <div className="flex items-center justify-between gap-2">
             <Brand size={44} onClick={close} />
             <button type="button" onClick={close} aria-label="Isara ang menu"
@@ -34,7 +34,7 @@ export function StudioNav() {
         </div>
       </dialog>
 
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-8 self-start overflow-y-auto border-r border-white/10 bg-night/60 p-5 backdrop-blur lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-8 self-start overflow-y-auto border-r border-white/10 bg-night/60 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] backdrop-blur lg:flex">
         <Brand size={48} />
         <Suspense fallback={<Pages pathname={null} />}><OpenPage /></Suspense>
       </aside>

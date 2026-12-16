@@ -69,7 +69,7 @@ export function LineChart({ points, label }: { points: P[]; label: string }) {
         )}
       </div>
       <details className="text-xs text-cream/60">
-        <summary className="cursor-pointer hover:text-gold">Tingnan bilang table</summary>
+        <summary className="cursor-pointer hover:text-gold touch:py-3.5">Tingnan bilang table</summary>
         <table className="mt-2">
           <tbody>
             {[...days].reverse().map(([day, p]) => (
