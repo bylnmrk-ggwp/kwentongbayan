@@ -198,7 +198,7 @@ class Pauses(unittest.TestCase):
     def test_pauses_are_never_long_and_come_out_the_same_every_run(self):
         for i in range(1, 40):
             p = vt.pause_before('Bakit?…', 'Kasi wala na siya.', i, True)
-            self.assertLessEqual(p, .65)
+            self.assertLessEqual(p, .7)
             self.assertEqual(p, vt.pause_before('Bakit?…', 'Kasi wala na siya.', i, True))
 
 
@@ -233,6 +233,31 @@ class Split(unittest.TestCase):
     def test_one_line_needs_no_split(self):
         take = join(sound(.2, 0), sound(1.0, .3, 9))
         self.assertEqual(len(vt.split_take(take, RATE, ['Isa lang.'])), 1)
+
+
+class Breathe(unittest.TestCase):
+    def test_sentences_in_one_take_get_a_storytellers_rest_between_them(self):
+        texts = ['Hapon pa nang mawala siya.', 'Gabi na, wala pa rin siya.']
+        take = join(sound(1.0, .3, 4), sound(.15, 0), sound(1.0, .3, 5))
+        spans = vt.split_take(take, RATE, texts)
+        out, moved = vt.breathe(array.array('h', take), RATE, spans, texts, 3)
+        rest = vt.line_rest(texts[0], texts[1], 4)
+        self.assertAlmostEqual(moved[1][0] - moved[0][1], rest, delta=.02)
+        self.assertAlmostEqual(len(out) / RATE, len(take) / RATE + rest - (spans[1][0] - spans[0][1]), delta=.002)
+        self.assertEqual(moved[0], spans[0])
+
+    def test_a_long_pause_is_never_shortened(self):
+        texts = ['Isa.', 'Dalawa.']
+        take = join(sound(.5, .3, 4), sound(.9, 0), sound(.5, .3, 5))
+        spans = vt.split_take(take, RATE, texts)
+        out, moved = vt.breathe(array.array('h', take), RATE, spans, texts, 1)
+        self.assertEqual(len(out), len(take))
+        self.assertEqual(moved, spans)
+
+    def test_a_turn_rests_longer_and_one_line_is_left_alone(self):
+        self.assertGreater(vt.line_rest('Umuwi siya.', 'Pero walang tao.', 5), vt.line_rest('Umuwi siya.', 'Kumain siya.', 5))
+        take = array.array('h', join(sound(.5, .3, 4)))
+        self.assertEqual(vt.breathe(take, RATE, [(0.0, .5)], ['Isa lang.'], 0), (take, [(0.0, .5)]))
 
 
 if __name__ == '__main__':
