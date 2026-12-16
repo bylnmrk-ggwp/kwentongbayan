@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { STATUS_LABEL, folderOptions, folderPath, type Folder, type Reel } from '@/lib/reel';
+import { folderOptions, folderPath, statusLabel, type Folder, type Reel } from '@/lib/reel';
 import { SEARCH_LIMIT, searchHref } from '@/lib/search';
 import { ThinProgress } from '@/components/RenderProgress';
 import { FolderCard, FolderPicker, NewFolderButton } from '@/components/Folders';
 import { ReelSearch } from '@/components/ReelSearch';
 
 export type ListedReel = Pick<Reel, 'id' | 'created_at' | 'topic' | 'title' | 'engine' | 'status' | 'post' | 'duration' |
-  'step' | 'step_times' | 'length' | 'episode' | 'folder'>;
+  'step' | 'step_times' | 'length' | 'episode' | 'folder' | 'own_script'>;
 
 // What the search bar found: the reels that match ?q=, in any folder and any status, newest first. `failed` when the
 // database didn't answer.
@@ -146,7 +146,7 @@ function ReelCards({ reels, options, thumbs, label, showFolder = false }: {
                 {r.post?.titles[0] ?? r.title ?? r.topic}
               </p>
               <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${badge[r.status] ?? 'bg-white/10 text-cream/70'}`}>
-                {STATUS_LABEL[r.status]}
+                {statusLabel(r)}
               </span>
               {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} length={r.length} />}
               {showFolder && options.length > 0 && (

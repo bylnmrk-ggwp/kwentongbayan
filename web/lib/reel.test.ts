@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX } from './reel.ts';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, readSeconds, scriptLength, queuedReel, statusLabel, isVoice, VOICES, durationText } from './reel.ts';
+import { parseOwnScript } from './script.ts';
 
 test('estimateSeconds reads at 2.75 words a second', () => {
   assert.equal(estimateSeconds(['one two three', 'four five']), 2);
@@ -218,10 +219,89 @@ test('every new reel is made with no background music', () => {
 test('every insert into reels on the website goes through newReel, so none is made with music', () => {
   const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
   const inserts = actions.match(/from\('reels'\)\s*\.insert\(/g) ?? [];
-  const wrapped = actions.match(/from\('reels'\)\s*\.insert\(newReel\(/g) ?? [];
+  // queuedReel is newReel with the new reel's fields (its own test below checks music stays off).
+  const wrapped = actions.match(/from\('reels'\)\s*\.insert\((newReel|queuedReel)\(/g) ?? [];
   assert.ok(inserts.length >= 2, 'createReel and the report suggestions (queueReel), and the next episode');
   assert.equal(wrapped.length, inserts.length);
   assert.doesNotMatch(actions, /music:\s*(true|reel\.music|parseMusic)/);
+});
+
+const NEW = { id: 'r1', topic: 'Alamat ng Pinya', engine: 'auto', language: 'tagalog', voice: '', notes: 'Para sa bata', kind: 'single' } as const;
+
+test('a new reel without a script is queued as before: the Haba the owner picked, no script, no music', () => {
+  assert.deepEqual(queuedReel({ ...NEW, length: '90s' }), { id: 'r1', topic: 'Alamat ng Pinya', engine: 'auto', language: 'tagalog',
+    voice: '', notes: 'Para sa bata', length: '90s', status: 'queued', music: false });
+  assert.deepEqual(queuedReel({ ...NEW, length: 'short', kind: 'series' }).series, 'r1', 'Episode 1 is named by its own id');
+  assert.equal(queuedReel({ ...NEW, length: 'short', kind: 'series' }).episode, 1);
+});
+
+test("the owner's own script is queued with its lines, marked as theirs, its length from the words, and no music", () => {
+  const script = parseOwnScript('[0:00–0:08 | HOOK]\nAlam mo ba?\n"Sino \'yan?"');
+  const row = queuedReel({ ...NEW, length: 'long', script });
+  assert.deepEqual(row, { id: 'r1', topic: 'Alamat ng Pinya', engine: 'auto', language: 'tagalog', voice: '', notes: 'Para sa bata',
+    length: '30s', status: 'queued', script: ['Alam mo ba?', '"Sino \'yan?"'], own_script: true, music: false });
+  assert.equal(queuedReel({ ...NEW, script }).length, '30s', 'with no Haba sent at all');
+  assert.equal('own_script' in queuedReel({ ...NEW, length: 'short' }), false, "a reel Claude writes leaves it to the database's false");
+});
+
+test('the voices read about 2.3 words a second in Tagalog and 2.6 in English, voice tags not counted', () => {
+  assert.deepEqual(WORDS_PER_SECOND, { tagalog: 2.3, english: 2.6 });
+  const lines = Array(10).fill('isa dalawa tatlo apat lima anim pito walo siyam sampu');     // 100 words
+  assert.equal(readSeconds(lines, 'tagalog'), 43);
+  assert.equal(readSeconds(lines, 'english'), 38);
+  assert.equal(readSeconds(['[lola] Sino ’yan?'], 'tagalog'), 1);
+  assert.equal(readSeconds([], 'tagalog'), 0);
+});
+
+test("an owner's script gets its length from its words plus a pause a line, rounded up to the half minute, at least 30 s", () => {
+  // `lines` lines of `each` words
+  const words = (each: number, lines = 1) => Array.from({ length: lines }, (_, i) =>
+    Array.from({ length: each }, (_, j) => `w${i}${j}`).join(' '));
+  assert.equal(scriptLength(words(10), 'tagalog'), '30s', 'never under 30 s');
+  assert.equal(scriptLength(words(7, 8), 'tagalog'), '30s', '56 words: 24.3 s of words and 3.2 s of pauses');
+  assert.equal(scriptLength(words(8, 8), 'tagalog'), '60s', '64 words: 27.8 s of words and 3.2 s of pauses is over 30');
+  assert.equal(scriptLength(words(8, 8), 'english'), '30s', 'English reads faster');
+  assert.equal(scriptLength(words(10, 40), 'tagalog'), '210s', '400 words: 174 s of words and 16 s of pauses');
+  assert.equal(scriptLength(words(10, 140), 'tagalog'), '690s', '1400 words, past 10 minutes, still in half minutes');
+  assert.equal(scriptLength(['[lola] Sino ’yan?'], 'tagalog'), '30s');
+  for (const len of ['30s', '60s', '210s', '690s']) assert.equal(parseLength(len), len, `${len} is a length the database takes`);
+  assert.equal(lengthOf('210s').label, '~3.5 minuto');
+});
+
+test("an owner's script is never held to the line counts of a length, only to 500 characters a line", () => {
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `Linya ${i + 1}.`);
+  assert.equal(cleanScript(lines(3), 'short', { own: true }).length, 3);
+  assert.equal(cleanScript(lines(250), '60s', { own: true }).length, 250);
+  assert.throws(() => cleanScript(lines(3), 'short'), /6 to 20 lines/, "Claude's drafts still are");
+  assert.throws(() => cleanScript(['', ' '], 'short', { own: true }), { message: 'The script has no lines.' });
+  assert.throws(() => cleanScript(['x'.repeat(501)], 'short', { own: true }), { message: 'Line 1 is too long (over 500 characters).' });
+});
+
+test("an owner's script says on the website that the video is being made from it, not that a script is being written", () => {
+  assert.equal(statusLabel({ status: 'approved', own_script: true }), 'Ginagawa na ang video mula sa script mo');
+  assert.equal(statusLabel({ status: 'rendering', own_script: true }), 'Ginagawa na ang video mula sa script mo');
+  assert.equal(statusLabel({ status: 'scripting', own_script: true }), 'Inihahanda ang script mo');
+  assert.equal(statusLabel({ status: 'done', own_script: true }), 'Done');
+  assert.equal(statusLabel({ status: 'scripting', own_script: false }), 'Writing the script');
+  assert.equal(statusLabel({ status: 'approved' }), STATUS_LABEL.approved, 'a row from before the column');
+});
+
+test("a failed owner's script starts again from readying it, unless it was already readied for the video", () => {
+  const own = { script: ['Alam mo ba?'], feedback: null, own_script: true };
+  assert.equal(retryStatus({ ...own, hook_index: null }), 'queued', 'readying it failed: try that again');
+  assert.equal(retryStatus({ ...own, hook_index: 0 }), 'approved', 'the video failed: make the video again');
+  assert.equal(retryStatus({ ...own, hook_index: 0, feedback: 'Mas madilim' }), 'revise');
+  assert.equal(retryStatus({ script: ['a'], feedback: null, own_script: false, hook_index: null }), 'approved');
+});
+
+test('the voice tags the PC has: six kinds of character, each with a second one', () => {
+  assert.deepEqual([...VOICES], ['lolo', 'lola', 'batang-lalaki', 'batang-babae', 'babae', 'ginoo']);
+  for (const v of ['lola', 'lola-2', 'batang-lalaki-2', 'ginoo']) assert.ok(isVoice(v), v);
+  for (const v of ['Lola', 'lola-3', 'lalaki', 'narrator', '']) assert.ok(!isVoice(v), v);
+});
+
+test('durationText says minutes as the owner reads them', () => {
+  assert.deepEqual([20, 60, 80, 160].map(durationText), ['20 minuto', '1 oras', '1 oras at 20 minuto', '2 oras at 40 minuto']);
 });
 
 test('the owner can type the minutes: 30 s or more in half minutes, with no longest, kept as seconds like 60s and 90s', () => {
