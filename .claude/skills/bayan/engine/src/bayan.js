@@ -131,8 +131,10 @@ export const T = {
     const r = rng(text.length); blotches(g, w, h, 10, r, 'rgba(90,60,20,.12)', 30, 120);
     g.strokeStyle = ink; g.lineWidth = 14; g.strokeRect(14, 14, w - 28, h - 28);
     g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const lines = text.split('\n'); const size = Math.min(150 / lines.length, (w - 80) / Math.max(...lines.map(l => l.length)) * 1.75);
+    const lines = text.split('\n'); let size = Math.min(150 / lines.length, (w - 80) / Math.max(...lines.map(l => l.length)) * 1.75);
     g.font = `900 ${size}px Cap, sans-serif`;
+    const mw = Math.max(...lines.map(l => g.measureText(l).width));      // the guess above overflows on wide capitals
+    if (mw > w - 80) { size *= (w - 80) / mw; g.font = `900 ${size}px Cap, sans-serif`; }
     lines.forEach((l, i) => g.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * size * 1.05 + 4));
   }),
   plaka: (text) => ctex('plaka-' + text, 256, 128, (g, w, h) => { g.fillStyle = '#f3f3ef'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1b2a6b'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#1b2a6b'; g.font = '900 64px Cap, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4); }),
@@ -366,7 +368,7 @@ export function bahay(o = {}) {
       bars.add(box(lw - .04, fh * .45, .02, gm, -sx * lw / 2, fh * .3, -.01));
       leaves.push(hinge);
     }
-    G.userData.gate = leaves;                 // gate[0].rotation.y = -1.2 and gate[1].rotation.y = 1.2 swing it in
+    G.userData.gate = leaves;                 // gate[0].rotation.y = 1.25 and gate[1].rotation.y = -1.25 swing it in, to the yard (the other signs swing it out over the sidewalk)
     A.gate = V(gx, 0, .7);
     // the yard: concrete, a few pots
     H.parent.add(box(w, .04, yard, mat('semento-m', () => std(0xb9b4a9, { map: T.semento() })), 0, .02, -yard / 2));
@@ -883,3 +885,6 @@ export function kalendaryo(text = 'DISYEMBRE') {
     g.fillStyle = '#333'; g.font = '700 22px Cap, sans-serif'; for (let i = 0; i < 31; i++) g.fillText(String(i + 1), 24 + (i % 7) * 35, 110 + Math.floor(i / 7) * 48);
   }) })), false);
 }
+
+// for reels that build their own rooms
+export { wallWithHoles, pinturaMat, ctex };

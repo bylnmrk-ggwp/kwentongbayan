@@ -3,7 +3,7 @@ line, and never ending on a particle (ng, sa, ang, mga, na…): the particle sta
     PYTHONUTF8=1 python captions_tl.py    # paste over CAPTIONS and DURATION in src/shots.js"""
 import json, re, sys
 
-PART = {'ng', 'sa', 'ang', 'mga', 'na', 'ni', 'si', 'at', 'kay', 'nang', 'ay', 'kung', 'pa', 'ka'}
+PART = {'ng', 'sa', 'ang', 'mga', 'na', 'ni', 'si', 'at', 'kay', 'nang', 'ay', 'kung', 'pa', 'ka', 'mang', 'aling'}   # Mang, Aling: a title that stays with its name
 src = open('src/words.js', encoding='utf-8').read()          # tl_timing.py's words, each with its script line
 words = json.loads(re.search(r'WORDS = (\[.*?\]);', src, re.S).group(1))
 bare = lambda w: re.sub(r'[^\wñÑ\'-]', '', w['w']).lower()

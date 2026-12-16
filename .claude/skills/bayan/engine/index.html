@@ -16,6 +16,7 @@
     -webkit-text-stroke: 12px #111; paint-order: stroke fill;
     text-shadow: 0 6px 14px rgba(0,0,0,.45);
   }
+  #ui { position: absolute; left: 0; top: 0; width: 720px; height: 1280px; pointer-events: none; }
   #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
   #hud { position: fixed; left: 730px; top: 10px; color: #aaa; font: 13px monospace; }
 </style>
@@ -27,7 +28,7 @@
 </script>
 </head>
 <body>
-<div id="stage"><div id="fade"></div><div id="cap"></div></div>
+<div id="stage"><canvas id="ui" width="720" height="1280"></canvas><div id="fade"></div><div id="cap"></div></div>
 <div id="hud"></div>
 <script type="module" src="./src/main.js"></script>
 </body>
