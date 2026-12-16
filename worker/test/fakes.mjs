@@ -1,6 +1,6 @@
 // Stand-ins for the worker's dependencies, so the stages can be tested without Claude, ffmpeg or Supabase.
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { readRange } from '../lib/pieces.mjs';
+import { isVideoFile, readRange } from '../lib/pieces.mjs';
 
 // Same contract as supabaseStore (lib/store.mjs); its real behaviour is tested in store.integration.test.mjs.
 export function memoryStore(rows = []) {
@@ -29,6 +29,24 @@ export function memoryStore(rows = []) {
       return [...s.objects.keys()].filter(p => p.startsWith(`${folder}/`)).map(p => p.slice(folder.length + 1));
     },
     async remove(paths) { for (const p of paths) s.objects.delete(p); },
+    // The cloud's budget (lib/room.mjs): each reel's video bytes in the bucket, and the finished reels the row says
+    // have a video there.
+    async cloudVideos() {
+      const bytes = new Map();
+      for (const [path, body] of s.objects) {
+        const [id, name] = path.split('/');
+        if (isVideoFile(name)) bytes.set(id, (bytes.get(id) ?? 0) + body.length);
+      }
+      return [...bytes].map(([id, b]) => ({ id, bytes: b }));
+    },
+    async cloudReels() { return rows.filter(r => r.status === 'done' && !r.video_removed_at).map(r => ({ ...r })); },
+    // The PC's video folder (lib/pcfolder.mjs).
+    async unexportedReels() {
+      return rows.filter(r => r.status === 'done' && !r.pc_file).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(r => ({ ...r }));
+    },
+    async pcFiles() { return rows.filter(r => r.pc_file).map(r => r.pc_file); },
+    published: [],
+    async publishPc(fields) { s.published.push(fields); },
     reports: [],
     async studioReels() {
       return rows.filter(r => r.status === 'done').map(r => ({ story: r.title || r.topic, style: r.engine, length: r.length,

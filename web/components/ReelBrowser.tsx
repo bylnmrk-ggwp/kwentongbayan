@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { folderOptions, folderPath, statusLabel, type Folder, type Reel } from '@/lib/reel';
+import type { StoredVideo } from '@/lib/storage';
 import { SEARCH_LIMIT, searchHref } from '@/lib/search';
 import { ThinProgress } from '@/components/RenderProgress';
 import { FolderCard, FolderPicker, NewFolderButton } from '@/components/Folders';
 import { ReelSearch } from '@/components/ReelSearch';
 
 export type ListedReel = Pick<Reel, 'id' | 'created_at' | 'topic' | 'title' | 'engine' | 'status' | 'post' | 'duration' |
-  'step' | 'step_times' | 'length' | 'episode' | 'folder' | 'own_script'>;
+  'step' | 'step_times' | 'length' | 'episode' | 'folder' | 'own_script'> & Partial<Pick<StoredVideo, 'video_removed_at'>>;
 
 // What the search bar found: the reels that match ?q=, in any folder and any status, newest first. `failed` when the
 // database didn't answer.
@@ -145,8 +146,16 @@ function ReelCards({ reels, options, thumbs, label, showFolder = false }: {
                 {r.episode && !r.post && <span className="mr-1.5 text-gold">EP {r.episode}</span>}
                 {r.post?.titles[0] ?? r.title ?? r.topic}
               </p>
-              <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${badge[r.status] ?? 'bg-white/10 text-cream/70'}`}>
-                {statusLabel(r)}
+              <span className="flex flex-wrap gap-1.5">
+                <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${badge[r.status] ?? 'bg-white/10 text-cream/70'}`}>
+                  {statusLabel(r)}
+                </span>
+                {/* The video is only on the PC now: "Kunin mula sa PC" on its page brings it back (lib/storage.ts). */}
+                {r.status === 'done' && r.video_removed_at && (
+                  <span title="Wala sa cloud ang video: nasa PC mo" className="inline-block rounded-full bg-white/10 px-2 py-0.5 text-xs text-cream/75">
+                    <span aria-hidden="true">💻 </span>Nasa PC
+                  </span>
+                )}
               </span>
               {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} length={r.length} />}
               {showFolder && options.length > 0 && (

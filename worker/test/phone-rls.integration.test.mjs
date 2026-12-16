@@ -70,17 +70,29 @@ test('the anonymous role sees no subscriptions or settings', { skip }, async () 
   assert.equal(((await anon.from('studio_settings').select('*')).data ?? []).length, 0);
 });
 
-test("settings are the owner's own: one row, upserted; another user can't read or change it", { skip }, async () => {
-  const set = await A.client.from('studio_settings').upsert({ keep_video_days: 14 }, { onConflict: 'owner' }).select().single();
+test("settings are the owner's own: one row, upserted, 1 to 7 days; another user can't read or change it", { skip }, async () => {
+  const set = await A.client.from('studio_settings').upsert({ keep_video_days: 3 }, { onConflict: 'owner' }).select().single();
   assert.ifError(set.error);
   assert.equal(set.data.owner, A.id);
-  const never = await A.client.from('studio_settings').upsert({ keep_video_days: null }, { onConflict: 'owner' }).select().single();
-  assert.ifError(never.error);
-  assert.equal(never.data.keep_video_days, null);
+  assert.equal(set.data.keep_video_days, 3);
   assert.equal((await B.client.from('studio_settings').select('*').eq('owner', A.id)).data.length, 0);
   await B.client.from('studio_settings').update({ keep_video_days: 1 }).eq('owner', A.id);
-  assert.equal((await admin.from('studio_settings').select('keep_video_days').eq('owner', A.id).single()).data.keep_video_days, null);
-  assert.equal((await A.client.from('studio_settings').upsert({ keep_video_days: 0 }, { onConflict: 'owner' })).error?.code, '23514');
+  assert.equal((await admin.from('studio_settings').select('keep_video_days').eq('owner', A.id).single()).data.keep_video_days, 3);
+  for (const bad of [0, 8, 14]) {
+    assert.equal((await A.client.from('studio_settings').upsert({ keep_video_days: bad }, { onConflict: 'owner' })).error?.code, '23514', String(bad));
+  }
+  // "Huwag burahin" is gone (migration 20261216120000): the PC is where the videos live.
+  assert.equal((await A.client.from('studio_settings').upsert({ keep_video_days: null }, { onConflict: 'owner' })).error?.code, '23502');
+});
+
+test('cloud_videos (the budget) is for the worker only; the meter can read the PC folder numbers', { skip }, async () => {
+  const worker = await admin.rpc('cloud_videos');
+  assert.ifError(worker.error);
+  assert.ok(Array.isArray(worker.data));
+  assert.ok((await A.client.rpc('cloud_videos')).error, 'a signed-in user must not call cloud_videos');
+  assert.ok((await createClient(URL, publishable, opts).rpc('cloud_videos')).error, 'nor anon');
+  const pc = await A.client.from('worker_status').select('pc_folder,pc_videos,pc_bytes,pc_free,cloud_budget').single();
+  assert.ifError(pc.error);
 });
 
 test('storage_used counts the bucket for a signed-in user, and nothing for anyone else', { skip }, async () => {

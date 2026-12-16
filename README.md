@@ -25,7 +25,8 @@ Sign in with your email and password (change the password under **Account**). Th
 
 - **Abiso sa phone.** Tap **I-on ang abiso sa phone** (once, on the reel list or under **Account**) and allow notifications. Your phone then tells you when a script is ready to approve, when a video is done, and when a reel fails, even with the studio closed; tapping one opens the reel. **Subukan ang abiso** sends a test. Each phone or browser is turned on separately.
 - **I-share sa Facebook.** On a finished reel, this hands the video straight to your phone's share sheet: pick Facebook (or Reels). The caption and hashtags are copied first, so you only paste them. On a computer the button isn't there; use **Download video**.
-- **Storage.** The free Supabase plan holds 1 GB, about 35 minutes of video. Once you have downloaded or shared a video, your PC takes it out of the cloud after 7 days (pick 3, 7, 14, 30 days or **Huwag burahin** under **Account**). The thumbnail, caption and script stay, and the PC keeps its copy in `reels/<name>/`: **Ibalik ang video** on the reel's page puts it back. A video you never downloaded or shared is never removed. The reel list shows how much is used, with a warning from 80%.
+- **Your videos live on the PC.** Every finished reel is copied to **Kwentong Bayan Videos** on your Desktop, named by the day it was made and its story (`2026-12-10 Ang Kapre.mp4`, full quality), with its thumbnail (`2026-12-10 Ang Kapre.jpg`) and its caption, hashtags and titles (`2026-12-10 Ang Kapre - caption.txt`). The PC never overwrites or deletes anything in that folder; move or delete files there yourself as you like. `reels/<name>/` keeps its own copy too.
+- **The cloud is only a drop box.** The free Supabase plan holds 1 GB, so the website keeps only the newest videos, for watching, downloading and sharing on your phone. The PC takes a video out of the cloud a day after you download or share it (pick 1, 3 or 7 days under **Account**), and keeps all the cloud's videos under 700 MB, taking the oldest out first, downloaded or not. The thumbnail, caption and script stay. A reel whose video is only on the PC says **Nasa PC mo ang video na ito**; **Kunin mula sa PC** sends it back within a few minutes, while the PC is on, and it is a fresh drop again. The reel list marks those reels **Nasa PC**, and shows the cloud (with a warning from 80%) and the PC folder (videos, size and free space, with a warning under 10 GB free).
 
 **Your PC must be on.** The website runs on Vercel and keeps your reels in Supabase, but the reels themselves are made on this PC (Claude Code, Voicebox, ffmpeg, Chrome). The studio shows **PC online** or **PC offline, last seen …**. Reels you queue while it's off wait and start when it's back. Keep Voicebox open too.
 
@@ -44,7 +45,7 @@ To see what it's doing, open `worker\worker.log`. Only one worker runs at a time
 
 | File | Holds |
 |---|---|
-| `worker\.env` | Supabase URL and **secret key**, and the VAPID keys for phone notifications (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, optional `VAPID_SUBJECT`). Only the worker on this PC uses it |
+| `worker\.env` | Supabase URL and **secret key**, and the VAPID keys for phone notifications (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, optional `VAPID_SUBJECT`). Optional: `VIDEO_FOLDER` (where the videos are copied; the Desktop's **Kwentong Bayan Videos** unless set) and `CLOUD_VIDEO_BUDGET_MB` (the most video the cloud keeps, 700 unless set). Only the worker on this PC uses it |
 | `web\.env.local` | Supabase URL and publishable key, for running the website locally. The same two values are set on Vercel |
 | `.env.local` | Supabase database password, for `supabase db push` |
 

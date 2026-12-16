@@ -4,8 +4,10 @@
 import { readFileSync } from 'node:fs';
 import { readRange } from './pieces.mjs';
 
+// An error keeps the HTTP status and code it came with, so an upload refused for space can be told apart
+// (lib/room.mjs isOutOfSpace).
 const must = ({ data, error }, what) => {
-  if (error) throw new Error(`${what}: ${error.message}`);
+  if (error) throw Object.assign(new Error(`${what}: ${error.message}`), { status: error.status, statusCode: error.statusCode, code: error.code });
   return data;
 };
 
@@ -141,10 +143,9 @@ export function supabaseStore(db, { owner } = {}) {
         'clearPushTest');
     },
 
-    // --- Storage cleanup (lib/cleanup.mjs) ---
+    // --- Storage cleanup (lib/cleanup.mjs) and the cloud's budget (lib/room.mjs) ---
 
-    // How many days after a download the video leaves the bucket: undefined when the owner never picked (the default),
-    // null for "huwag burahin".
+    // How many days after a download the video leaves the bucket: undefined when the owner never picked (the default).
     async keepVideoDays() {
       const rows = must(await db.from('studio_settings').select('keep_video_days').eq('owner', owner).limit(1), 'keepVideoDays');
       return rows.length ? rows[0].keep_video_days : undefined;
@@ -152,20 +153,50 @@ export function supabaseStore(db, { owner } = {}) {
 
     // Finished reels whose video is still in the bucket and was downloaded or shared before `before`.
     async downloadedVideos(before) {
-      return must(await reels().select('id,slug,status,downloaded_at,video_removed_at,restore_requested_at').eq('owner', owner)
+      return must(await reels().select('id,slug,pc_file,status,downloaded_at,video_removed_at,restore_requested_at').eq('owner', owner)
         .eq('status', 'done').lt('downloaded_at', before).is('video_removed_at', null).is('restore_requested_at', null)
         .order('downloaded_at').limit(100), 'downloadedVideos');
     },
 
-    // Reels whose video the owner asked to have back ("Ibalik ang video").
+    // Reels whose video the owner asked to have back ("Kunin mula sa PC").
     async restoreRequests() {
-      return must(await reels().select('id,slug,status,video_removed_at,restore_requested_at').eq('owner', owner)
+      return must(await reels().select('id,slug,pc_file,status,video_removed_at,restore_requested_at').eq('owner', owner)
         .not('restore_requested_at', 'is', null).order('restore_requested_at').limit(20), 'restoreRequests');
+    },
+
+    // The bytes of video each reel has in the bucket, every reel's (the plan counts them all), from the real object
+    // sizes: [{ id, bytes }]. Only the secret key may call cloud_videos().
+    async cloudVideos() {
+      return must(await db.rpc('cloud_videos'), 'cloudVideos').map(r => ({ id: r.reel, bytes: Number(r.bytes) || 0 }));
+    },
+
+    // The owner's finished reels whose video the row says is in the bucket: what the budget may take out.
+    async cloudReels() {
+      return must(await reels().select('id,slug,pc_file,created_at,uploaded_at,downloaded_at,restore_requested_at').eq('owner', owner)
+        .eq('status', 'done').is('video_removed_at', null).limit(1000), 'cloudReels');
     },
 
     // Whether a reel is still there (the owner may delete it while its video goes back up).
     async reelExists(id) {
       return must(await reels().select('id').eq('id', id).eq('owner', owner).limit(1), 'reelExists').length > 0;
+    },
+
+    // --- The PC's video folder (lib/pcfolder.mjs) ---
+
+    // Finished reels not copied into the folder yet, oldest first, with what their files are named from.
+    async unexportedReels() {
+      return must(await reels().select('id,slug,title,topic,episode,created_at,post').eq('owner', owner).eq('status', 'done')
+        .is('pc_file', null).order('created_at').limit(1000), 'unexportedReels');
+    },
+
+    // The file names the folder's copies were given, so a new copy never takes one.
+    async pcFiles() {
+      return must(await reels().select('pc_file').eq('owner', owner).not('pc_file', 'is', null).limit(5000), 'pcFiles').map(r => r.pc_file);
+    },
+
+    // The folder's numbers and the cloud's budget, for the website's meter (worker_status).
+    async publishPc(fields) {
+      must(await db.from('worker_status').update(fields).eq('id', 1), 'publishPc');
     },
   };
 }

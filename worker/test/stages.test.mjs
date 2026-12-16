@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -696,4 +696,94 @@ test("own script with the owner's feedback: the words it asked for change, and t
   assert.match(claude.prompts[1], /Owner's feedback on this reel: Gawing "Inay" ang "Lola"\./);
   assert.equal(store.rows[0].status, 'done', store.rows[0].error);
   assert.equal(store.rows[0].feedback, null);
+});
+
+// --- The PC's video folder and the cloud's budget (lib/pcfolder.mjs, lib/room.mjs) ---
+
+const GOOD_MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(300, 3)]);
+const renderMp4 = () => {
+  writeRender()();
+  writeFileSync(join(root, 'reels', 'alamat-ng-pinya-abcdef', 'alamat-ng-pinya-abcdef.mp4'), GOOD_MP4);
+};
+const OTHER = 'ffffffff-3456-7890-abcd-ef1234567890';
+// Another finished reel whose video is in the cloud, downloaded, with its copy on the PC (or not).
+function other(store, { pc = true, bytes = 400 } = {}) {
+  store.rows.push({ id: OTHER, created_at: '2026-12-01T00:00:00Z', status: 'done', slug: 'other-ffffff', downloaded_at: '2026-12-09T00:00:00Z',
+    video_removed_at: null, restore_requested_at: null });
+  store.objects.set(`${OTHER}/reel.mp4`, Buffer.alloc(bytes, 9));
+  if (pc) {
+    mkdirSync(join(root, 'reels', 'other-ffffff'), { recursive: true });
+    writeFileSync(join(root, 'reels', 'other-ffffff', 'upload.mp4'), GOOD_MP4);
+  }
+}
+
+test('render stage: the finished video is copied to the PC folder at full quality, and the row says which file', async () => {
+  const videoDir = join(root, 'Desktop', 'Kwentong Bayan Videos');
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, title: 'Alamat ng Pinya',
+    created_at: '2026-12-09T20:00:00Z' })]);
+  const lines = [];
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderMp4), media: fakeMedia(), root, videoDir, log: l => lines.push(l) });
+  const r = store.rows[0];
+  assert.equal(r.status, 'done', r.error);
+  assert.equal(r.pc_file, '2026-12-10 Alamat ng Pinya.mp4');
+  assert.deepEqual(readFileSync(join(videoDir, r.pc_file)), GOOD_MP4);
+  assert.ok(existsSync(join(videoDir, '2026-12-10 Alamat ng Pinya - caption.txt')));
+  assert.match(readFileSync(join(videoDir, '2026-12-10 Alamat ng Pinya - caption.txt'), 'utf8'), /^Alam mo ba ang kwento\?/);
+  assert.ok(existsSync(join(root, 'reels', 'alamat-ng-pinya-abcdef', 'alamat-ng-pinya-abcdef.mp4')), 'reels/<slug>/ keeps it');
+  assert.ok(r.uploaded_at, 'a fresh drop in the cloud');
+  assert.deepEqual([r.video_removed_at, r.downloaded_at, r.restore_error], [null, null, null]);
+});
+
+test('render stage: a copy to the PC folder that fails is logged and the reel is still done; the hourly pass tries again', async () => {
+  writeFileSync(join(root, 'blocked'), 'a file where the folder should be');
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  const lines = [];
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderMp4), media: fakeMedia(), root, videoDir: join(root, 'blocked', 'v'),
+    log: l => lines.push(l) });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.equal(store.rows[0].pc_file, undefined);
+  assert.match(lines.join('\n'), /pc folder: alamat-ng-pinya-abcdef: /);
+});
+
+test('render stage: room is made for the new video by taking out an older one that the PC has', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  other(store);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderMp4), media: fakeMedia(), root, budget: 500 });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.ok(store.objects.has(`${ID}/reel.mp4`));
+  assert.ok(store.rows[1].video_removed_at, 'the older video made room');
+  assert.equal(store.objects.has(`${OTHER}/reel.mp4`), false);
+});
+
+test("render stage: a video that can't fit is done all the same, on the PC only, and its page says why", async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  other(store, { pc: false });                                                // can't go: no copy on this PC
+  const lines = [];
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderMp4), media: fakeMedia(), root, budget: 500, log: l => lines.push(l) });
+  const r = store.rows[0];
+  assert.equal(r.status, 'done', r.error);
+  assert.ok(r.video_removed_at, 'only on the PC');
+  assert.equal(r.uploaded_at, null);
+  assert.match(r.restore_error, /^Hindi inilagay sa cloud ang video: puno na ang cloud .* “Kunin mula sa PC”/);
+  assert.equal(store.objects.has(`${ID}/reel.mp4`), false);
+  assert.ok(store.objects.has(`${ID}/thumbnail.jpg`) && store.objects.has(`${ID}/post.md`), 'the thumbnail and post kit still go up');
+  assert.ok(store.objects.has(`${OTHER}/reel.mp4`), 'never one without a PC copy');
+  assert.match(lines.join('\n'), /stays on the PC only/);
+});
+
+test('render stage: the cloud refusing the video for space frees room and tries once more, without the network retries', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  other(store);
+  const upload = store.upload;
+  let refusals = 0;
+  store.upload = async (path, ...a) => {
+    if (path.endsWith('/reel.mp4') && refusals++ === 0) throw Object.assign(new Error(`upload ${path}: exceed_storage_size_quota`), { status: 413 });
+    return upload(path, ...a);
+  };
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(renderMp4), media: fakeMedia(), root, retryMs: [0, 0, 0], log: () => {} });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.equal(refusals, 2, 'one refusal, one more try');
+  assert.ok(store.rows[1].video_removed_at);
+  assert.ok(store.objects.has(`${ID}/reel.mp4`));
+  assert.equal(store.rows[0].video_removed_at, null);
 });

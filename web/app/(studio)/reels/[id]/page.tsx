@@ -19,7 +19,7 @@ import { shareCaption } from '@/lib/share';
 import type { StoredVideo } from '@/lib/storage';
 import { markDownloaded } from '@/app/video-actions';
 import { ShareButton } from '@/components/ShareButton';
-import { KeepNote, VideoRemoved, readKeepDays } from '@/components/Storage';
+import { KeepNote, VideoOnPc, readKeepDays, readPc } from '@/components/Storage';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
@@ -173,16 +173,16 @@ async function Done({ reel }: { reel: Reel }) {
   const name = reel.slug ?? 'kwentong-bayan';
   const signed = (path: string, download?: string) =>
     bucket.createSignedUrl(`${reel.id}/${path}`, HOUR, download ? { download } : undefined).then(r => r.data?.signedUrl);
-  // A video the PC took out of the cloud after it was downloaded (lib/storage.ts) has no files to sign.
+  // A video that is only on the PC (lib/storage.ts: taken out of the cloud, or never fitted) has no files to sign.
   const stored = reel as Reel & Partial<StoredVideo>;
   const removed = !!stored.video_removed_at;
   // The list of pieces is there only for a video too big for one upload; every other reel has one reel.mp4.
   const pieces = removed ? null
     : bucket.download(`${reel.id}/${PIECES_LIST}`).then(async r => (r.data ? parsePieces(await r.data.text()) : null));
-  const [video, thumb, videoFile, thumbFile, postFile, list, keep] = await Promise.all([
+  const [video, thumb, videoFile, thumbFile, postFile, list, keep, pc] = await Promise.all([
     removed ? undefined : signed(VIDEO), signed(THUMBNAIL),
     removed ? undefined : signed(VIDEO, `${name}.mp4`), signed(THUMBNAIL, `${name}-thumbnail.jpg`), signed(POST_KIT, `${name}-post.md`), pieces,
-    readKeepDays(supabase),
+    readKeepDays(supabase), readPc(supabase),
   ]);
   const source: VideoSource = list ? await piecesSource(bucket, reel.id, list, `${name}.mp4`)
     : { kind: 'whole', play: video, download: videoFile };
@@ -193,8 +193,9 @@ async function Done({ reel }: { reel: Reel }) {
     <div className="space-y-6">
       {removed ? (
         <>
-          <VideoRemoved id={reel.id} thumb={thumb} video={{ downloaded_at: stored.downloaded_at ?? null, video_removed_at: stored.video_removed_at ?? null,
-            restore_requested_at: stored.restore_requested_at ?? null, restore_error: stored.restore_error ?? null }} />
+          <VideoOnPc id={reel.id} thumb={thumb} keep={keep} folder={pc?.pc_folder} video={{ downloaded_at: stored.downloaded_at ?? null,
+            video_removed_at: stored.video_removed_at ?? null, restore_requested_at: stored.restore_requested_at ?? null,
+            restore_error: stored.restore_error ?? null, pc_file: stored.pc_file ?? null }} />
           <div className="grid gap-3 sm:flex sm:flex-wrap">
             <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
             <a href={postFile} className="btn-ghost">⬇ Download post kit</a>
@@ -221,7 +222,7 @@ async function Done({ reel }: { reel: Reel }) {
           <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
           <a href={postFile} className="btn-ghost">⬇ Download post kit</a>
         </div>
-        <KeepNote downloadedAt={stored.downloaded_at ?? null} keep={keep} />
+        <KeepNote downloadedAt={stored.downloaded_at ?? null} keep={keep} pcFile={stored.pc_file} folder={pc?.pc_folder} />
       </ReelVideo>
       )}
       <Suspense fallback={null}>

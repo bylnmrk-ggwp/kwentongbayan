@@ -13,6 +13,8 @@ import { listen } from './lib/listen.mjs';
 import { readPage } from './lib/facebook.mjs';
 import { pushSetup, withNotify } from './lib/notify.mjs';
 import { runChores } from './lib/cleanup.mjs';
+import { videoFolder } from './lib/pcfolder.mjs';
+import { budgetBytes, cloudGuard, formatBytes } from './lib/room.mjs';
 
 const { SUPABASE_URL, SUPABASE_SECRET_KEY, OWNER_ID, FB_PAGE_ID, FB_PAGE_TOKEN } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !OWNER_ID) {
@@ -41,7 +43,13 @@ const claude = async (prompt, { stage, timeoutMs }) => {
 };
 // The nightly page report runs only once the owner has connected the page (docs/facebook-page-token.md).
 const page = FB_PAGE_ID && FB_PAGE_TOKEN ? () => readPage({ pageId: FB_PAGE_ID, token: FB_PAGE_TOKEN }) : null;
-const deps = { store, claude, media, root, log, listen: url => listen(url, { root }), readPage: page };
+// The PC is where the videos live (lib/pcfolder.mjs): every finished reel is copied to this folder, VIDEO_FOLDER or
+// "Kwentong Bayan Videos" on the Desktop. The cloud keeps at most CLOUD_VIDEO_BUDGET_MB of video (lib/room.mjs). The
+// render and the chores share one guard, so only one of them changes the bucket at a time.
+const videoDir = videoFolder(process.env);
+const budget = budgetBytes(process.env.CLOUD_VIDEO_BUDGET_MB);
+const guard = cloudGuard();
+const deps = { store, claude, media, root, log, listen: url => listen(url, { root }), readPage: page, videoDir, budget, guard };
 
 try {
   await singleInstance();
@@ -50,6 +58,7 @@ try {
   process.exit(1);    // the logon task retries every minute, so it takes over once the other worker stops
 }
 log(`worker started in ${root}${page ? '' : ' (no Facebook page connected: no nightly report)'}`);
+log(`videos are copied to ${videoDir}; the cloud keeps at most ${formatBytes(budget)} of video`);
 if (push.note) log(push.note);
 const recovered = await store.recover();
 if (recovered) log(`put ${recovered} interrupted reel(s) back in line`);
@@ -65,8 +74,10 @@ if (process.argv.includes('--once')) {
 setInterval(() => store.heartbeat().catch(e => log('heartbeat failed:', e.message)), 30_000);
 
 // Small jobs that must not wait for a render, on their own timer too (lib/cleanup.mjs runChores): a test notification
-// asked for on the website, a video the owner asked to have back, and the hourly cleanup of downloaded videos.
-const choreDeps = { store, media, root, log, push };
+// asked for on the website, a video the owner asked to have back ("Kunin mula sa PC"), copying finished reels into the
+// PC's video folder (on the first pass, every one not there yet), the hourly cleanup of the cloud, and the folder's
+// numbers for the website.
+const choreDeps = { store, media, root, log, push, videoDir, budget, guard };
 let choring = false;
 setInterval(async () => {
   if (choring) return;
