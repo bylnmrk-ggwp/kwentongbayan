@@ -34,6 +34,7 @@ W, H = 480, 832                      # 9:16-ish, a size the model makes well and
 FPS = 24
 STEPS, CFG = 30, 5.0
 NEED_GB = 5.5                        # the model streams through the card a block at a time
+TEXT_LEN = 512                       # the model reads a prompt as 512 places: its words, then zeros
 NEG = ('bright tones, overexposed, static, frozen, blurred details, subtitles, text, watermark, overall gray, worst quality, '
        'low quality, JPEG compression residue, ugly, incomplete, extra fingers, poorly drawn hands, poorly drawn faces, '
        'deformed, disfigured, misshapen limbs, fused fingers, messy background, three legs, many people in the background, '
@@ -89,22 +90,27 @@ def apart(fn, *args):
         return worker.submit(fn, *args).result()
 
 
-def encode(prompts):
-    """Each prompt and the negative one as the model reads them. The text model (11 GB) runs on the processor; run it
-    apart(), so its memory is free again before the video model loads."""
+def embed(tok, te, text):
+    """A prompt as the model reads it, the same as its pipeline makes it (words, then zeros up to TEXT_LEN), with the
+    text model reading only the words: the pipeline runs it over all 512 places, which on the processor took about 40 s
+    a prompt (17 movements: 13 minutes before the first clip)."""
     import torch
-    from diffusers import WanImageToVideoPipeline
+    from diffusers.pipelines.wan.pipeline_wan import prompt_clean
+    ids = tok(prompt_clean(text), max_length=TEXT_LEN, truncation=True, add_special_tokens=True, return_tensors='pt').input_ids
+    with torch.no_grad():
+        e = te(ids).last_hidden_state[0]
+    return torch.cat([e, e.new_zeros(TEXT_LEN - e.size(0), e.size(1))])[None]
+
+
+def encode(prompts):
+    """Each prompt and the negative one (read once) as the model reads them. The text model (11 GB) runs on the
+    processor; run it apart(), so its memory is free again before the video model loads."""
+    import torch
     from transformers import AutoTokenizer, UMT5EncoderModel
     tok = AutoTokenizer.from_pretrained(MODEL, subfolder='tokenizer')
     te = UMT5EncoderModel.from_pretrained(MODEL, subfolder='text_encoder', torch_dtype=torch.bfloat16)
-    pipe = WanImageToVideoPipeline(tokenizer=tok, text_encoder=te, vae=None, scheduler=None, expand_timesteps=True)
-    out = []
-    with torch.no_grad():
-        for prompt in prompts:
-            pe, ne = pipe.encode_prompt(prompt=prompt, negative_prompt=NEG, do_classifier_free_guidance=True,
-                                        max_sequence_length=512, device=torch.device('cpu'))
-            out.append((pe, ne))
-    return out
+    neg = embed(tok, te, NEG)
+    return [(embed(tok, te, prompt), neg) for prompt in prompts]
 
 
 def halve():
