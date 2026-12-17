@@ -15,7 +15,7 @@ import { pushSetup, withNotify } from './lib/notify.mjs';
 import { runChores } from './lib/cleanup.mjs';
 import { videoFolder } from './lib/pcfolder.mjs';
 import { budgetBytes, cloudGuard, formatBytes } from './lib/room.mjs';
-import { codeHome, goLive, runCode, sh } from './lib/code.mjs';
+import { codeHome, goLive, isOffline, runCode, sh } from './lib/code.mjs';
 
 const { SUPABASE_URL, SUPABASE_SECRET_KEY, OWNER_ID, FB_PAGE_ID, FB_PAGE_TOKEN } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !OWNER_ID) {
@@ -64,7 +64,7 @@ if (push.note) log(push.note);
 const recovered = await store.recover();
 if (recovered) log(`put ${recovered} interrupted reel(s) back in line`);
 const stranded = await store.recoverCode();
-if (stranded) log(`code: ${stranded} message(s) were being worked on when the worker stopped; marked failed`);
+if (stranded) log(`code: put ${stranded} interrupted message(s) back in line`);
 // The website subscribes phones with this key (null: none set, so it offers no notifications).
 await store.publishPushKey(push.publicKey).catch(e => log('push key not published:', e.message));
 
@@ -100,14 +100,17 @@ const codeDeps = {
 };
 // A push the PC's folder had not taken before the worker stopped (a restart, a power cut) is taken now.
 codeDeps.pendingLive = await store.codeNotLive().catch(() => false);
-let coding = false;
+let coding = false, codeOffline = false;
 setInterval(async () => {
   if (coding) return;
   coding = true;
   try {
     await runCode(codeDeps);
+    codeOffline = false;
   } catch (e) {
-    log('code:', e.message);
+    // No internet: said once, not every 10 seconds; the next message is taken once it is back.
+    if (!codeOffline) log('code:', e.message);
+    codeOffline = isOffline(e.message);
   } finally {
     coding = false;
   }

@@ -11,6 +11,9 @@ const must = ({ data, error }, what) => {
   return data;
 };
 
+// How many times the PC takes a Code message before one it keeps stopping on (a power cut each time) fails.
+export const CODE_ATTEMPTS = 3;
+
 export function supabaseStore(db, { owner } = {}) {
   if (!owner) throw new Error('supabaseStore needs the owner\'s user id (OWNER_ID in worker/.env)');
   const reels = () => db.from('reels');
@@ -201,12 +204,13 @@ export function supabaseStore(db, { owner } = {}) {
 
     // --- The Code page (lib/code.mjs) ---
 
-    // Takes the oldest message waiting, as claim does for reels: the update only matches while it still waits.
+    // Takes the oldest message waiting, as claim does for reels: the update only matches while it still waits. Each
+    // take counts (attempts), so recoverCode can tell a message that keeps stopping the PC.
     async claimCode() {
       const runs = () => db.from('code_runs');
-      const next = must(await runs().select('id').eq('owner', owner).eq('status', 'queued').order('created_at').limit(1), 'claimCode');
+      const next = must(await runs().select('id, attempts').eq('owner', owner).eq('status', 'queued').order('created_at').limit(1), 'claimCode');
       if (!next.length) return null;
-      const rows = must(await runs().update({ status: 'running', started_at: new Date().toISOString() })
+      const rows = must(await runs().update({ status: 'running', started_at: new Date().toISOString(), attempts: next[0].attempts + 1 })
         .eq('id', next[0].id).eq('owner', owner).eq('status', 'queued').select(), 'claimCode');
       return rows[0] ?? null;
     },
@@ -234,12 +238,26 @@ export function supabaseStore(db, { owner } = {}) {
       return rows[0]?.session_id ?? null;
     },
 
-    // After a crash or a restart, a message that was being worked on can't be carried on where it was: it fails, and a
-    // reply picks it up.
+    // After a power cut, a crash or a restart, a message the PC was working on goes back in line, and lib/code.mjs
+    // carries it on where it was (Claude's session, in the same copy). One already pushed is done; one stopped from the
+    // page is stopped; one the PC has taken CODE_ATTEMPTS times fails, so a message that stops the PC every time is not
+    // taken forever. Returns how many went back in line.
     async recoverCode() {
-      return must(await db.from('code_runs').update({ status: 'failed', activity: null, finished_at: new Date().toISOString(),
-        error: 'Nahinto ang PC habang ginagawa ito. Walang na-push; mag-reply para ituloy.' })
-        .eq('owner', owner).eq('status', 'running').select('id'), 'recoverCode').length;
+      const runs = must(await db.from('code_runs').select('id, attempts, commit_sha, stop_requested_at')
+        .eq('owner', owner).eq('status', 'running'), 'recoverCode');
+      const now = new Date().toISOString();
+      let back = 0;
+      for (const run of runs) {
+        const ended = { activity: null, finished_at: now };
+        const fields = run.commit_sha ? { ...ended, status: 'done' }
+          : run.stop_requested_at ? { ...ended, status: 'stopped', error: 'Inihinto mo ito. Walang na-push; mag-reply para ituloy.' }
+          : run.attempts >= CODE_ATTEMPTS ? { ...ended, status: 'failed',
+            error: `${CODE_ATTEMPTS} beses nang huminto ang PC habang ginagawa ito, kaya hindi na itinuloy. Walang na-push; mag-reply para subukan ulit.` }
+          : { status: 'queued', activity: 'Huminto ang PC; itutuloy ito pagbukas' };
+        must(await db.from('code_runs').update(fields).eq('id', run.id).eq('owner', owner).eq('status', 'running'), 'recoverCode');
+        if (fields.status === 'queued') back++;
+      }
+      return back;
     },
 
     // Whether a pushed message is still waiting for the PC's own folder to take it.

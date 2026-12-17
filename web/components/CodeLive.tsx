@@ -99,12 +99,12 @@ function Message({ run, steps, images, now, spinner }: {
     <div className="space-y-1.5">
       {shown.map(s => <Step key={s.id} step={s} />)}
       {run.status === 'queued' && (
-        <p className="text-cream/60"><span className="text-gold">{spinner}</span> {run.stop_requested_at ? 'Inihihinto…' : 'Naghihintay na buksan ng PC…'}</p>
+        <p className="text-cream/60"><span className="text-gold">{spinner}</span> {run.stop_requested_at ? 'Inihihinto…' : `${(run.activity ?? 'Naghihintay na buksan ng PC').replace(/…$/, '')}…`}</p>
       )}
       {run.status === 'running' && (
         <p role="status" className="text-gold">
           <span aria-hidden="true" className="inline-block w-4">{spinner}</span>
-          {run.stop_requested_at ? 'Inihihinto…' : `${run.activity ?? 'Nag-iisip'}…`}
+          {run.stop_requested_at ? 'Inihihinto…' : `${(run.activity ?? 'Nag-iisip').replace(/…$/, '')}…`}
           {now > 0 && run.started_at && (
             <span className="text-cream/45"> ({elapsed(now - Date.parse(run.started_at))} · Ihinto para tumigil)</span>
           )}

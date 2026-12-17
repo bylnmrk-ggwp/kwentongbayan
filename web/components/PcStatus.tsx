@@ -20,7 +20,7 @@ const TEXT = {
     never: 'PC offline: the worker has never run. Start it on your PC.' },
   video: { online: 'PC online: maipapadala na ang video.', offline: (ago: string) => `PC offline, huling nakita ${ago}. Ipapadala ang video pagbukas ng PC.`,
     never: 'PC offline: hindi pa tumatakbo ang worker. Buksan ito sa PC mo.' },
-  code: { online: 'PC online: sisimulan agad ni Claude ang mensahe mo.', offline: (ago: string) => `PC offline, huling nakita ${ago}. Maghihintay ang mensahe hanggang bumukas ang PC.`,
+  code: { online: 'PC online: sisimulan agad ni Claude ang mensahe mo.', offline: (ago: string) => `PC offline, huling nakita ${ago}. Itutuloy ng PC ang mensahe nang kusa pagbalik nito o ng internet.`,
     never: 'PC offline: hindi pa tumatakbo ang worker. Buksan ito sa PC mo.' },
 };
 

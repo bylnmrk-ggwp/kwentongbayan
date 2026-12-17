@@ -13,11 +13,15 @@
 //     website, a check failed, or a migration would delete or rename something (that one is done at the PC).
 //  5. When the PC is free (no reel being made, no code run), its own folder takes the change (git merge --ff-only), so
 //     the skills and the worker run the new code; a change to the worker restarts it (index.mjs).
+// The PC losing the internet fails nothing: each step that needs it waits and tries again (online, below). A PC that
+// stops halfway (a power cut, a restart) puts the message back in line when the worker starts again (store.mjs
+// recoverCode), and the message carries on in the same copy and Claude session.
 import { exec, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { childEnv } from './claude.mjs';
 
 export const CODE_TIMEOUT_MS = 2 * 3_600_000;   // a big change may take Claude a while
@@ -56,6 +60,69 @@ async function git(deps, cwd, args) {
   const r = await deps.sh('git', args, { cwd });
   if (r.code !== 0) throw new Error(`git ${args[0]}: ${tail(r.out, 4) || `exit ${r.code}`}`);
   return r.out;
+}
+
+// --- No internet ---
+
+// GitHub, the npm registry, Supabase or Claude's servers out of reach, as git, npm, the Supabase CLI, supabase-js and
+// Claude Code say it. Only that: a failed test, a refused push or a wrong password is a real failure.
+const OFFLINE = new RegExp([
+  'could not resolve (host|proxy)', "couldn'?t connect to server", 'could not connect to server', 'connection (was )?(reset|refused)',
+  'connection timed out', 'operation timed out', 'network is unreachable', 'no route to host', 'temporary failure in name resolution',
+  'no such host', 'hostname resolving error', 'i/o timeout', 'ssl_error_syscall', '(recv|send) failure', 'failed to receive handshake',
+  'the remote end hung up unexpectedly', 'enotfound', 'eai_again', 'econnreset', 'econnrefused', 'etimedout', 'enetunreach',
+  'ehostunreach', 'socket hang up', 'fetch failed', 'getaddrinfo', 'api error[^\\n]*(connection|timed out|timeout|overloaded|\\b5\\d\\d\\b)',
+  'unable to connect to api',
+].join('|'), 'i');
+export const isOffline = text => OFFLINE.test(String(text ?? ''));
+// Claude Code's own word that it could not reach Claude's servers. Its answer and the output of the tools it ran may
+// name a connection that failed (a local server, a test), which is not the PC's internet.
+const CLAUDE_OFFLINE = /api error[^\n]*(connection|timed out|timeout|overloaded|\b5\d\d\b)|unable to connect to api/i;
+export const isClaudeOffline = text => CLAUDE_OFFLINE.test(String(text ?? ''));
+
+// 15 s, 30 s, 1 and 2 minutes, then every 5 minutes, for as long as a day.
+const OFFLINE_WAITS = [15_000, 30_000, 60_000, 120_000, 300_000];
+const OFFLINE_MAX_MS = 24 * 3_600_000;
+const inWords = ms => ms < 60_000 ? `${Math.round(ms / 1000)} segundo` : `${Math.round(ms / 60_000)} minuto`;
+
+// Runs `step` (a command's { code, out }, or anything that throws) again while it fails for want of the internet,
+// saying so on the page (`f`, when there is one), until the internet is back, the owner presses Ihinto (`signal`) or a
+// day has gone by. Any other failure comes back at once, as it was. `offline` tells the one from the other.
+async function online(deps, f, step, signal, offline = isOffline) {
+  const waits = deps.offlineWaits ?? OFFLINE_WAITS;
+  const since = Date.now();
+  let was;      // what the page said the PC was doing, given back once the internet is
+  for (let n = 0; ; n++) {
+    let r, err;
+    try {
+      r = await step();
+    } catch (e) {
+      err = e;
+    }
+    const why = err ? err.message : r?.code ? r.out : null;
+    const down = why != null && offline(why);
+    if (!down || signal?.aborted || Date.now() - since >= OFFLINE_MAX_MS) {
+      if (n && !down) {
+        f?.note('Bumalik ang internet; itinutuloy.');
+        if (was) f?.doing(was);
+        deps.log?.('code: the internet is back');
+      }
+      if (err) throw err;
+      return r;
+    }
+    if (!n) {
+      was = f?.current;
+      f?.note(`Walang internet ang PC: ${short(why, 200)}. Susubukan ulit nang kusa.`, 'error');
+      deps.log?.(`code: no internet, waiting: ${short(why, 200)}`);
+    }
+    const ms = waits[Math.min(n, waits.length - 1)];
+    f?.doing(`Walang internet; susubukan ulit sa ${inWords(ms)}`);
+    await wait(ms, null, { signal }).catch(() => {});
+    if (signal?.aborted) {
+      if (err) throw err;
+      return r;
+    }
+  }
 }
 
 // --- What Claude is doing, as the page shows it ---
@@ -177,10 +244,23 @@ export function dbPassword(root) {
 
 // --- The prompt ---
 
-export function codePrompt({ text, images = [], resume = false, dir, root }) {
+export function codePrompt({ text, images = [], resume = false, again = false, dir, root }) {
   const pictures = images.length
     ? `\nThe owner attached ${images.length} picture(s). Look at each with the Read tool before anything else:\n${images.map(p => `- ${p}`).join('\n')}\n`
     : '';
+  if (again) {
+    // The same session, cut off while it worked on this message (the internet, a restart, a power cut).
+    return `You were cut off while working on the owner's message below (the PC lost the internet, restarted or lost
+power); now it is back:
+
+<message>
+${text}
+</message>
+
+Carry on where you left off. First see what is already done in this copy (${dir}): git status, and
+git log origin/main..HEAD. The same rules as before: work only in this copy, run the checks for what you change, commit,
+never push. When you finish, answer in a few short lines for a phone, in the language of the message.`;
+  }
   if (resume) {
     return `The owner replied on the studio's Code page:\n\n<message>\n${text}\n</message>\n${pictures}
 The same rules as before: work only in this copy (${dir}), run the checks for what you change, commit, never push. When you
@@ -212,65 +292,92 @@ How this works:
 // --- The run ---
 
 // Collects the steps as they come and saves them about every 1.5 s, with the activity line, so the website shows the
-// work live without a database write for every line. Each save also asks whether the owner pressed Ihinto. Steps
-// that could not be saved (the internet dropped for a moment) are kept for the next save.
-function feed({ store, log }, run, onStop) {
-  let pending = [], activity, chain = Promise.resolve();
+// work live without a database write for every line. Each save also asks whether the owner pressed Ihinto. What could
+// not be saved (no internet) is kept for the next save, and the log says so once; the last save waits for the internet.
+function feed(deps, run, onStop) {
+  const { store, log } = deps;
+  let pending = [], fields = {}, current, chain = Promise.resolve(), trouble = null;
+  // Each part on its own, so one that fails never keeps the others (Ihinto above all) from happening.
   const save = async () => {
-    const out = pending, act = activity;
-    pending = [];
-    activity = undefined;
-    try {
-      if (out.length) await store.addCodeSteps(run.id, out);
-    } catch (e) {
-      pending = [...out, ...pending];
-      log?.(`code: steps not saved yet: ${e.message}`);
+    let failed = null;
+    const n = pending.length;
+    if (n) {
+      try {
+        await store.addCodeSteps(run.id, pending.slice(0, n));
+        pending = pending.slice(n);                  // steps that came while it saved stay for the next save
+      } catch (e) {
+        failed = e;
+        // Steps the database refuses outright would hold back every later one: they are dropped. Without the
+        // internet they wait.
+        if (!isOffline(e.message)) pending = pending.slice(n);
+      }
+    }
+    const out = fields;
+    if (Object.keys(out).length) {
+      fields = {};
+      try {
+        await store.updateCode(run.id, out);
+      } catch (e) {
+        failed ??= e;
+        fields = { ...out, ...fields };              // what came while it saved is newer
+      }
     }
     try {
-      if (act !== undefined) await store.updateCode(run.id, { activity: act });
       if (await store.codeStopAsked(run.id)) onStop();
     } catch (e) {
-      log?.(`code: ${e.message}`);
+      failed ??= e;
     }
+    if (failed && !trouble) log?.(`code: the page is not up to date yet: ${failed.message}`);
+    trouble = failed;
   };
   const flush = () => (chain = chain.then(save));
   const timer = setInterval(flush, FLUSH_MS);
   return {
     add: list => { pending.push(...list); },
     note: (body, kind = 'note') => { pending.push(...steps(kind, String(body))); },
-    doing: text => { activity = text; },
+    doing: text => { fields.activity = current = text; },
+    keep: more => { Object.assign(fields, more); },
+    get current() { return current; },
     flush,
-    close: async () => { clearInterval(timer); await flush(); },
+    close: async () => {
+      clearInterval(timer);
+      await online(deps, null, async () => {
+        await flush();
+        if (trouble) throw trouble;
+      }).catch(() => {});
+    },
   };
 }
 
 // The packages a folder of the copy needs (web/, worker/), installed again only when its package-lock.json changes.
-async function ensureDeps(deps, path, f) {
+async function ensureDeps(deps, path, f, net) {
   const lock = join(path, 'package-lock.json');
   if (!existsSync(lock)) return;
   const hash = createHash('sha1').update(readFileSync(lock)).digest('hex');
   const stamp = join(path, 'node_modules', '.kb-lock');
   if (existsSync(stamp) && readFileSync(stamp, 'utf8') === hash) return;
   f?.doing(`npm ci (${basename(path)}/)…`);
-  const r = await deps.sh('npm', ['ci', '--no-audit', '--no-fund'], { cwd: path });
+  const r = await net(() => deps.sh('npm', ['ci', '--no-audit', '--no-fund'], { cwd: path }));
   if (r.code !== 0) throw new Error(`npm ci in ${basename(path)}/ failed:\n${tail(r.out, 8)}`);
   mkdirSync(dirname(stamp), { recursive: true });     // a package-lock with no packages makes no node_modules
   writeFileSync(stamp, hash);
 }
 
 // The copy at origin/main: made the first time, or put back on a clean main (`reset`) for a new conversation.
-async function prepareCopy(deps, dir, { reset }, f) {
+async function prepareCopy(deps, dir, { reset }, f, net) {
   const { root } = deps;
-  await git(deps, root, ['fetch', '-q', 'origin', 'main']);
+  await net(() => git(deps, root, ['fetch', '-q', 'origin', 'main']));
   if (!existsSync(join(dir, '.git'))) {
     await deps.sh('git', ['worktree', 'prune'], { cwd: root });
     rmSync(dir, { recursive: true, force: true });           // a broken copy of ours, not a git worktree any more
     mkdirSync(dirname(dir), { recursive: true });
     await git(deps, root, ['worktree', 'add', '-q', '--detach', dir, 'origin/main']);
-  } else if (reset) {
-    await deps.sh('git', ['rebase', '--abort'], { cwd: dir });     // a rebase a crash left half done, if any
-    await git(deps, dir, ['checkout', '-q', '-f', '--detach', 'origin/main']);
-    await git(deps, dir, ['clean', '-q', '-fd']);                  // keeps node_modules and .env.local (ignored)
+  } else {
+    await deps.sh('git', ['rebase', '--abort'], { cwd: dir });     // a rebase the PC stopping left half done, if any
+    if (reset) {
+      await git(deps, dir, ['checkout', '-q', '-f', '--detach', 'origin/main']);
+      await git(deps, dir, ['clean', '-q', '-fd']);                // keeps node_modules and .env.local (ignored)
+    }
   }
   // The website's build reads the Supabase URL and publishable key (public values) from web/.env.local.
   const envFile = join(root, 'web', '.env.local');
@@ -286,12 +393,12 @@ async function prepareCopy(deps, dir, { reset }, f) {
       f?.note(`Hindi nai-link ang ${sub}: makikita ito ng git.`, 'error');
     }
   }
-  for (const sub of ['web', 'worker']) if (existsSync(join(dir, sub))) await ensureDeps(deps, join(dir, sub), f);
+  for (const sub of ['web', 'worker']) if (existsSync(join(dir, sub))) await ensureDeps(deps, join(dir, sub), f, net);
 }
 
 // The owner's screenshots, from the bucket to a folder outside the copy. Only paths in the owner's own code folder are
 // taken; the files are named by their place, never by the path the website sent.
-async function fetchImages(deps, run) {
+async function fetchImages(deps, run, net) {
   const ok = new RegExp(`^code/${deps.owner}/[0-9a-f-]{36}\\.(jpg|png|webp)$`);
   const wanted = (run.images ?? []).filter(p => ok.test(p)).slice(0, MAX_IMAGES);
   if (!wanted.length) return [];
@@ -300,13 +407,13 @@ async function fetchImages(deps, run) {
   const files = [];
   for (const [i, p] of wanted.entries()) {
     const file = join(folder, `${i + 1}${extname(p)}`);
-    writeFileSync(file, await deps.store.download(p));
+    writeFileSync(file, await net(() => deps.store.download(p)));
     files.push(file);
   }
   return files;
 }
 
-async function applyMigrations(deps, dir, files, f) {
+async function applyMigrations(deps, dir, files, f, net) {
   for (const file of files) {
     if (riskySql(readFileSync(join(dir, file), 'utf8'))) {
       return { error: `Ang ${file} ay nagbubura o nagpapalit ng pangalan sa database, kaya hindi ito inilalapat ng PC nang mag-isa. Hindi na-push: gawin ito sa PC.` };
@@ -318,8 +425,8 @@ async function applyMigrations(deps, dir, files, f) {
   if (existsSync(linked)) cpSync(linked, join(dir, 'supabase', '.temp'), { recursive: true });
   f.doing('Inilalapat ang migration sa database…');
   f.note(`▶ supabase db push (${files.map(x => basename(x)).join(', ')})`);
-  const r = await deps.sh('npx', ['--yes', SUPABASE_CLI, 'db', 'push', '--remote', '--yes', '--agent', 'no', '--output-format', 'text'],
-    { cwd: dir, env: { ...childEnv(), SUPABASE_DB_PASSWORD: password } });
+  const r = await net(() => deps.sh('npx', ['--yes', SUPABASE_CLI, 'db', 'push', '--remote', '--yes', '--agent', 'no', '--output-format', 'text'],
+    { cwd: dir, env: { ...childEnv(), SUPABASE_DB_PASSWORD: password } }));
   if (r.code !== 0) {
     f.note(tail(r.out, 20), 'error');
     return { error: 'Hindi nailapat ang migration sa database, kaya hindi na-push. Mag-reply para ayusin ito ni Claude.' };
@@ -331,14 +438,14 @@ async function applyMigrations(deps, dir, files, f) {
 // Commits what is left, moves the copy on top of the newest main, runs the checks and the migrations, and pushes.
 // Returns { sha } once pushed, {} when nothing changed, { stopped } when the owner pressed Ihinto before the push, or
 // { error } when nothing was pushed.
-async function publish(deps, dir, run, f, signal) {
+async function publish(deps, dir, run, f, signal, net) {
   const g = args => git(deps, dir, args);
   if ((await g(['status', '--porcelain'])).trim()) {
     await g(['add', '-A']);
     await g(['commit', '-q', '-m', commitMessage(run.prompt)]);
     f.note('Na-commit ang naiwang pagbabago.');
   }
-  await g(['fetch', '-q', 'origin', 'main']);
+  await net(() => g(['fetch', '-q', 'origin', 'main']));
   const ahead = Number((await g(['rev-list', '--count', 'origin/main..HEAD'])).trim()) || 0;
   if (!ahead) {
     f.note('Walang binago sa code, kaya walang ipu-push.');
@@ -352,7 +459,7 @@ async function publish(deps, dir, run, f, signal) {
   const files = lines(await g(['diff', '--name-only', 'origin/main', 'HEAD']));
   for (const check of checksFor(files)) {
     const path = join(dir, check.dir);
-    await ensureDeps(deps, path, f);
+    await ensureDeps(deps, path, f, net);
     for (const args of check.cmds) {
       const what = `npm ${args.join(' ')}`;
       f.doing(`Sinusuri: ${what} (${check.dir}/)`);
@@ -369,12 +476,12 @@ async function publish(deps, dir, run, f, signal) {
   if (signal?.aborted) return { stopped: true };
   const added = lines(await g(['diff', '--name-only', '--diff-filter=A', 'origin/main', 'HEAD'])).filter(isMigration);
   if (added.length) {
-    const m = await applyMigrations(deps, dir, added, f);
+    const m = await applyMigrations(deps, dir, added, f, net);
     if (m.error) return m;
   }
   if (signal?.aborted) return { stopped: true };
   f.doing('Pinu-push sa main…');
-  const push = await deps.sh('git', ['push', '-q', 'origin', 'HEAD:main'], { cwd: dir });
+  const push = await net(() => deps.sh('git', ['push', '-q', 'origin', 'HEAD:main'], { cwd: dir }));
   if (push.code !== 0) {
     f.note(tail(push.out, 6), 'error');
     return { error: 'Hindi na-push sa main (baka may bagong push habang ginagawa ito). Mag-reply para subukan ulit.' };
@@ -383,6 +490,9 @@ async function publish(deps, dir, run, f, signal) {
   f.note(`Na-push sa main: ${sha.slice(0, 7)} (${ahead} commit). Ide-deploy ng Vercel ang website sa loob ng 1 o 2 minuto.`);
   deps.pendingLive = true;
   deps.lastPushed = run.id;
+  // Kept at once, once the internet lets it: a PC that stops before the end then knows this message is pushed
+  // (store.mjs recoverCode).
+  await net(() => deps.store.updateCode(run.id, { commit_sha: sha })).catch(() => {});
   return { sha };
 }
 
@@ -396,64 +506,104 @@ export async function runCode(deps) {
   return status;
 }
 
+// Which conversation the copy holds. Kept on disk too, so that after a restart a message carries on in the copy as it
+// was; taken away while the copy is put back on main, so a copy the PC left half reset is never taken for one.
+const THREAD_FILE = 'code-thread.txt';
+function copyThread(deps) {
+  if (deps.codeThread === undefined) {
+    const file = join(deps.home, THREAD_FILE);
+    deps.codeThread = existsSync(file) ? readFileSync(file, 'utf8').trim() || null : null;
+  }
+  return deps.codeThread;
+}
+function setCopyThread(deps, thread) {
+  deps.codeThread = thread;
+  const file = join(deps.home, THREAD_FILE);
+  if (!thread) return rmSync(file, { force: true });
+  mkdirSync(deps.home, { recursive: true });
+  writeFileSync(file, thread);
+}
+
 async function codeJob(deps, run) {
   const { store } = deps;
   const dir = join(deps.home, 'code');
   const stop = new AbortController();
   const f = feed(deps, run, () => stop.abort());
-  let session = null, reply = null;
+  const net = (step, offline) => online(deps, f, step, stop.signal, offline);
+  // This message's own Claude session, when the PC stopped while Claude was on it: carried on where it was cut off.
+  let session = run.session_id ?? null, reply = null;
   const STOPPED = 'Inihinto mo ito. Walang na-push; nasa kopya pa ang nagawa, kaya puwede kang mag-reply para ituloy.';
   // What became of the message; saved once, after everything, so a save that fails can never turn a push into a
   // failure (the save is tried again instead).
   const outcome = await (async () => {
     try {
       if (run.stop_requested_at) return ['stopped', { error: 'Inihinto mo ito bago pa nasimulan.' }];
-      // A reply carries on Claude's session, in the copy as the last message left it, while the copy still holds this
-      // conversation; another conversation in between (or a restart) puts the copy back on main first.
-      const resume = await store.codeSession(run);
-      const same = !!resume && deps.codeThread === run.thread && existsSync(join(dir, '.git'));
+      if (run.attempts > 1) f.note('Huminto ang PC habang ginagawa ito; itinutuloy kung saan naputol.');
+      // A reply carries on the session of the conversation's last message, in the copy as that message left it, while
+      // the copy still holds this conversation; another conversation in between puts the copy back on main first.
+      const holds = copyThread(deps) === run.thread && existsSync(join(dir, '.git'));
+      // Its own session goes on only in the copy it worked in: in a copy put back on main (it no longer holds this
+      // conversation), Claude would be told to carry on with changes that are gone, so the message starts over.
+      if (session && !holds) session = null;
+      let before = session ? null : await net(() => store.codeSession(run));
+      const same = !!(session || before) && holds;
       f.doing(same ? 'Itinutuloy ang usapan…' : 'Inihahanda ang kopya ng repo mula sa main…');
       await f.flush();
-      await prepareCopy(deps, dir, { reset: !same }, f);
-      deps.codeThread = run.thread;
-      const images = await fetchImages(deps, run);
+      if (!same) setCopyThread(deps, null);
+      await prepareCopy(deps, dir, { reset: !same }, f, net);
+      setCopyThread(deps, run.thread);
+      const images = await fetchImages(deps, run, net);
       f.doing('Nagsisimula si Claude…');
 
       let result = null, began = false;
-      const ask = resumeId => deps.claude(codePrompt({ text: run.prompt, images, resume: !!resumeId, dir, root: deps.root }), {
-        cwd: dir, resume: resumeId, timeoutMs: CODE_TIMEOUT_MS, signal: stop.signal,
-        onLine: line => {
-          const r = readLine(line, dir);
-          if (r.session) began = true;
-          if (r.session && r.session !== session) {
-            session = r.session;
-            store.updateCode(run.id, { session_id: session }).catch(() => {});
-          }
-          if (r.steps?.length) f.add(r.steps);
-          if (r.activity) f.doing(r.activity);
-          if (r.result) result = r.result;
-        },
-      });
-      let res = await ask(resume);
-      // The session couldn't be carried on at all (Claude Code no longer has it, so it never began): start a new one
-      // with the same message. One that began and then stopped (a timeout, a crash) is not started again.
-      if (resume && !began && !stop.signal.aborted && res.code !== 0) {
-        f.note('Hindi maituloy ang dating session ni Claude; nagsisimula ng bago.');
-        res = await ask(null);
-      }
+      const ask = id => {
+        result = null;
+        began = false;
+        const prompt = codePrompt({ text: run.prompt, images, resume: !!id, again: !!id && id === session, dir, root: deps.root });
+        return deps.claude(prompt, {
+          cwd: dir, resume: id, timeoutMs: CODE_TIMEOUT_MS, signal: stop.signal,
+          onLine: line => {
+            const r = readLine(line, dir);
+            if (r.session) began = true;
+            if (r.session && r.session !== session) {
+              session = r.session;
+              f.keep({ session_id: session });
+            }
+            if (r.steps?.length) f.add(r.steps);
+            if (r.activity) f.doing(r.activity);
+            if (r.result) result = r.result;
+          },
+        });
+      };
+      // One go: the session cut off, the conversation's last (a reply), or a new one. A session that can't be carried
+      // on at all (Claude Code no longer has it, so it never began, and not for want of the internet) starts anew with
+      // the same message; one that began and then stopped (a timeout, a crash) is not started again. The internet
+      // dropping (Claude's own tries ran out) is waited out by `net`, and the session carried on.
+      const go = async () => {
+        const id = session ?? before;
+        let res = await ask(id);
+        if (id && !began && !stop.signal.aborted && res.code !== 0 && !isClaudeOffline(res.output)) {
+          f.note('Hindi maituloy ang dating session ni Claude; nagsisimula ng bago.');
+          session = before = null;
+          res = await ask(null);
+        }
+        const failed = res.code !== 0 || !result || result.error;
+        return { exit: res.code, code: failed ? res.code || 1 : 0, out: failed ? result?.text || tail(res.output, 3) || `exit ${res.code}` : '' };
+      };
+      const claude = await net(go, isClaudeOffline);
       reply = result?.text?.trim() || null;
       if (stop.signal.aborted) return ['stopped', { error: STOPPED }];
-      if (res.code !== 0 || !result || result.error) {
-        const why = res.code === 124 ? `inabot ng ${CODE_TIMEOUT_MS / 3_600_000} oras`
-          : short(result?.text || tail(res.output, 3) || `exit ${res.code}`, 300);
+      if (claude.code !== 0) {
+        const why = claude.exit === 124 ? `inabot ng ${CODE_TIMEOUT_MS / 3_600_000} oras` : short(claude.out, 300);
         return ['failed', { error: `Hindi natapos ni Claude (${why}). Walang na-push; mag-reply para ituloy.` }];
       }
       f.doing('Sine-save ang mga pagbabago…');
-      const pushed = await publish(deps, dir, run, f, stop.signal);
+      const pushed = await publish(deps, dir, run, f, stop.signal, net);
       if (pushed.stopped) return ['stopped', { error: STOPPED }];
       if (pushed.error) return ['failed', { error: pushed.error }];
       return ['done', { commit_sha: pushed.sha ?? null }];
     } catch (e) {
+      if (stop.signal.aborted) return ['stopped', { error: STOPPED }];       // pressed while it waited for the internet
       deps.log?.(`code: ${run.id}: ${e.message}`);
       f.note(e.message, 'error');
       return ['failed', { error: `May problema sa PC: ${short(e.message, 300)}` }];
@@ -464,7 +614,7 @@ async function codeJob(deps, run) {
   const final = { status, activity: null, finished_at: new Date().toISOString(), reply, ...(session && { session_id: session }), ...fields };
   for (let tries = 1; ; tries++) {
     try {
-      await store.updateCode(run.id, final);
+      await online(deps, null, () => store.updateCode(run.id, final));
       break;
     } catch (e) {
       if (tries >= 5) throw new Error(`could not save how ${run.id} ended (${status}): ${e.message}`);
@@ -477,9 +627,10 @@ async function codeJob(deps, run) {
 
 // Brings the PC's own folder up to the main just pushed, when nothing runs from it (index.mjs calls this between
 // reels). Only fast-forwards: a folder that is not on main, or has its own changes in the way, is left as it is, the
-// pushed conversation says so (once), and it is tried again 10 minutes later. Never throws. Returns { restart: true }
-// when the worker's own code changed and its packages are in place.
+// pushed conversation says so (once), and it is tried again 10 minutes later (a minute when only the internet is
+// missing). Never throws. Returns { restart: true } when the worker's own code changed and its packages are in place.
 const LIVE_RETRY_MS = 10 * 60_000;
+const OFFLINE_LIVE_RETRY_MS = 60_000;
 export async function goLive(deps, now = Date.now()) {
   const { root, store, log } = deps;
   if (now < (deps.liveRetryAt ?? 0)) return {};
@@ -497,7 +648,11 @@ export async function goLive(deps, now = Date.now()) {
     if (branch !== 'main') return await later(`Hindi pa na-update ang folder ng PC: nasa branch na ${branch || '?'} ito, hindi main. Nasa main na ang pagbabago.`);
     const before = (await deps.sh('git', ['rev-parse', 'HEAD'], { cwd: root })).out.trim();
     const fetched = await deps.sh('git', ['fetch', '-q', 'origin', 'main'], { cwd: root });
-    if (fetched.code !== 0) return await later(`Hindi pa na-update ang folder ng PC (walang internet?): ${tail(fetched.out, 2)}`);
+    if (fetched.code !== 0 && isOffline(fetched.out)) {
+      deps.liveRetryAt = now + OFFLINE_LIVE_RETRY_MS;      // no internet: nothing to tell the owner, only to try again
+      return {};
+    }
+    if (fetched.code !== 0) return await later(`Hindi pa na-update ang folder ng PC: ${tail(fetched.out, 2)}`);
     const merged = await deps.sh('git', ['merge', '--ff-only', '-q', 'origin/main'], { cwd: root });
     if (merged.code !== 0) return await later(`Hindi pa na-update ang folder ng PC: ${tail(merged.out, 3)}`);
     deps.pendingLive = false;
