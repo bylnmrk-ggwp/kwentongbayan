@@ -147,8 +147,18 @@ export function checksFor(files) {
 
 export const isMigration = file => /^supabase\/migrations\/[^/]+\.sql$/.test(file);
 
-// A migration that deletes or renames something: the PC never applies one by itself.
-const RISKY_SQL = /\b(drop\s+(table|column|schema|database)|truncate|delete\s+from|rename\s+(to|column))\b/i;
+// A migration that could lose or rewrite data: the PC never applies one by itself. Any drop but of a policy, trigger,
+// index, function, view or constraint (which only add back what a migration makes anew), any cascade, emptying or
+// deleting rows, renaming, a column's type, and changing rows (update … set).
+const RISKY_SQL = new RegExp([
+  String.raw`\bdrop\s+(?!(policy|trigger|index|function|view|constraint)\b)`,
+  String.raw`\bcascade\b`,
+  String.raw`\btruncate\b`,
+  String.raw`\bdelete\s+from\b`,
+  String.raw`\brename\b`,
+  String.raw`\balter\s+column\s+\S+\s+(set\s+data\s+)?type\b`,
+  String.raw`\bupdate\s+\S+\s+set\b`,
+].join('|'), 'i');
 export const riskySql = sql => RISKY_SQL.test(String(sql).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' '));
 
 // The commit for what Claude left uncommitted: the first line of the owner's message.
@@ -244,6 +254,7 @@ async function ensureDeps(deps, path, f) {
   f?.doing(`npm ci (${basename(path)}/)…`);
   const r = await deps.sh('npm', ['ci', '--no-audit', '--no-fund'], { cwd: path });
   if (r.code !== 0) throw new Error(`npm ci in ${basename(path)}/ failed:\n${tail(r.out, 8)}`);
+  mkdirSync(dirname(stamp), { recursive: true });     // a package-lock with no packages makes no node_modules
   writeFileSync(stamp, hash);
 }
 
@@ -267,7 +278,13 @@ async function prepareCopy(deps, dir, { reset }, f) {
   // Big tools setup.ps1 puts in the PC's folder, outside git, that the worker's tests use (the thumbnail needs the
   // animation engines' Playwright, the link listener the voice's Python): linked, not copied. Git ignores both.
   for (const sub of LINKED) {
-    if (existsSync(join(root, sub)) && !existsSync(join(dir, sub))) symlinkSync(join(root, sub), join(dir, sub), 'junction');
+    if (!existsSync(join(root, sub)) || existsSync(join(dir, sub))) continue;
+    symlinkSync(join(root, sub), join(dir, sub), 'junction');
+    // Never committed: a link git would see (not ignored as the folder it stands for) is taken away again.
+    if ((await deps.sh('git', ['status', '--porcelain', '--', sub.replaceAll('\\', '/')], { cwd: dir })).out.trim()) {
+      rmSync(join(dir, sub));
+      f?.note(`Hindi nai-link ang ${sub}: makikita ito ng git.`, 'error');
+    }
   }
   for (const sub of ['web', 'worker']) if (existsSync(join(dir, sub))) await ensureDeps(deps, join(dir, sub), f);
 }
@@ -312,8 +329,9 @@ async function applyMigrations(deps, dir, files, f) {
 }
 
 // Commits what is left, moves the copy on top of the newest main, runs the checks and the migrations, and pushes.
-// Returns { sha } once pushed, {} when nothing changed, or { error } when nothing was pushed.
-async function publish(deps, dir, run, f) {
+// Returns { sha } once pushed, {} when nothing changed, { stopped } when the owner pressed Ihinto before the push, or
+// { error } when nothing was pushed.
+async function publish(deps, dir, run, f, signal) {
   const g = args => git(deps, dir, args);
   if ((await g(['status', '--porcelain'])).trim()) {
     await g(['add', '-A']);
@@ -340,6 +358,7 @@ async function publish(deps, dir, run, f) {
       f.doing(`Sinusuri: ${what} (${check.dir}/)`);
       f.note(`▶ ${what} sa ${check.dir}/`);
       const r = await deps.sh('npm', args, { cwd: path });
+      if (signal?.aborted) return { stopped: true };
       if (r.code !== 0) {
         f.note(tail(r.out, 30), 'error');
         return { error: `Hindi pumasa ang ${what} sa ${check.dir}/, kaya hindi ito na-push. Mag-reply para ayusin ito ni Claude.` };
@@ -347,11 +366,13 @@ async function publish(deps, dir, run, f) {
       f.note(`✓ ${what} sa ${check.dir}/`);
     }
   }
+  if (signal?.aborted) return { stopped: true };
   const added = lines(await g(['diff', '--name-only', '--diff-filter=A', 'origin/main', 'HEAD'])).filter(isMigration);
   if (added.length) {
     const m = await applyMigrations(deps, dir, added, f);
     if (m.error) return m;
   }
+  if (signal?.aborted) return { stopped: true };
   f.doing('Pinu-push sa main…');
   const push = await deps.sh('git', ['push', '-q', 'origin', 'HEAD:main'], { cwd: dir });
   if (push.code !== 0) {
@@ -381,94 +402,122 @@ async function codeJob(deps, run) {
   const stop = new AbortController();
   const f = feed(deps, run, () => stop.abort());
   let session = null, reply = null;
-  const finish = async (status, fields = {}) => {
-    await f.close();
-    await store.updateCode(run.id, { status, activity: null, finished_at: new Date().toISOString(), reply,
-      ...(session && { session_id: session }), ...fields });
-    await deps.notifyCode?.(run, status);
-    return status;
-  };
-  try {
-    if (run.stop_requested_at) return await finish('stopped', { error: 'Inihinto mo ito bago pa nasimulan.' });
-    // A reply carries on Claude's session, in the copy as the last message left it, while the copy still holds this
-    // conversation; another conversation in between (or a restart) puts the copy back on main first.
-    const resume = await store.codeSession(run);
-    const same = !!resume && deps.codeThread === run.thread && existsSync(join(dir, '.git'));
-    f.doing(same ? 'Itinutuloy ang usapan…' : 'Inihahanda ang kopya ng repo mula sa main…');
-    await f.flush();
-    await prepareCopy(deps, dir, { reset: !same }, f);
-    deps.codeThread = run.thread;
-    const images = await fetchImages(deps, run);
-    f.doing('Nagsisimula si Claude…');
+  const STOPPED = 'Inihinto mo ito. Walang na-push; nasa kopya pa ang nagawa, kaya puwede kang mag-reply para ituloy.';
+  // What became of the message; saved once, after everything, so a save that fails can never turn a push into a
+  // failure (the save is tried again instead).
+  const outcome = await (async () => {
+    try {
+      if (run.stop_requested_at) return ['stopped', { error: 'Inihinto mo ito bago pa nasimulan.' }];
+      // A reply carries on Claude's session, in the copy as the last message left it, while the copy still holds this
+      // conversation; another conversation in between (or a restart) puts the copy back on main first.
+      const resume = await store.codeSession(run);
+      const same = !!resume && deps.codeThread === run.thread && existsSync(join(dir, '.git'));
+      f.doing(same ? 'Itinutuloy ang usapan…' : 'Inihahanda ang kopya ng repo mula sa main…');
+      await f.flush();
+      await prepareCopy(deps, dir, { reset: !same }, f);
+      deps.codeThread = run.thread;
+      const images = await fetchImages(deps, run);
+      f.doing('Nagsisimula si Claude…');
 
-    let result = null;
-    const ask = resumeId => deps.claude(codePrompt({ text: run.prompt, images, resume: !!resumeId, dir, root: deps.root }), {
-      cwd: dir, resume: resumeId, timeoutMs: CODE_TIMEOUT_MS, signal: stop.signal,
-      onLine: line => {
-        const r = readLine(line, dir);
-        if (r.session && r.session !== session) {
-          session = r.session;
-          store.updateCode(run.id, { session_id: session }).catch(() => {});
-        }
-        if (r.steps?.length) f.add(r.steps);
-        if (r.activity) f.doing(r.activity);
-        if (r.result) result = r.result;
-      },
-    });
-    let res = await ask(resume);
-    // The session can't be carried on (Claude Code no longer has it): start a new one with the same message.
-    if (resume && !result && !stop.signal.aborted && res.code !== 0) {
-      f.note('Hindi maituloy ang dating session ni Claude; nagsisimula ng bago.');
-      res = await ask(null);
+      let result = null, began = false;
+      const ask = resumeId => deps.claude(codePrompt({ text: run.prompt, images, resume: !!resumeId, dir, root: deps.root }), {
+        cwd: dir, resume: resumeId, timeoutMs: CODE_TIMEOUT_MS, signal: stop.signal,
+        onLine: line => {
+          const r = readLine(line, dir);
+          if (r.session) began = true;
+          if (r.session && r.session !== session) {
+            session = r.session;
+            store.updateCode(run.id, { session_id: session }).catch(() => {});
+          }
+          if (r.steps?.length) f.add(r.steps);
+          if (r.activity) f.doing(r.activity);
+          if (r.result) result = r.result;
+        },
+      });
+      let res = await ask(resume);
+      // The session couldn't be carried on at all (Claude Code no longer has it, so it never began): start a new one
+      // with the same message. One that began and then stopped (a timeout, a crash) is not started again.
+      if (resume && !began && !stop.signal.aborted && res.code !== 0) {
+        f.note('Hindi maituloy ang dating session ni Claude; nagsisimula ng bago.');
+        res = await ask(null);
+      }
+      reply = result?.text?.trim() || null;
+      if (stop.signal.aborted) return ['stopped', { error: STOPPED }];
+      if (res.code !== 0 || !result || result.error) {
+        const why = res.code === 124 ? `inabot ng ${CODE_TIMEOUT_MS / 3_600_000} oras`
+          : short(result?.text || tail(res.output, 3) || `exit ${res.code}`, 300);
+        return ['failed', { error: `Hindi natapos ni Claude (${why}). Walang na-push; mag-reply para ituloy.` }];
+      }
+      f.doing('Sine-save ang mga pagbabago…');
+      const pushed = await publish(deps, dir, run, f, stop.signal);
+      if (pushed.stopped) return ['stopped', { error: STOPPED }];
+      if (pushed.error) return ['failed', { error: pushed.error }];
+      return ['done', { commit_sha: pushed.sha ?? null }];
+    } catch (e) {
+      deps.log?.(`code: ${run.id}: ${e.message}`);
+      f.note(e.message, 'error');
+      return ['failed', { error: `May problema sa PC: ${short(e.message, 300)}` }];
     }
-    reply = result?.text?.trim() || null;
-    if (stop.signal.aborted) {
-      return await finish('stopped', { error: 'Inihinto mo ito. Walang na-push; nasa kopya pa ang nagawa, kaya puwede kang mag-reply para ituloy.' });
+  })();
+  const [status, fields] = outcome;
+  await f.close();
+  const final = { status, activity: null, finished_at: new Date().toISOString(), reply, ...(session && { session_id: session }), ...fields };
+  for (let tries = 1; ; tries++) {
+    try {
+      await store.updateCode(run.id, final);
+      break;
+    } catch (e) {
+      if (tries >= 5) throw new Error(`could not save how ${run.id} ended (${status}): ${e.message}`);
+      await new Promise(r => setTimeout(r, deps.retryMs ?? 5000));
     }
-    if (res.code !== 0 || !result || result.error) {
-      const why = res.code === 124 ? `inabot ng ${CODE_TIMEOUT_MS / 3_600_000} oras`
-        : short(result?.text || tail(res.output, 3) || `exit ${res.code}`, 300);
-      return await finish('failed', { error: `Hindi natapos ni Claude (${why}). Walang na-push; mag-reply para ituloy.` });
-    }
-    f.doing('Sine-save ang mga pagbabago…');
-    const pushed = await publish(deps, dir, run, f);
-    if (pushed.error) return await finish('failed', { error: pushed.error });
-    return await finish('done', { commit_sha: pushed.sha ?? null });
-  } catch (e) {
-    deps.log?.(`code: ${run.id}: ${e.message}`);
-    f.note(e.message, 'error');
-    return await finish('failed', { error: `May problema sa PC: ${short(e.message, 300)}` });
   }
+  await deps.notifyCode?.(run, status);
+  return status;
 }
 
 // Brings the PC's own folder up to the main just pushed, when nothing runs from it (index.mjs calls this between
-// reels). Only fast-forwards: a folder that is not on main, or has its own changes in the way, is left as it is and
-// the pushed conversation says so. Returns { restart: true } when the worker's own code changed.
-export async function goLive(deps) {
+// reels). Only fast-forwards: a folder that is not on main, or has its own changes in the way, is left as it is, the
+// pushed conversation says so (once), and it is tried again 10 minutes later. Never throws. Returns { restart: true }
+// when the worker's own code changed and its packages are in place.
+const LIVE_RETRY_MS = 10 * 60_000;
+export async function goLive(deps, now = Date.now()) {
   const { root, store, log } = deps;
-  deps.pendingLive = false;
-  const say = async text => {
+  if (now < (deps.liveRetryAt ?? 0)) return {};
+  const later = async text => {
+    deps.liveRetryAt = now + LIVE_RETRY_MS;
     log?.(`code: ${text}`);
-    if (deps.lastPushed) await store.addCodeSteps(deps.lastPushed, [{ kind: 'error', body: text }]).catch(() => {});
+    if (deps.lastPushed && deps.liveSaid !== text) {
+      deps.liveSaid = text;
+      await store.addCodeSteps(deps.lastPushed, [{ kind: 'error', body: text }]).catch(() => {});
+    }
+    return {};
   };
-  const branch = (await deps.sh('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root })).out.trim();
-  if (branch !== 'main') {
-    await say(`Hindi na-update ang folder ng PC: nasa branch na ${branch || '?'} ito, hindi main. Nasa main na ang pagbabago.`);
-    return {};
+  try {
+    const branch = (await deps.sh('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root })).out.trim();
+    if (branch !== 'main') return await later(`Hindi pa na-update ang folder ng PC: nasa branch na ${branch || '?'} ito, hindi main. Nasa main na ang pagbabago.`);
+    const before = (await deps.sh('git', ['rev-parse', 'HEAD'], { cwd: root })).out.trim();
+    const fetched = await deps.sh('git', ['fetch', '-q', 'origin', 'main'], { cwd: root });
+    if (fetched.code !== 0) return await later(`Hindi pa na-update ang folder ng PC (walang internet?): ${tail(fetched.out, 2)}`);
+    const merged = await deps.sh('git', ['merge', '--ff-only', '-q', 'origin/main'], { cwd: root });
+    if (merged.code !== 0) return await later(`Hindi pa na-update ang folder ng PC: ${tail(merged.out, 3)}`);
+    deps.pendingLive = false;
+    deps.liveRetryAt = 0;
+    deps.liveSaid = null;
+    const files = lines((await deps.sh('git', ['diff', '--name-only', before, 'HEAD'], { cwd: root })).out);
+    let restart = files.some(f => f.startsWith('worker/'));
+    if (files.includes('worker/package-lock.json')) {
+      const r = await deps.sh('npm', ['ci', '--no-audit', '--no-fund'], { cwd: join(root, 'worker') });
+      if (r.code !== 0) {
+        // A worker started on half-installed packages would not start at all: this one keeps running instead.
+        restart = false;
+        await later(`Hindi na-install ang mga package ng worker (npm ci): ${tail(r.out, 3)}. Tumatakbo pa ang dating worker; i-restart ito sa PC.`);
+        deps.pendingLive = false;
+      }
+    }
+    await store.markCodeLive(new Date(now).toISOString()).catch(e => log?.(`code: could not mark the push live: ${e.message}`));
+    log?.(`code: the PC's folder is now at ${(await deps.sh('git', ['rev-parse', '--short', 'HEAD'], { cwd: root })).out.trim()}`);
+    return { restart };
+  } catch (e) {
+    return await later(`Hindi pa na-update ang folder ng PC: ${e.message}`);
   }
-  const before = (await deps.sh('git', ['rev-parse', 'HEAD'], { cwd: root })).out.trim();
-  const fetched = await deps.sh('git', ['fetch', '-q', 'origin', 'main'], { cwd: root });
-  const merged = fetched.code === 0 && await deps.sh('git', ['merge', '--ff-only', '-q', 'origin/main'], { cwd: root });
-  if (!merged || merged.code !== 0) {
-    await say(`Hindi na-update ang folder ng PC: ${tail((merged || fetched).out, 3)}`);
-    return {};
-  }
-  const files = lines((await deps.sh('git', ['diff', '--name-only', before, 'HEAD'], { cwd: root })).out);
-  if (files.includes('worker/package-lock.json')) {
-    const r = await deps.sh('npm', ['ci', '--no-audit', '--no-fund'], { cwd: join(root, 'worker') });
-    if (r.code !== 0) log?.(`code: npm ci in the worker failed: ${tail(r.out, 4)}`);
-  }
-  await store.markCodeLive(new Date().toISOString());
-  log?.(`code: the PC's folder is now at ${(await deps.sh('git', ['rev-parse', '--short', 'HEAD'], { cwd: root })).out.trim()}`);
-  return { restart: files.some(f => f.startsWith('worker/')) };
 }

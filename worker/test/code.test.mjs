@@ -54,8 +54,14 @@ test('only an adding migration is applied by the PC', () => {
   assert.ok(!riskySql('create table public.x (id int);\nalter table public.reels add column y text;\ndrop policy "a" on public.x;'));
   assert.ok(!riskySql('-- never drop table reels here\n/* delete from x */ create index i on public.x (id);'), 'comments do not count');
   for (const sql of ['drop table public.reels;', 'alter table public.reels drop column topic;', 'truncate public.reels;',
-    'delete from public.reels;', 'alter table public.reels rename to old;', 'alter table public.reels rename column a to b;']) {
+    'delete from public.reels;', 'alter table public.reels rename to old;', 'alter table public.reels rename column a to b;',
+    'alter table public.reels drop topic;', 'drop type public.kind;', 'drop function f() cascade;', 'update public.reels set topic = null;',
+    'alter table public.reels alter column length type int;', 'drop schema x;']) {
     assert.ok(riskySql(sql), sql);
+  }
+  for (const sql of ['drop policy if exists "a" on public.x;', 'drop trigger t on public.x;', 'drop index if exists i;',
+    'drop function if exists public.f();', 'alter table public.x drop constraint c;', 'alter table public.x alter column y set default 1;']) {
+    assert.ok(!riskySql(sql), sql);
   }
 });
 
@@ -266,16 +272,120 @@ test('Ihinto on the page stops Claude, and nothing is pushed', async () => {
   } finally { rmSync(t.base, { recursive: true, force: true }); }
 });
 
-test('the PC\'s folder is left alone when it is not on main', async () => {
+test('the PC\'s folder is left alone when it is not on main, said once, and tried again 10 minutes later', async () => {
   const t = await setup();
   try {
     await git(t.root, 'checkout', '-q', '-b', 'feature');
     const run = message('x');
     const store = codeStore([run]);
     const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(), lastPushed: run.id, pendingLive: true };
-    assert.deepEqual(await goLive(deps), {});
-    assert.equal(deps.pendingLive, false);
+    const now = Date.now();
+    assert.deepEqual(await goLive(deps, now), {});
+    assert.equal(deps.pendingLive, true, 'still waiting');
     assert.match(store.steps[0].body, /feature/);
+    await goLive(deps, now + 60_000);
+    await goLive(deps, now + 11 * 60_000);
+    assert.equal(store.steps.length, 1, 'the conversation is told once');
+    await git(t.root, 'checkout', '-q', 'main');
+    assert.deepEqual(await goLive(deps, now + 22 * 60_000), { restart: false });
+    assert.equal(deps.pendingLive, false);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('new worker packages that will not install keep the running worker', async () => {
+  const t = await setup();
+  try {
+    const run = message('Bagong package');
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(() => ({ code: 1, out: 'EPERM' })),
+      claude: fakeClaude(cwd => {
+        mkdirSync(join(cwd, 'worker'), { recursive: true });
+        writeFileSync(join(cwd, 'worker', 'package-lock.json'), '{}\n');
+        return 0;
+      }, []) };
+    // the copy's own npm ci and npm test answer as the fake says: let them pass for the push
+    deps.sh = fakeSh(() => ({ code: 0, out: '' }));
+    assert.equal(await runCode(deps), 'done');
+    deps.sh = fakeSh(() => ({ code: 1, out: 'EPERM' }));
+    assert.deepEqual(await goLive(deps), { restart: false });
+    assert.ok(store.steps.some(s => s.kind === 'error' && /npm ci/.test(s.body)));
+    assert.ok(run.live_at, 'the folder itself did move');
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('Ihinto while the checks run: nothing is pushed', async () => {
+  const t = await setup();
+  try {
+    const run = message('Baguhin ang web');
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER,
+      sh: fakeSh(async args => {
+        if (args[0] === 'test') {
+          run.stop_requested_at = new Date().toISOString();
+          await new Promise(r => setTimeout(r, 1800));      // the page's stop reaches the PC within a save (1.5 s)
+        }
+        return { code: 0, out: '' };
+      }),
+      claude: fakeClaude(cwd => { mkdirSync(join(cwd, 'web'), { recursive: true }); writeFileSync(join(cwd, 'web', 'a.ts'), '1\n'); return 0; }, []) };
+    const before = await git(t.root, 'ls-remote', 'origin', 'refs/heads/main');
+    assert.equal(await runCode(deps), 'stopped');
+    assert.equal(await git(t.root, 'ls-remote', 'origin', 'refs/heads/main'), before);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a pushed message whose last save fails once is still saved as done, with its commit', async () => {
+  const t = await setup();
+  try {
+    const run = message('Magdagdag');
+    const store = codeStore([run]);
+    const save = store.updateCode;
+    let failOnce = true;
+    store.updateCode = async (id, fields) => {
+      if (fields.status && failOnce) { failOnce = false; throw new Error('network'); }
+      return save(id, fields);
+    };
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(), retryMs: 10,
+      claude: fakeClaude(cwd => { writeFileSync(join(cwd, 'notes.txt'), '1\n'); return 0; }, []) };
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(run.status, 'done');
+    assert.match(run.commit_sha, /^[0-9a-f]{40}$/);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a reply whose session began and then ran out of time is not started again', async () => {
+  const t = await setup();
+  try {
+    const first = message('Una', { status: 'done', session_id: 's-old' });
+    const reply = message('ituloy', { thread: first.thread });
+    const store = codeStore([first, reply]);
+    const calls = [];
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: async (prompt, { resume, onLine }) => {
+        calls.push(resume);
+        onLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: resume }));
+        return { code: 124, output: '[stopped after 120 minutes]' };
+      } };
+    assert.equal(await runCode(deps), 'failed');
+    assert.deepEqual(calls, ['s-old'], 'one try only');
+    assert.match(reply.error, /oras/);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a reply whose old session is gone starts a new one with the same message', async () => {
+  const t = await setup();
+  try {
+    const first = message('Una', { status: 'done', session_id: 's-gone' });
+    const reply = message('ituloy', { thread: first.thread });
+    const store = codeStore([first, reply]);
+    const calls = [];
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: async (prompt, opts) => {
+        calls.push(opts.resume);
+        if (opts.resume) return { code: 1, output: 'No conversation found with session ID: s-gone' };
+        return fakeClaude(() => 0, [])(prompt, opts);
+      } };
+    assert.equal(await runCode(deps), 'done');
+    assert.deepEqual(calls, ['s-gone', null]);
   } finally { rmSync(t.base, { recursive: true, force: true }); }
 });
 
