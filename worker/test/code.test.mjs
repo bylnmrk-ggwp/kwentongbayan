@@ -1,0 +1,289 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checksFor, codePrompt, commitMessage, dbPassword, goLive, isMigration, readLine, riskySql, runCode, sh, toolLine } from '../lib/code.mjs';
+
+const OWNER = '11111111-2222-3333-4444-555555555555';
+
+test('a tool call reads as Claude Code shows it, with paths from the top of the copy', () => {
+  const dir = join(tmpdir(), 'copy');
+  assert.equal(toolLine('Read', { file_path: join(dir, 'web', 'app', 'page.tsx') }, dir), 'Read(web/app/page.tsx)');
+  assert.equal(toolLine('Edit', { file_path: join(dir, 'worker', 'index.mjs') }, dir), 'Update(worker/index.mjs)');
+  assert.equal(toolLine('Bash', { command: 'cd web &&\n npm test' }, dir), 'Bash(cd web && npm test)');
+  assert.equal(toolLine('Grep', { pattern: 'pcState', path: join(dir, 'web') }, dir), 'Search(pcState in web)');
+  assert.equal(toolLine('WebSearch', { query: 'next 16 cache' }), 'Web Search(next 16 cache)');
+  assert.equal(toolLine('Mystery', {}), 'Mystery');
+  assert.ok(toolLine('Bash', { command: 'x'.repeat(500) }).length < 140, 'a long command is cut short');
+});
+
+test('the stream gives the session, the steps, what Claude is doing, and the answer', () => {
+  const dir = join(tmpdir(), 'copy');
+  assert.deepEqual(readLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1' })), { session: 's1' });
+  assert.deepEqual(readLine(JSON.stringify({ type: 'system', subtype: 'hook_started' })), {});
+  assert.deepEqual(readLine('not json'), {});
+  const a = readLine(JSON.stringify({ type: 'assistant', message: { content: [
+    { type: 'thinking', thinking: '' },
+    { type: 'text', text: 'Titingnan ko ang page.' },
+    { type: 'tool_use', name: 'ToolSearch', input: { query: 'x' } },
+    { type: 'tool_use', name: 'Read', input: { file_path: join(dir, 'web', 'lib', 'nav.ts') } },
+  ] } }), dir);
+  assert.deepEqual(a.steps, [{ kind: 'text', body: 'Titingnan ko ang page.' }, { kind: 'tool', body: 'Read(web/lib/nav.ts)' }]);
+  assert.equal(a.activity, 'Read(web/lib/nav.ts)');
+  const failed = readLine(JSON.stringify({ type: 'user', message: { content: [
+    { type: 'tool_result', is_error: true, content: 'Error: 1 test failed\nexpected 2' },
+    { type: 'tool_result', content: 'fine output' },
+  ] } }));
+  assert.deepEqual(failed.steps, [{ kind: 'error', body: 'Error: 1 test failed\nexpected 2' }]);
+  assert.deepEqual(readLine(JSON.stringify({ type: 'result', session_id: 's1', result: 'Tapos na.', is_error: false })),
+    { session: 's1', result: { text: 'Tapos na.', error: false } });
+  const long = readLine(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'a'.repeat(9000) }] } }));
+  assert.deepEqual(long.steps.map(s => s.body.length), [4000, 4000, 1000], 'a long answer is split to fit the table');
+});
+
+test('the checks follow the folders a change touched', () => {
+  assert.deepEqual(checksFor(['docs/x.md', '.claude/skills/bayan/SKILL.md']), []);
+  assert.deepEqual(checksFor(['web/app/page.tsx']), [{ dir: 'web', cmds: [['test'], ['run', 'build']] }]);
+  assert.deepEqual(checksFor(['worker/lib/code.mjs', 'web/lib/x.ts']).map(c => c.dir), ['web', 'worker']);
+});
+
+test('only an adding migration is applied by the PC', () => {
+  assert.ok(isMigration('supabase/migrations/20261217000000_x.sql'));
+  assert.ok(!isMigration('supabase/config.jsonc') && !isMigration('supabase/migrations/old/x.sql'));
+  assert.ok(!riskySql('create table public.x (id int);\nalter table public.reels add column y text;\ndrop policy "a" on public.x;'));
+  assert.ok(!riskySql('-- never drop table reels here\n/* delete from x */ create index i on public.x (id);'), 'comments do not count');
+  for (const sql of ['drop table public.reels;', 'alter table public.reels drop column topic;', 'truncate public.reels;',
+    'delete from public.reels;', 'alter table public.reels rename to old;', 'alter table public.reels rename column a to b;']) {
+    assert.ok(riskySql(sql), sql);
+  }
+});
+
+test('the commit for leftovers is named by the message, and the password comes from .env.local', () => {
+  assert.equal(commitMessage('\n  Ayusin ang Settings page\nmas mahabang paliwanag'), 'studio: Ayusin ang Settings page');
+  assert.ok(commitMessage('x'.repeat(300)).length <= 72);
+  const root = mkdtempSync(join(tmpdir(), 'kb-pw-'));
+  try {
+    assert.equal(dbPassword(root), null);
+    writeFileSync(join(root, '.env.local'), 'OTHER=1\nSUPABASE_DB_PASSWORD="s3cret pass"\n');
+    assert.equal(dbPassword(root), 's3cret pass');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the prompt names the copy, the pictures, and that the PC pushes', () => {
+  const p = codePrompt({ text: 'Gawing asul ang button', images: ['C:/img/1.jpg'], dir: 'C:/copy', root: 'C:/live' });
+  assert.match(p, /Gawing asul ang button/);
+  assert.match(p, /C:\/img\/1\.jpg/);
+  assert.match(p, /C:\/copy/);
+  assert.match(p, /Never push/);
+  assert.match(codePrompt({ text: 'ituloy mo', resume: true, dir: 'C:/copy' }), /replied/);
+});
+
+// --- A whole run against real git: a bare "origin", the PC's own folder cloned from it, and Claude faked ---
+
+const git = async (cwd, ...args) => {
+  const r = await sh('git', args, { cwd, env: process.env });
+  assert.equal(r.code, 0, `git ${args.join(' ')}: ${r.out}`);
+  return r.out.trim();
+};
+
+async function setup() {
+  const base = mkdtempSync(join(tmpdir(), 'kb-code-'));
+  const origin = join(base, 'origin.git'), root = join(base, 'live'), home = join(base, 'home');
+  await git(base, 'init', '-q', '--bare', '-b', 'main', origin);
+  await git(base, 'clone', '-q', origin, root);
+  await git(root, 'config', 'user.email', 'test@example.com');
+  await git(root, 'config', 'user.name', 'Test');
+  await git(root, 'checkout', '-q', '-b', 'main');
+  writeFileSync(join(root, 'README.md'), 'hello\n');
+  await git(root, 'add', '-A');
+  await git(root, 'commit', '-q', '-m', 'first');
+  await git(root, 'push', '-q', 'origin', 'main');
+  return { base, origin, root, home };
+}
+
+// The code_runs and code_events tables, in memory.
+function codeStore(runs) {
+  const s = {
+    runs, steps: [], live: null, downloads: [],
+    async claimCode() {
+      const r = runs.find(x => x.status === 'queued');
+      if (!r) return null;
+      r.status = 'running';
+      return { ...r };
+    },
+    async updateCode(id, fields) { Object.assign(runs.find(r => r.id === id), fields); },
+    async addCodeSteps(run, list) { s.steps.push(...list.map(x => ({ run, ...x }))); },
+    async codeStopAsked(id) { return !!runs.find(r => r.id === id).stop_requested_at; },
+    async codeSession(run) {
+      return runs.filter(r => r.thread === run.thread && r.id !== run.id && r.created_at < run.created_at && r.session_id)
+        .at(-1)?.session_id ?? null;
+    },
+    async markCodeLive(at) { for (const r of runs) if (r.commit_sha && !r.live_at) r.live_at = at; },
+    async download(path) { s.downloads.push(path); return Buffer.from('jpg'); },
+  };
+  return s;
+}
+
+let n = 0;
+const message = (prompt, fields = {}) => {
+  const id = `00000000-0000-0000-0000-${String(++n).padStart(12, '0')}`;
+  return { id, thread: id, prompt, images: [], status: 'queued', created_at: new Date(Date.now() + n).toISOString(), ...fields };
+};
+
+// Claude, faked: it says it starts a session, "writes" with `work` in its copy, and answers.
+function fakeClaude(work, calls) {
+  return async (prompt, { cwd, onLine, resume, signal }) => {
+    calls.push({ prompt, cwd, resume });
+    onLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: resume ?? `s-${calls.length}` }));
+    onLine(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: join(cwd, 'notes.txt') } }] } }));
+    const code = await work(cwd, signal);
+    if (code) return { code, output: '' };
+    onLine(JSON.stringify({ type: 'result', session_id: resume ?? `s-${calls.length}`, result: 'Tapos na.', is_error: false }));
+    return { code: 0, output: '' };
+  };
+}
+
+// The checks (npm) and migrations (npx) don't really run: `npm` answers as the test says.
+const fakeSh = (npm = () => ({ code: 0, out: 'ok' }), ran = []) => (cmd, args, opts) => {
+  if (cmd === 'npm' || cmd === 'npx') { ran.push([cmd, ...args].join(' ')); return Promise.resolve(npm(args, opts)); }
+  return sh(cmd, args, opts);
+};
+
+test('a message is made in its own copy, pushed to main, and then taken by the PC\'s own folder', async () => {
+  const t = await setup();
+  try {
+    const run = message('Magdagdag ng notes', { images: [`code/${OWNER}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`, 'code/someone-else/x.jpg', '../../etc/passwd'] });
+    const store = codeStore([run]);
+    const calls = [];
+    const deps = {
+      store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: fakeClaude(cwd => { writeFileSync(join(cwd, 'notes.txt'), 'bago\n'); return 0; }, calls),
+      notifyCode: async (r, status) => { deps.notified = status; },
+    };
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(run.status, 'done');
+    assert.equal(run.reply, 'Tapos na.');
+    assert.equal(run.session_id, 's-1');
+    assert.equal(deps.notified, 'done');
+    const pushed = await git(t.root, 'ls-remote', 'origin', 'refs/heads/main');
+    assert.equal(run.commit_sha, pushed.split(/\s/)[0], 'the commit on main is the one recorded');
+    assert.equal(await git(t.root, 'log', '-1', '--format=%s', 'origin/main'), 'studio: Magdagdag ng notes');
+    assert.notEqual(calls[0].cwd, t.root, 'Claude works in its own copy, not in the PC\'s folder');
+    assert.ok(!existsSync(join(t.root, 'notes.txt')), 'the PC\'s folder is untouched until it goes live');
+    assert.deepEqual(store.downloads, [`code/${OWNER}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`], 'only the owner\'s own pictures are fetched');
+    assert.match(calls[0].prompt, /1 picture/);
+    const bodies = store.steps.map(s => s.body);
+    assert.ok(bodies.includes('Write(notes.txt)'), bodies.join(' | '));
+    assert.ok(bodies.some(b => b.startsWith('Na-push sa main')), bodies.join(' | '));
+    assert.equal(deps.pendingLive, true);
+
+    assert.deepEqual(await goLive(deps), { restart: false });
+    assert.equal(readFileSync(join(t.root, 'notes.txt'), 'utf8').trim(), 'bago', 'the PC\'s folder now has the change');
+    assert.ok(run.live_at);
+    assert.equal(deps.pendingLive, false);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a change to the worker restarts it once the PC\'s folder has it', async () => {
+  const t = await setup();
+  try {
+    const store = codeStore([message('Ayusin ang worker')]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: fakeClaude(cwd => { mkdirSync(join(cwd, 'worker'), { recursive: true }); writeFileSync(join(cwd, 'worker', 'x.mjs'), '1\n'); return 0; }, []) };
+    assert.equal(await runCode(deps), 'done');
+    assert.deepEqual(await goLive(deps), { restart: true });
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a failed check pushes nothing, and a reply carries on in the same copy and session', async () => {
+  const t = await setup();
+  try {
+    const first = message('Baguhin ang page');
+    const store = codeStore([first]);
+    const ran = [], calls = [];
+    let tests = 1;     // npm test fails the first time
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(args => (args[0] === 'test' ? { code: tests, out: '1 failing' } : { code: 0, out: '' }), ran),
+      claude: fakeClaude(cwd => {
+        mkdirSync(join(cwd, 'web'), { recursive: true });
+        writeFileSync(join(cwd, 'web', 'page.tsx'), `v${calls.length}\n`);
+        return 0;
+      }, calls) };
+    const before = await git(t.root, 'ls-remote', 'origin', 'refs/heads/main');
+    assert.equal(await runCode(deps), 'failed');
+    assert.match(first.error, /npm test/);
+    assert.equal(first.commit_sha, undefined);
+    assert.equal(await git(t.root, 'ls-remote', 'origin', 'refs/heads/main'), before, 'nothing went to main');
+    assert.ok(ran.includes('npm test'));
+    assert.ok(store.steps.some(s => s.kind === 'error' && s.body.includes('1 failing')));
+
+    const reply = message('ayusin mo', { thread: first.thread });
+    store.runs.push(reply);
+    tests = 0;
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(calls[1].resume, 's-1', 'the reply carries on Claude\'s session');
+    assert.equal(await git(t.root, 'rev-list', '--count', 'origin/main'), '3', 'both commits went to main: the copy was kept for the reply');
+    assert.ok(ran.includes('npm run build'));
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a new conversation starts from a clean main, and nothing changed means nothing pushed', async () => {
+  const t = await setup();
+  try {
+    const first = message('Subukan');
+    const store = codeStore([first]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(() => ({ code: 1, out: 'fail' })),
+      claude: fakeClaude(cwd => { mkdirSync(join(cwd, 'web'), { recursive: true }); writeFileSync(join(cwd, 'web', 'a.ts'), 'x\n'); return 0; }, []) };
+    assert.equal(await runCode(deps), 'failed');
+    const second = message('Isang tanong lang');
+    store.runs.push(second);
+    deps.claude = fakeClaude(cwd => {
+      assert.ok(!existsSync(join(cwd, 'web', 'a.ts')), 'the other conversation\'s unpushed change is gone');
+      return 0;
+    }, []);
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(second.commit_sha, null);
+    assert.ok(store.steps.some(s => s.run === second.id && s.body.startsWith('Walang binago')));
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('Ihinto on the page stops Claude, and nothing is pushed', async () => {
+  const t = await setup();
+  try {
+    const run = message('Malaking pagbabago');
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: fakeClaude(async (cwd, signal) => {
+        writeFileSync(join(cwd, 'notes.txt'), 'kalahati\n');
+        run.stop_requested_at = new Date().toISOString();
+        await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+        return 130;
+      }, []) };
+    const before = await git(t.root, 'ls-remote', 'origin', 'refs/heads/main');
+    assert.equal(await runCode(deps), 'stopped');
+    assert.equal(run.status, 'stopped');
+    assert.equal(await git(t.root, 'ls-remote', 'origin', 'refs/heads/main'), before);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('the PC\'s folder is left alone when it is not on main', async () => {
+  const t = await setup();
+  try {
+    await git(t.root, 'checkout', '-q', '-b', 'feature');
+    const run = message('x');
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(), lastPushed: run.id, pendingLive: true };
+    assert.deepEqual(await goLive(deps), {});
+    assert.equal(deps.pendingLive, false);
+    assert.match(store.steps[0].body, /feature/);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a message stopped before the PC took it never runs', async () => {
+  const run = message('Huwag na', { stop_requested_at: new Date().toISOString() });
+  let ran = false;
+  const deps = { store: codeStore([run]), root: tmpdir(), home: tmpdir(), owner: OWNER, sh: fakeSh(), claude: async () => { ran = true; } };
+  assert.equal(await runCode(deps), 'stopped');
+  assert.ok(!ran);
+  assert.match(run.error, /bago pa nasimulan/);
+});

@@ -3,6 +3,7 @@
 export const NAV = [
   { href: '/', label: 'Mga reel', icon: '🎬' },
   { href: '/dashboard', label: 'Dashboard', icon: '📊' },
+  { href: '/code', label: 'Code', icon: '💻' },
   { href: '/account', label: 'Settings', icon: '⚙️' },
 ] as const;
 

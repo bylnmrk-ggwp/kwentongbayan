@@ -198,5 +198,66 @@ export function supabaseStore(db, { owner } = {}) {
     async publishPc(fields) {
       must(await db.from('worker_status').update(fields).eq('id', 1), 'publishPc');
     },
+
+    // --- The Code page (lib/code.mjs) ---
+
+    // Takes the oldest message waiting, as claim does for reels: the update only matches while it still waits.
+    async claimCode() {
+      const runs = () => db.from('code_runs');
+      const next = must(await runs().select('id').eq('owner', owner).eq('status', 'queued').order('created_at').limit(1), 'claimCode');
+      if (!next.length) return null;
+      const rows = must(await runs().update({ status: 'running', started_at: new Date().toISOString() })
+        .eq('id', next[0].id).eq('owner', owner).eq('status', 'queued').select(), 'claimCode');
+      return rows[0] ?? null;
+    },
+
+    async updateCode(id, fields) {
+      must(await db.from('code_runs').update(fields).eq('id', id).eq('owner', owner), 'updateCode');
+    },
+
+    // The steps the page shows live, in order.
+    async addCodeSteps(run, steps) {
+      if (steps.length) must(await db.from('code_events').insert(steps.map(s => ({ run, kind: s.kind, body: s.body }))), 'addCodeSteps');
+    },
+
+    // Whether the owner pressed Ihinto on the page.
+    async codeStopAsked(id) {
+      const rows = must(await db.from('code_runs').select('stop_requested_at').eq('id', id).eq('owner', owner).limit(1), 'codeStopAsked');
+      return !!rows[0]?.stop_requested_at;
+    },
+
+    // The Claude session the conversation's last message ran in, before this one; null for a new conversation.
+    async codeSession(run) {
+      const rows = must(await db.from('code_runs').select('session_id').eq('owner', owner).eq('thread', run.thread)
+        .neq('id', run.id).lt('created_at', run.created_at).not('session_id', 'is', null)
+        .order('created_at', { ascending: false }).limit(1), 'codeSession');
+      return rows[0]?.session_id ?? null;
+    },
+
+    // After a crash or a restart, a message that was being worked on can't be carried on where it was: it fails, and a
+    // reply picks it up.
+    async recoverCode() {
+      return must(await db.from('code_runs').update({ status: 'failed', activity: null, finished_at: new Date().toISOString(),
+        error: 'Nahinto ang PC habang ginagawa ito. Walang na-push; mag-reply para ituloy.' })
+        .eq('owner', owner).eq('status', 'running').select('id'), 'recoverCode').length;
+    },
+
+    // Whether a pushed message is still waiting for the PC's own folder to take it.
+    async codeNotLive() {
+      return must(await db.from('code_runs').select('id').eq('owner', owner).not('commit_sha', 'is', null).is('live_at', null)
+        .limit(1), 'codeNotLive').length > 0;
+    },
+
+    // Every pushed message the PC's own folder had not taken yet now has.
+    async markCodeLive(at) {
+      must(await db.from('code_runs').update({ live_at: at }).eq('owner', owner).not('commit_sha', 'is', null)
+        .is('live_at', null), 'markCodeLive');
+    },
+
+    // A file from the bucket (a screenshot sent with a message), as bytes.
+    async download(objectPath) {
+      const blob = must(await db.storage.from('reels').download(objectPath), `download ${objectPath}`);
+      return Buffer.from(await blob.arrayBuffer());
+    },
   };
 }

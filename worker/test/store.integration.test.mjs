@@ -169,3 +169,58 @@ test("saveStats keeps one snapshot per call, latestStatsAt finds the newest, and
   const theirs = (await admin.from('page_stats').select('reels').eq('owner', stranger.id).single()).data;
   assert.deepEqual(theirs.reels, [{ id: 'y' }], "another account's rows are left alone");
 });
+
+// --- The Code page (lib/code.mjs) ---
+
+const codeRun = async (owner, fields = {}) => {
+  const id = (await import('node:crypto')).randomUUID();
+  const { data, error } = await admin.from('code_runs').insert({ id, owner, thread: fields.thread ?? id, prompt: 'p', ...fields }).select().single();
+  assert.ifError(error);
+  return data;
+};
+
+test('the Code page: messages are claimed once, oldest first, and only the owner\'s', { skip }, async () => {
+  await codeRun(stranger.id);
+  const first = await codeRun(user.id);
+  const second = await codeRun(user.id);
+  const got = await store.claimCode();
+  assert.equal(got.id, first.id);
+  assert.equal(got.status, 'running');
+  assert.ok(got.started_at);
+  assert.equal((await store.claimCode()).id, second.id);
+  assert.equal(await store.claimCode(), null, 'the stranger\'s message is never taken');
+});
+
+test('the Code page: steps, a stop, the session a reply carries on, and what a restart leaves', { skip }, async () => {
+  const a = await codeRun(user.id, { status: 'done', session_id: 's-a' });
+  const b = await codeRun(user.id, { thread: a.thread, status: 'running' });
+  assert.equal(await store.codeSession(b), 's-a');
+  assert.equal(await store.codeSession(a), null, 'nothing before the first message');
+  await store.addCodeSteps(b.id, [{ kind: 'tool', body: 'Read(x)' }, { kind: 'text', body: 'ok' }]);
+  assert.deepEqual((await admin.from('code_events').select('kind,body').eq('run', b.id).order('id')).data.map(s => s.body), ['Read(x)', 'ok']);
+  assert.equal(await store.codeStopAsked(b.id), false);
+  await admin.from('code_runs').update({ stop_requested_at: new Date().toISOString() }).eq('id', b.id);
+  assert.equal(await store.codeStopAsked(b.id), true);
+  const theirs = await codeRun(stranger.id, { status: 'running' });
+  assert.ok(await store.recoverCode() >= 1);
+  assert.equal((await admin.from('code_runs').select('status').eq('id', b.id).single()).data.status, 'failed');
+  assert.equal((await admin.from('code_runs').select('status').eq('id', theirs.id).single()).data.status, 'running');
+});
+
+test('the Code page: a push waits for the PC\'s folder until it is marked live', { skip }, async () => {
+  assert.equal(await store.codeNotLive(), false);
+  const pushed = await codeRun(user.id, { status: 'done', commit_sha: 'abc1234' });
+  await codeRun(stranger.id, { status: 'done', commit_sha: 'def5678' });
+  assert.equal(await store.codeNotLive(), true);
+  await store.markCodeLive(new Date().toISOString());
+  assert.equal(await store.codeNotLive(), false);
+  assert.ok((await admin.from('code_runs').select('live_at').eq('id', pushed.id).single()).data.live_at);
+});
+
+test('the Code page: a picture comes down as bytes', { skip }, async () => {
+  const path = `code/${user.id}/${(await import('node:crypto')).randomUUID()}.jpg`;
+  assert.ifError((await admin.storage.from('reels').upload(path, Buffer.from([0xff, 0xd8, 0xff]), { contentType: 'image/jpeg' })).error);
+  try {
+    assert.deepEqual([...await store.download(path)], [0xff, 0xd8, 0xff]);
+  } finally { await admin.storage.from('reels').remove([path]); }
+});

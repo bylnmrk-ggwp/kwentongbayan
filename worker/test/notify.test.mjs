@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { generateVAPIDKeys } from 'web-push';
-import { PUSHED, TEST_MESSAGE, deliver, notifier, pushMessage, pushSetup, reelName, sendTests, vapidPair, withNotify } from '../lib/notify.mjs';
+import { PUSHED, TEST_MESSAGE, codeNotifier, codePushMessage, deliver, notifier, pushMessage, pushSetup, reelName, sendTests, vapidPair, withNotify } from '../lib/notify.mjs';
 import { runRenderStage, runScriptStage } from '../lib/stages.mjs';
 import { fakeClaude, fakeMedia } from './fakes.mjs';
 import { cloudStore, fakeSender, phone } from './fakes-cloud.mjs';
@@ -27,6 +27,19 @@ test('the three notifications, in Tagalog, each opening its reel', () => {
   assert.equal(pushMessage('failed', reel).body, 'May problema sa reel: Ang Aswang sa Ilalim ng Bahay');
   assert.deepEqual(PUSHED, ['script_ready', 'done', 'failed']);
   for (const quiet of ['queued', 'scripting', 'revise', 'approved', 'rendering', undefined]) assert.equal(pushMessage(quiet, reel), null, quiet);
+});
+
+test('a finished message on the Code page opens its conversation; a stop sends nothing', async () => {
+  const run = { id: 'r2', thread: 't1', prompt: '  Gawing   asul ang button\nsa Settings' };
+  assert.deepEqual(codePushMessage('done', run), { title: 'Kwentong Bayan', body: 'Tapos na ang code: Gawing asul ang button sa Settings',
+    url: '/code/t1', tag: 'code-t1' });
+  assert.equal(codePushMessage('failed', run).body, 'Hindi natapos ang code: Gawing asul ang button sa Settings');
+  for (const quiet of ['stopped', 'running', 'queued']) assert.equal(codePushMessage(quiet, run), null, quiet);
+  const send = fakeSender();
+  const notifyCode = codeNotifier({ store: cloudStore([], { subs: [phone('a')] }), send });
+  assert.equal(await notifyCode(run, 'done'), 1);
+  assert.equal(send.sent[0].message.url, '/code/t1');
+  assert.equal(await notifyCode(run, 'stopped'), 0);
 });
 
 test("a reel is named by Claude's story, else the owner's topic, with its episode, and a long name is cut", () => {

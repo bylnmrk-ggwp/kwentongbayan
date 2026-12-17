@@ -57,3 +57,13 @@ test('childEnv keeps the Facebook page token from Claude too', () => {
     assert.ok(!('FB_PAGE_TOKEN' in childEnv()));
   } finally { delete process.env.FB_PAGE_TOKEN; }
 });
+
+test('the code stage streams each step, has full rights, and carries on a conversation\'s session', () => {
+  const a = claudeArgs('code');
+  assert.equal(a[0], '-p');
+  assert.equal(after(a, '--output-format'), 'stream-json');
+  assert.ok(a.includes('--verbose'), 'stream-json needs --verbose with -p');
+  assert.equal(after(a, '--permission-mode'), 'bypassPermissions');
+  assert.ok(!a.includes('--resume'));
+  assert.equal(after(claudeArgs('code', { resume: 's1' }), '--resume'), 's1');
+});
