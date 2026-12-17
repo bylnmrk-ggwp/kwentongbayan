@@ -1,16 +1,16 @@
 ---
 name: viral-short
-description: Makes a finished, narrated vertical short (9:16, 30 to 40 s) from a topic or a niche - a hook-first script, a voiceover in the user's own cloned voice from Voicebox, captions timed word by word, a code-animated explainer (2D stick-figure, 3D cartoon, or a 3D barangay with 2D people) and a post kit (titles, caption, hashtags). Use when the user runs /viral-short or asks for a viral short, reel or TikTok with a voiceover.
+description: Makes a finished, narrated vertical short (9:16, 30 to 40 s) from a topic or a niche - a hook-first script, a voiceover in the user's own cloned voice from Voicebox, captions timed word by word, an animated explainer (2D stick-figure, 3D cartoon, a 3D barangay with 2D people, or painted pictures that move) and a post kit (titles, caption, hashtags). Use when the user runs /viral-short or asks for a viral short, reel or TikTok with a voiceover.
 ---
 
 # /viral-short
 
 ```
 topic ─▶ hook + script ─▶ Voicebox voiceover ─▶ word timings ─▶ animated shots ─▶ mp4 + post.md
-         (you write)      (voicebox_tts.py)     (engine align)  (stick-figure / zach-d-films / bayan)
+         (you write)      (voicebox_tts.py)     (engine align)  (stick-figure / zach-d-films / bayan / pinta)
 ```
 
-This skill drives two engines from `claude-animation-skills`, and the channel's own `bayan` engine (`$ROOT/.claude/skills/bayan`), and swaps their voice for Voicebox. The engines' own `SKILL.md` files are the authority on shots, stills and rendering: read the one you pick and follow it, with the paths and voice below.
+This skill drives two engines from `claude-animation-skills`, and the channel's own `bayan` and `pinta` engines (`$ROOT/.claude/skills/bayan`, `$ROOT/.claude/skills/pinta`), and swaps their voice for Voicebox. The engines' own `SKILL.md` files are the authority on shots, stills and rendering: read the one you pick and follow it, with the paths and voice below.
 
 ## Paths (Git Bash on Windows; run once per session)
 This skill's folder is the "Base directory" Claude Code shows when it loads it.
@@ -35,6 +35,7 @@ Use these instead of the engines' own "First use" blocks (those assume macOS: `p
 - **`stick-figure`** (default): 2D cartoon world, fast to render. Good for history, psychology, "why do people…", everyday mysteries.
 - **`zach-d-films`**: 3D cartoon with slow-motion impacts. Good for physical "could X stop Y" or "what happens if" topics. Renders are slower.
 - **`bayan`**: a 3D Filipino barangay of today (street, houses with grilled windows, sari-sari store, posts and wires, motorcycles, tricycles, rooms) acted by 2D cartoon people. Good for everyday stories: neighbours, gossip, family, the store, barangay life, a folk belief happening on a street today.
+- **`pinta`**: painted pictures that move, like a dark, epic storybook: each shot a painting made on this PC that the camera glides through in depth, with glowing light, embers, mist and smoke, and one painting turning into the next. Good for solemn legends of gods, mountains, volcanoes, the sea and the sky, and myths of long ago.
 - Topics that fit the props an engine already has (stick-figure: sea, ships, deck, barrels, cannon; zach-d-films: people, armour, guns, swords, arrows, stands) need the least new drawing code.
 
 ### 3. Script (the part that makes it travel)
@@ -61,15 +62,17 @@ These rules come from viral story shorts measured frame by frame (`$ROOT/referen
 - zach-d-films: `cp -R "$ANIM/skills/zach-d-films/engine" "$ROOT/reels/<slug>"`, then link the packages (a junction needs no admin rights):
   `powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(cygpath -w "$ROOT/reels/<slug>/node_modules")' -Target '$(cygpath -w "$KIT/node_modules")'"`.
 - bayan: `cp -R "$ROOT/.claude/skills/bayan/engine" "$ROOT/reels/<slug>"`, then link the packages the same way.
+- pinta: `cp -R "$ROOT/.claude/skills/pinta/engine" "$ROOT/reels/<slug>"`, link the packages the same way, then paint the pictures (`/pinta` step 2) before recording the voice: the voice holds the graphics card for 10 minutes after its last line.
 - Write `script.json` (a list of sentences; add `captions.json` for swaps such as `{"twenty five": "25"}`).
 - From the reel folder: `"$PY" "$VS/voicebox_tts.py" "<voice>"` (the narrator; tagged lines get their character's voice from `voice/voices`, and the narrator reads several lines per take so it flows with its own pauses and breaths) (also `--speed`, and `--instructions "fast, curious, punchy"` for Qwen voices) writes `audio/vo_voicebox.wav`. Then `ffmpeg -v error -y -i audio/vo_voicebox.wav -ac 1 -ar 44100 audio/vo.wav`.
 - If the take is over 40 s, cut words from the script. Don't push the speed past 1.2.
 
 ### 5. Animate and render
-Read the engine's `SKILL.md` (`$ANIM/skills/<engine>/SKILL.md`; for bayan `$ROOT/.claude/skills/bayan/SKILL.md`) and follow it from its timing step to the render, with `audio/vo.wav` as the voice:
+Read the engine's `SKILL.md` (`$ANIM/skills/<engine>/SKILL.md`; for bayan and pinta `$ROOT/.claude/skills/<engine>/SKILL.md`) and follow it from its timing step to the render, with `audio/vo.wav` as the voice:
 - stick-figure: `"$PY" "$ANIM/skills/stick-figure/engine/tools/align.py" audio/vo.wav` for word times, then shots, stills, sound, and `bash "$ANIM/skills/stick-figure/engine/make.sh" "$ROOT/reels/<slug>"` (no voice argument: it keeps `audio/vo.wav`).
 - zach-d-films: `"$PY" "$KIT/words.py" audio/vo.wav script.json`, then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
 - bayan: `"$PY" tl_timing.py` (Tagalog and English), then `python captions.py audio/vo.words.json`, shots, stills, `node render.mjs …` and the ffmpeg mux it gives.
+- pinta: the same as bayan, with the pictures already painted.
 Always look at the stills before a full render.
 - **Background music** (the render prompt's "Background music" line; on unless it says OFF). It is always the channel's own, from `music.py`, never a song or a recording from anywhere else. Leave out the engine's own music bed (stick-figure's `audio.py`: keep its sound effects, write no score). With music ON, once the voice and its effects are in `audio/mix.wav` (bayan without effects: `cp audio/vo.wav audio/mix.wav`), run `"$PY" "$VS/music.py" <mood> audio/mix.wav audio/mix.wav` before the final mux, and mux `audio/mix.wav`; for stick-figure put that call at the end of `audio.py`, since `make.sh` muxes right after it. Moods: `pamilya` (a sad family story: piano and strings), `pag-ibig` (a sad story of a couple, sweethearts or husband and wife: guitar), `kaba` (fear, suspense), `pag-asa` (hope, a happy ending). It sits 14 dB under the voice and dips to 20 dB under it while someone speaks. With music OFF there is no music at all.
 - **The ending:** the picture stops 0.5 s after the last word (the engine's `DURATION` or `DUR` = the voice's end + 0.5), with no hold, fade to black, end card or goodbye, so a replay runs straight into the hook. This holds even when the engine's guide, or a reel you copied files from, holds longer. Make the last shot a striking one: the cover is grabbed from it.

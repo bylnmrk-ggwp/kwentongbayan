@@ -185,6 +185,7 @@ test('validateDraft takes the style Claude picked only for an "Ikaw na ang bahal
   // the owner sees the style before approving and can change it there, so a missing or odd one isn't worth a failed run
   assert.equal(validateDraft({ ...base, engine: ' Stick Figure ' }, { auto: true }).engine, 'stick-figure');
   assert.equal(validateDraft({ ...base, engine: 'bayan' }, { auto: true }).engine, 'bayan');
+  assert.equal(validateDraft({ ...base, engine: 'pinta' }, { auto: true }).engine, 'pinta');
   assert.equal(validateDraft(base, { auto: true }).engine, 'stick-figure');
   assert.equal(validateDraft({ ...base, engine: 'auto' }, { auto: true }).engine, 'stick-figure');
   assert.equal(validateDraft({ ...base, engine: 'zach-d-films' }).engine, undefined, "the owner's own style stands");
@@ -201,8 +202,9 @@ test('an "Ikaw na ang bahala" prompt lets Claude pick the story and the style, a
   assert.match(p, /Topic or prompt: gumawa ka ng reel na pang-1M views/);
   assert.match(p, /choose one specific Filipino story yourself.*instead of proposing topics \(skill step 2\)/s);
   assert.match(p, /Style: yours to choose/);
-  assert.match(p, /"engine": "stick-figure", "zach-d-films" or "bayan"/);
+  assert.match(p, /"engine": "stick-figure", "zach-d-films", "bayan" or "pinta"/);
   assert.match(p, /"bayan" \(a 3D Filipino barangay today/);
+  assert.match(p, /"pinta" \(painted pictures that move/);
   assert.match(p, /already has[^\n]*\n- Ang Manananggal\n- gayahin mo ito pero ibang tauhan\n- Alamat ng Pinya\n(?!- )/);
   assert.ok(p.indexOf('Language:') < p.indexOf('already has'), 'the list comes after the style and the language');
 });
@@ -498,7 +500,7 @@ test("the own-script prompt gives Claude the owner's lines as data and asks only
   assert.deepEqual(JSON.parse(block), reel.script);
   assert.match(p, /Style: yours to choose/);
   assert.match(p, /"title": "<the title of the story/);
-  assert.match(p, /"engine": "stick-figure", "zach-d-films" or "bayan"/);
+  assert.match(p, /"engine": "stick-figure", "zach-d-films", "bayan" or "pinta"/);
   assert.match(p, /"script": the owner's lines above, the same number in the same order, each word and mark exactly as it is/);
   assert.match(p, /wholly a character's quoted words.*\[lolo\] an old man/s);
   assert.match(p, /Owner's notes: Madilim na bahay/);

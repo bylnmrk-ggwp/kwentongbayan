@@ -1,0 +1,8 @@
+# The painter for the "pinta" style (paint.py). PyTorch comes from the CUDA 12.8 index (RTX 50-series cards need it);
+# install.ps1 does both.
+diffusers
+transformers
+accelerate
+safetensors
+pillow
+numpy

@@ -1,0 +1,36 @@
+{
+  "istilo": "dark epic fantasy oil painting, visible brush strokes, painterly illustration, cinematic dramatic lighting, muted earthy tones",
+  "iwas": "photo, photorealistic, modern clothes, buildings, cars, cartoon, anime, 3d render",
+  "larawan": [
+    {
+      "name": "kamay",
+      "prompt": "close-up from above of two old hands pressed flat on top of an ancient carved stone altar, golden light glowing between the fingers, dark cave at night",
+      "seed": 3
+    },
+    {
+      "name": "kanlaon",
+      "prompt": "full body of an ancient Visayan god, a tall bearded man with long wild hair, bare chest, woven brown loincloth, standing on cracked dry earth, sand swirling around his feet, a distant volcano under a stormy dusk sky",
+      "seed": 11
+    },
+    {
+      "name": "tao",
+      "prompt": "a giant bearded ancient god with long hair and bare chest standing in a valley at dusk, arms crossed on his chest, seen from the front, mist at his feet, mountains behind",
+      "seed": 5
+    },
+    {
+      "name": "bundok",
+      "prompt": "a lone young volcano rising from a valley at dusk, shaped like a seated giant, glowing orange lava cracks on its slopes, mist at its foot, mountains behind",
+      "seed": 5
+    },
+    {
+      "name": "dambana",
+      "prompt": "an ancient carved stone altar split by a glowing crack of orange lava, smoke rising, ash in the air, dark",
+      "seed": 21
+    },
+    {
+      "name": "bulkan",
+      "prompt": "wide cinematic view of Kanlaon volcano on Negros island erupting at dusk, glowing crater, smoke plume, green jungle slopes, stormy clouds",
+      "seed": 8
+    }
+  ]
+}

@@ -73,6 +73,7 @@ To see what it's doing, open `worker\worker.log`. Only one worker runs at a time
 | `.claude/skills/viral-short/test_voicebox_tts.py` | Its test, against a fake Voicebox (`python test_voicebox_tts.py`) |
 | `.claude/skills/<name>` | The 11 animation skills (`/stick-figure`, `/zach-d-films`, `/graph`, `/map-route` …), linked to `claude-animation-skills/skills` |
 | `.claude/skills/bayan` | The channel's own style, `/bayan`: a 3D Filipino barangay (street, houses, sari-sari store, posts and wires, motorcycles, tricycles, rooms) acted by 2D cartoon people |
+| `.claude/skills/pinta` | The painted style, `/pinta`: painted pictures that move, like a dark, epic storybook (the camera glides through each painting in depth, with glowing light, embers, mist and smoke, and one painting turning into the next). `paint.py` paints the pictures on this PC (below) |
 | `claude-animation-skills/` | The animation engines ([artemnovitckii/claude-animation-skills](https://github.com/artemnovitckii/claude-animation-skills), MIT) |
 | `reels/` | Your shorts, one folder each |
 | `setup.ps1` | One-time setup (already run). Safe to run again |
@@ -86,6 +87,13 @@ To see what it's doing, open `worker\worker.log`. Only one worker runs at a time
 5. Optional: run `setx VOICEBOX_VOICE Me` so `/viral-short` doesn't ask which voice to use.
 
 You don't have a clone yet? Voicebox's preset voices work too, for example `kokoro:am_michael`.
+
+## The painted style (pinta)
+
+Pick **Pinta (gumagalaw na painting)** as the style on **Bagong reel** (or leave it to Claude, which picks it for solemn legends of gods, mountains, volcanoes, the sea and the sky). Each beat of the story becomes a painting, painted on this PC, and the video moves the camera through it in depth, with glowing light, embers, mist and smoke, lightning, and one painting turning into the next (a man into a mountain, say).
+
+- **The painter is free and runs on this PC**: [DreamShaper XL Turbo](https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo) (openrail++: what it paints may be used commercially) and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) (Apache-2.0) for the depth. About 8 seconds a picture on the graphics card.
+- **Installed once** (about 7 GB, done already on 2026-12-17): `powershell -ExecutionPolicy Bypass -File .claude\skills\pinta\install.ps1`. It keeps its own Python in `%LOCALAPPDATA%\KwentongBayan\pinta` (apart from the voice's) and the models in the Hugging Face cache. A painted reel runs it by itself if it is missing.
 
 ## Retell a story from a link
 

@@ -20,7 +20,7 @@ const oneLine = s => String(s).replace(/\s+/g, ' ').trim();
 // The styles a reel can be made in. A reel the owner left to Claude ("Ikaw na ang bahala") is 'auto' until its script
 // is written, and the draft then names one of these; a missing or odd one is stick figure, the skill's default (the
 // owner sees the style before approving and can change it there).
-export const ENGINES = ['stick-figure', 'zach-d-films', 'bayan'];
+export const ENGINES = ['stick-figure', 'zach-d-films', 'bayan', 'pinta'];
 const MAX_TITLE = 120;
 const styleOf = engine => {
   const named = oneLine(engine ?? '').toLowerCase().replace(/ /g, '-');
@@ -250,8 +250,10 @@ Continue the story from where Episode ${n - 1} stopped; don't tell it again. scr
 
 // "Ikaw na ang bahala": the owner may leave the style to Claude.
 const styleLine = reel => (reel.engine === 'auto'
-  ? 'Style: yours to choose: "stick-figure" (a bright 2D cartoon with stick people; it suits most legends, everyday stories and feelings), "zach-d-films" (a 3D cartoon; for action, creatures and spectacle) or "bayan" (a 3D Filipino barangay today, with its street, houses, sari-sari store, motorcycles and tricycles, acted by 2D cartoon people; for stories of neighbours, gossip, family and barangay life).'
+  ? 'Style: yours to choose: "stick-figure" (a bright 2D cartoon with stick people; it suits most legends, everyday stories and feelings), "zach-d-films" (a 3D cartoon; for action, creatures and spectacle), "bayan" (a 3D Filipino barangay today, with its street, houses, sari-sari store, motorcycles and tricycles, acted by 2D cartoon people; for stories of neighbours, gossip, family and barangay life) or "pinta" (painted pictures that move, like a dark, epic storybook: a camera gliding through each painting, glowing light, embers, mist, and one picture turning into the next; for solemn legends of gods, mountains, volcanoes, the sea and the sky, and myths of long ago).'
   : `Style (engine): ${reel.engine}`);
+// The field a draft names the style in, when the style was left to Claude.
+const ENGINE_FIELD = '"engine": "stick-figure", "zach-d-films", "bayan" or "pinta"';
 
 // "Ikaw na ang bahala": the owner may type only a prompt (a kind of reel, not a story) and leave the style to Claude.
 function topicLines(reel) {
@@ -272,7 +274,7 @@ function pastLines(past) {
 
 export function scriptPrompt(reel, draftPath, source = null, past = [], earlier = []) {
   const auto = reel.engine === 'auto';
-  const extra = `${auto ? ', "engine": "stick-figure", "zach-d-films" or "bayan"' : ''}, "title": "<the title of the story this script tells, in the narration language, at most 80 characters>"`;
+  const extra = `${auto ? `, ${ENGINE_FIELD}` : ''}, "title": "<the title of the story this script tells, in the narration language, at most 80 characters>"`;
   const revise = reel.feedback
     ? `\nThe owner sent back the last script with this feedback:\n${reel.feedback}\n\nThe last script was:\n${JSON.stringify(reel.script ?? [], null, 1)}\n\nWrite a new version that follows the feedback.\n`
     : '';
@@ -298,7 +300,7 @@ export function ownScriptPrompt(reel, draftPath) {
   const voices = languageOf(reel) === LANGUAGES.tagalog && lines.some(l => !tagOf(l) && quotedWhole(untagged(l)));
   const fields = [
     '"title": "<the title of the story this script tells, in the narration language, at most 80 characters>"',
-    ...(auto ? ['"engine": "stick-figure", "zach-d-films" or "bayan"'] : []),
+    ...(auto ? [ENGINE_FIELD] : []),
     ...(voices || reel.feedback ? ['"script": ["the owner\'s lines", ...]'] : []),
   ];
   const data = JSON.stringify(lines, null, 1).replace(/</g, '\\u003c');

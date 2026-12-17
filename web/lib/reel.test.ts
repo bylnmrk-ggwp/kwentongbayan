@@ -105,7 +105,7 @@ test('renderProgress: a step the folder never showed is done with no time', () =
 test('a new reel is left to Claude unless the owner picks a style', () => {
   assert.equal(ENGINES[0].value, 'auto');
   assert.match(ENGINES[0].label, /Ikaw na ang bahala/);
-  assert.deepEqual(ENGINES.slice(1).map(e => e.value), ['stick-figure', 'zach-d-films', 'bayan']);
+  assert.deepEqual(ENGINES.slice(1).map(e => e.value), ['stick-figure', 'zach-d-films', 'bayan', 'pinta']);
 });
 
 test('headline shows the story Claude chose with the prompt under it, else the topic alone', () => {
@@ -123,6 +123,7 @@ test('a style to make the video in is one of the real styles, never "Ikaw na ang
   assert.equal(parseStyle('zach-d-films'), 'zach-d-films');
   assert.equal(parseStyle('stick-figure'), 'stick-figure');
   assert.equal(parseStyle('bayan'), 'bayan');
+  assert.equal(parseStyle('pinta'), 'pinta');
   assert.equal(parseStyle('auto'), null);
   assert.equal(parseStyle('3d'), null);
 });

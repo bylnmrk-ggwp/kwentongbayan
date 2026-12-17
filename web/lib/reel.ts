@@ -1,7 +1,7 @@
 // What the website knows about a reel. The columns match supabase/migrations/20261210000000_reels.sql.
 
 export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'approved' | 'rendering' | 'done' | 'failed';
-export type Engine = 'auto' | 'stick-figure' | 'zach-d-films' | 'bayan';
+export type Engine = 'auto' | 'stick-figure' | 'zach-d-films' | 'bayan' | 'pinta';
 export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
 export type Length = 'short' | 'long' | `${number}s`;       // '60s' and '90s' from the list, or minutes the owner typed
@@ -43,6 +43,7 @@ export const ENGINES: { value: Engine; label: string }[] = [
   { value: 'stick-figure', label: 'Stick figure (2D cartoon)' },
   { value: 'zach-d-films', label: '3D cartoon' },
   { value: 'bayan', label: '3D na barangay, 2D na tauhan' },
+  { value: 'pinta', label: 'Pinta (gumagalaw na painting)' },
 ];
 
 // The voiceover language, picked per reel. The worker writes the script, captions and post kit in it.
