@@ -6,7 +6,7 @@ import { writeFileSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createClient } from '@supabase/supabase-js';
-import { supabaseStore } from '../lib/store.mjs';
+import { CODE_ATTEMPTS, supabaseStore } from '../lib/store.mjs';
 
 const { SUPABASE_URL: URL, SUPABASE_SECRET_KEY: SECRET } = process.env;
 const skip = !URL || !SECRET ? 'SUPABASE_URL / SUPABASE_SECRET_KEY not set' : false;
@@ -186,6 +186,7 @@ test('the Code page: messages are claimed once, oldest first, and only the owner
   const got = await store.claimCode();
   assert.equal(got.id, first.id);
   assert.equal(got.status, 'running');
+  assert.equal(got.attempts, 1, 'each take counts');
   assert.ok(got.started_at);
   assert.equal((await store.claimCode()).id, second.id);
   assert.equal(await store.claimCode(), null, 'the stranger\'s message is never taken');
@@ -202,9 +203,21 @@ test('the Code page: steps, a stop, the session a reply carries on, and what a r
   await admin.from('code_runs').update({ stop_requested_at: new Date().toISOString() }).eq('id', b.id);
   assert.equal(await store.codeStopAsked(b.id), true);
   const theirs = await codeRun(stranger.id, { status: 'running' });
+  // What a restart does with each message the PC was on: back in line, or ended as it stands.
+  const cut = await codeRun(user.id, { status: 'running', attempts: 1, session_id: 's-cut' });
+  const pushed = await codeRun(user.id, { status: 'running', attempts: 1, commit_sha: 'abc1234', live_at: new Date().toISOString() });
+  const worn = await codeRun(user.id, { status: 'running', attempts: CODE_ATTEMPTS });
   assert.ok(await store.recoverCode() >= 1);
-  assert.equal((await admin.from('code_runs').select('status').eq('id', b.id).single()).data.status, 'failed');
-  assert.equal((await admin.from('code_runs').select('status').eq('id', theirs.id).single()).data.status, 'running');
+  const statusOf = async run => (await admin.from('code_runs').select('status, error, session_id').eq('id', run.id).single()).data;
+  assert.equal((await statusOf(b)).status, 'stopped', 'Ihinto was pressed');
+  assert.deepEqual(await statusOf(cut), { status: 'queued', error: null, session_id: 's-cut' }, 'back in line, its session kept');
+  assert.equal((await statusOf(pushed)).status, 'done', 'already on main');
+  assert.equal((await statusOf(worn)).status, 'failed');
+  assert.match((await statusOf(worn)).error, /3 beses/);
+  assert.equal((await statusOf(theirs)).status, 'running', "another account's message is left alone");
+  let again;
+  while ((again = await store.claimCode()) && again.id !== cut.id);
+  assert.equal(again?.attempts, 2, 'taken again, and counted');
 });
 
 test('the Code page: a push waits for the PC\'s folder until it is marked live', { skip }, async () => {

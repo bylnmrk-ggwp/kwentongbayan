@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checksFor, codePrompt, commitMessage, dbPassword, goLive, isMigration, readLine, riskySql, runCode, sh, toolLine } from '../lib/code.mjs';
+import { checksFor, codePrompt, commitMessage, dbPassword, goLive, isMigration, isOffline, readLine, riskySql, runCode, sh, toolLine } from '../lib/code.mjs';
 
 const OWNER = '11111111-2222-3333-4444-555555555555';
 
@@ -116,6 +116,7 @@ function codeStore(runs) {
       const r = runs.find(x => x.status === 'queued');
       if (!r) return null;
       r.status = 'running';
+      r.attempts = (r.attempts ?? 0) + 1;
       return { ...r };
     },
     async updateCode(id, fields) { Object.assign(runs.find(r => r.id === id), fields); },
@@ -396,4 +397,133 @@ test('a message stopped before the PC took it never runs', async () => {
   assert.equal(await runCode(deps), 'stopped');
   assert.ok(!ran);
   assert.match(run.error, /bago pa nasimulan/);
+});
+
+// --- No internet, and a PC that stops halfway ---
+
+test('only the internet being out of reach counts as no internet', () => {
+  for (const out of [
+    "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com",
+    "fatal: unable to access 'https://github.com/o/r.git/': Failed to connect to github.com port 443 after 21045 ms: Couldn't connect to server",
+    "fatal: unable to access 'https://github.com/o/r.git/': Recv failure: Connection was reset",
+    'npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org/x failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org',
+    'updateCode: TypeError: fetch failed',
+    'failed to connect to postgres: hostname resolving error (lookup aws-0.pooler.supabase.com: no such host)',
+    'API Error: Connection error.',
+    'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}',
+  ]) assert.ok(isOffline(out), out);
+  for (const out of [
+    '1 failing',
+    ' ! [rejected]        HEAD -> main (fetch first)\nerror: failed to push some refs',
+    "fatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403",
+    'failed to connect to `host=db user=postgres`: failed SASL auth (FATAL: password authentication failed for user "postgres")',
+    '[stopped after 120 minutes]',
+    'Claude AI usage limit reached',
+  ]) assert.ok(!isOffline(out), out);
+});
+
+const NO_DNS = "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com";
+// `git <verb>` fails for want of the internet the first `times` times (each time `then` is called, if given).
+const offlineFor = (inner, verb, times, then) => (cmd, args, opts) => {
+  if (cmd === 'git' && args[0] === verb && times > 0) {
+    times--;
+    then?.();
+    return Promise.resolve({ code: 128, out: NO_DNS });
+  }
+  return inner(cmd, args, opts);
+};
+
+test('no internet for a while: the message waits, says so, and carries on by itself', async () => {
+  const t = await setup();
+  try {
+    const run = message('Magdagdag');
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, offlineWaits: [5],
+      sh: offlineFor(offlineFor(fakeSh(), 'fetch', 2), 'push', 1),
+      claude: fakeClaude(cwd => { writeFileSync(join(cwd, 'notes.txt'), '1\n'); return 0; }, []) };
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(run.commit_sha, (await git(t.root, 'ls-remote', 'origin', 'refs/heads/main')).split(/\s/)[0]);
+    const bodies = store.steps.map(s => s.body);
+    assert.equal(bodies.filter(b => b.startsWith('Walang internet ang PC')).length, 2, 'once for getting main, once for the push');
+    assert.equal(bodies.filter(b => b === 'Bumalik ang internet; itinutuloy.').length, 2, bodies.join(' | '));
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('Claude cut off by the internet carries on in its own session once it is back', async () => {
+  const t = await setup();
+  try {
+    const run = message('Malaki');
+    const store = codeStore([run]);
+    const calls = [];
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, offlineWaits: [5], sh: fakeSh(),
+      claude: async (prompt, opts) => {
+        if (!calls.length) {
+          calls.push({ prompt, resume: opts.resume });
+          opts.onLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's-cut' }));
+          writeFileSync(join(opts.cwd, 'notes.txt'), 'kalahati\n');
+          opts.onLine(JSON.stringify({ type: 'result', session_id: 's-cut', result: 'API Error: Connection error.', is_error: true }));
+          return { code: 1, output: '' };
+        }
+        return fakeClaude(cwd => { writeFileSync(join(cwd, 'notes.txt'), 'buo\n'); return 0; }, calls)(prompt, opts);
+      } };
+    assert.equal(await runCode(deps), 'done');
+    assert.deepEqual(calls.map(c => c.resume), [null, 's-cut']);
+    assert.match(calls[1].prompt, /cut off/);
+    assert.equal(run.reply, 'Tapos na.');
+    assert.equal(await git(t.root, 'show', 'origin/main:notes.txt'), 'buo');
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('Ihinto while the PC waits for the internet stops it', async () => {
+  const t = await setup();
+  try {
+    const run = message('Huwag na');
+    const store = codeStore([run]);
+    let asked = false;
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, offlineWaits: [20],
+      sh: offlineFor(fakeSh(), 'fetch', Infinity, () => { run.stop_requested_at ??= new Date().toISOString(); }),
+      claude: async () => { asked = true; } };
+    assert.equal(await runCode(deps), 'stopped');
+    assert.equal(run.status, 'stopped');
+    assert.ok(!asked, 'Claude never ran');
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a message the PC was on when it stopped carries on in the same copy and session after the restart', async () => {
+  const t = await setup();
+  try {
+    const first = message('Una');
+    const store = codeStore([first]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: fakeClaude(cwd => { writeFileSync(join(cwd, 'notes.txt'), '1\n'); return 0; }, []) };
+    assert.equal(await runCode(deps), 'done');
+    // The PC stops while Claude works on the reply: its half-done change is in the copy and its session saved, and the
+    // worker that starts again has put the message back in line (store.mjs recoverCode).
+    const cut = message('Pangalawa', { thread: first.thread, attempts: 1, session_id: 's-cut' });
+    store.runs.push(cut);
+    writeFileSync(join(t.home, 'code', 'half.txt'), 'kalahati\n');
+    const calls = [];
+    const restarted = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: fakeClaude(cwd => { assert.ok(existsSync(join(cwd, 'half.txt')), 'the half-done change is still there'); return 0; }, calls) };
+    assert.equal(await runCode(restarted), 'done');
+    assert.equal(calls[0].resume, 's-cut', 'its own session, not the one before it');
+    assert.match(calls[0].prompt, /cut off/);
+    assert.ok(store.steps.some(s => s.run === cut.id && s.body.startsWith('Huminto ang PC')));
+    assert.equal(await git(t.root, 'show', 'origin/main:half.txt'), 'kalahati');
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('the PC\'s folder waits a minute for the internet, and tells the page nothing', async () => {
+  const t = await setup();
+  try {
+    const run = message('x');
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: offlineFor(fakeSh(), 'fetch', 1), lastPushed: run.id, pendingLive: true };
+    const now = Date.now();
+    assert.deepEqual(await goLive(deps, now), {});
+    assert.equal(store.steps.length, 0);
+    assert.deepEqual(await goLive(deps, now + 30_000), {}, 'not tried again yet');
+    assert.deepEqual(await goLive(deps, now + 61_000), { restart: false });
+    assert.equal(deps.pendingLive, false);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
 });
