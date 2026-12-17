@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checksFor, codePrompt, commitMessage, dbPassword, goLive, isMigration, isOffline, readLine, riskySql, runCode, sh, toolLine } from '../lib/code.mjs';
+import { checksFor, codePrompt, commitMessage, dbPassword, goLive, isClaudeOffline, isMigration, isOffline, readLine, riskySql, runCode, sh, toolLine } from '../lib/code.mjs';
 
 const OWNER = '11111111-2222-3333-4444-555555555555';
 
@@ -420,6 +420,9 @@ test('only the internet being out of reach counts as no internet', () => {
     '[stopped after 120 minutes]',
     'Claude AI usage limit reached',
   ]) assert.ok(!isOffline(out), out);
+  assert.ok(isClaudeOffline('API Error: Connection error.'));
+  assert.ok(isClaudeOffline('API Error: Request timed out.'));
+  assert.ok(!isClaudeOffline('The dev server failed: connect ECONNREFUSED 127.0.0.1:3000'), 'a tool\'s failed connection is not the PC\'s internet');
 });
 
 const NO_DNS = "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com";
@@ -525,5 +528,58 @@ test('the PC\'s folder waits a minute for the internet, and tells the page nothi
     assert.deepEqual(await goLive(deps, now + 30_000), {}, 'not tried again yet');
     assert.deepEqual(await goLive(deps, now + 61_000), { restart: false });
     assert.equal(deps.pendingLive, false);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('Ihinto still works when the database refuses every step', async () => {
+  const t = await setup();
+  try {
+    const run = message('Malaki');
+    const store = codeStore([run]);
+    store.addCodeSteps = async () => { throw new Error('addCodeSteps: value too long for type character varying'); };
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: fakeClaude(async (cwd, signal) => {
+        run.stop_requested_at = new Date().toISOString();
+        await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+        return 130;
+      }, []) };
+    assert.equal(await runCode(deps), 'stopped');
+    assert.equal(run.session_id, 's-1', 'the session is still saved');
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('Claude failing over a local connection fails at once: that is not the PC\'s internet', async () => {
+  const t = await setup();
+  try {
+    const run = message('Subukan ang server');
+    const store = codeStore([run]);
+    let calls = 0;
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, offlineWaits: [5], sh: fakeSh(),
+      claude: async (prompt, { onLine }) => {
+        calls++;
+        onLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's-1' }));
+        onLine(JSON.stringify({ type: 'result', session_id: 's-1', result: 'connect ECONNREFUSED 127.0.0.1:3000', is_error: true }));
+        return { code: 1, output: '' };
+      } };
+    assert.equal(await runCode(deps), 'failed');
+    assert.equal(calls, 1);
+    assert.match(run.error, /ECONNREFUSED/);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a message cut off in a copy that no longer holds its conversation starts over', async () => {
+  const t = await setup();
+  try {
+    // The PC stopped while Claude was on it, and the copy no longer says it holds this conversation (a brownout
+    // zeroed the file, say): the copy is put back on main, and Claude starts the message anew.
+    const cut = message('Una', { attempts: 1, session_id: 's-cut' });
+    const store = codeStore([cut]);
+    mkdirSync(t.home, { recursive: true });
+    writeFileSync(join(t.home, 'code-thread.txt'), '\0\0\0\0');
+    const calls = [];
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(), claude: fakeClaude(() => 0, calls) };
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(calls[0].resume, null, 'a new session');
+    assert.doesNotMatch(calls[0].prompt, /cut off/);
   } finally { rmSync(t.base, { recursive: true, force: true }); }
 });

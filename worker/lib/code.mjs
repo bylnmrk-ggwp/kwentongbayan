@@ -75,6 +75,10 @@ const OFFLINE = new RegExp([
   'unable to connect to api',
 ].join('|'), 'i');
 export const isOffline = text => OFFLINE.test(String(text ?? ''));
+// Claude Code's own word that it could not reach Claude's servers. Its answer and the output of the tools it ran may
+// name a connection that failed (a local server, a test), which is not the PC's internet.
+const CLAUDE_OFFLINE = /api error[^\n]*(connection|timed out|timeout|overloaded|\b5\d\d\b)|unable to connect to api/i;
+export const isClaudeOffline = text => CLAUDE_OFFLINE.test(String(text ?? ''));
 
 // 15 s, 30 s, 1 and 2 minutes, then every 5 minutes, for as long as a day.
 const OFFLINE_WAITS = [15_000, 30_000, 60_000, 120_000, 300_000];
@@ -83,8 +87,8 @@ const inWords = ms => ms < 60_000 ? `${Math.round(ms / 1000)} segundo` : `${Math
 
 // Runs `step` (a command's { code, out }, or anything that throws) again while it fails for want of the internet,
 // saying so on the page (`f`, when there is one), until the internet is back, the owner presses Ihinto (`signal`) or a
-// day has gone by. Any other failure comes back at once, as it was.
-async function online(deps, f, step, signal) {
+// day has gone by. Any other failure comes back at once, as it was. `offline` tells the one from the other.
+async function online(deps, f, step, signal, offline = isOffline) {
   const waits = deps.offlineWaits ?? OFFLINE_WAITS;
   const since = Date.now();
   let was;      // what the page said the PC was doing, given back once the internet is
@@ -96,7 +100,7 @@ async function online(deps, f, step, signal) {
       err = e;
     }
     const why = err ? err.message : r?.code ? r.out : null;
-    const down = why != null && isOffline(why);
+    const down = why != null && offline(why);
     if (!down || signal?.aborted || Date.now() - since >= OFFLINE_MAX_MS) {
       if (n && !down) {
         f?.note('Bumalik ang internet; itinutuloy.');
@@ -293,27 +297,38 @@ How this works:
 function feed(deps, run, onStop) {
   const { store, log } = deps;
   let pending = [], fields = {}, current, chain = Promise.resolve(), trouble = null;
+  // Each part on its own, so one that fails never keeps the others (Ihinto above all) from happening.
   const save = async () => {
-    try {
-      const n = pending.length;
-      if (n) await store.addCodeSteps(run.id, pending.slice(0, n));
-      pending = pending.slice(n);                    // steps that came while it saved stay for the next save
-      const out = fields;
-      if (Object.keys(out).length) {
-        fields = {};
-        try {
-          await store.updateCode(run.id, out);
-        } catch (e) {
-          fields = { ...out, ...fields };            // what came while it saved is newer
-          throw e;
-        }
+    let failed = null;
+    const n = pending.length;
+    if (n) {
+      try {
+        await store.addCodeSteps(run.id, pending.slice(0, n));
+        pending = pending.slice(n);                  // steps that came while it saved stay for the next save
+      } catch (e) {
+        failed = e;
+        // Steps the database refuses outright would hold back every later one: they are dropped. Without the
+        // internet they wait.
+        if (!isOffline(e.message)) pending = pending.slice(n);
       }
-      if (await store.codeStopAsked(run.id)) onStop();
-      trouble = null;
-    } catch (e) {
-      if (!trouble) log?.(`code: the page is not up to date yet: ${e.message}`);
-      trouble = e;
     }
+    const out = fields;
+    if (Object.keys(out).length) {
+      fields = {};
+      try {
+        await store.updateCode(run.id, out);
+      } catch (e) {
+        failed ??= e;
+        fields = { ...out, ...fields };              // what came while it saved is newer
+      }
+    }
+    try {
+      if (await store.codeStopAsked(run.id)) onStop();
+    } catch (e) {
+      failed ??= e;
+    }
+    if (failed && !trouble) log?.(`code: the page is not up to date yet: ${failed.message}`);
+    trouble = failed;
   };
   const flush = () => (chain = chain.then(save));
   const timer = setInterval(flush, FLUSH_MS);
@@ -475,8 +490,9 @@ async function publish(deps, dir, run, f, signal, net) {
   f.note(`Na-push sa main: ${sha.slice(0, 7)} (${ahead} commit). Ide-deploy ng Vercel ang website sa loob ng 1 o 2 minuto.`);
   deps.pendingLive = true;
   deps.lastPushed = run.id;
-  // Kept at once: a PC that stops before the end then knows this message is pushed (store.mjs recoverCode).
-  await deps.store.updateCode(run.id, { commit_sha: sha }).catch(() => {});
+  // Kept at once, once the internet lets it: a PC that stops before the end then knows this message is pushed
+  // (store.mjs recoverCode).
+  await net(() => deps.store.updateCode(run.id, { commit_sha: sha })).catch(() => {});
   return { sha };
 }
 
@@ -513,7 +529,7 @@ async function codeJob(deps, run) {
   const dir = join(deps.home, 'code');
   const stop = new AbortController();
   const f = feed(deps, run, () => stop.abort());
-  const net = step => online(deps, f, step, stop.signal);
+  const net = (step, offline) => online(deps, f, step, stop.signal, offline);
   // This message's own Claude session, when the PC stopped while Claude was on it: carried on where it was cut off.
   let session = run.session_id ?? null, reply = null;
   const STOPPED = 'Inihinto mo ito. Walang na-push; nasa kopya pa ang nagawa, kaya puwede kang mag-reply para ituloy.';
@@ -525,8 +541,12 @@ async function codeJob(deps, run) {
       if (run.attempts > 1) f.note('Huminto ang PC habang ginagawa ito; itinutuloy kung saan naputol.');
       // A reply carries on the session of the conversation's last message, in the copy as that message left it, while
       // the copy still holds this conversation; another conversation in between puts the copy back on main first.
+      const holds = copyThread(deps) === run.thread && existsSync(join(dir, '.git'));
+      // Its own session goes on only in the copy it worked in: in a copy put back on main (it no longer holds this
+      // conversation), Claude would be told to carry on with changes that are gone, so the message starts over.
+      if (session && !holds) session = null;
       let before = session ? null : await net(() => store.codeSession(run));
-      const same = !!(session || before) && copyThread(deps) === run.thread && existsSync(join(dir, '.git'));
+      const same = !!(session || before) && holds;
       f.doing(same ? 'Itinutuloy ang usapan…' : 'Inihahanda ang kopya ng repo mula sa main…');
       await f.flush();
       if (!same) setCopyThread(deps, null);
@@ -562,7 +582,7 @@ async function codeJob(deps, run) {
       const go = async () => {
         const id = session ?? before;
         let res = await ask(id);
-        if (id && !began && !stop.signal.aborted && res.code !== 0 && !isOffline(res.output)) {
+        if (id && !began && !stop.signal.aborted && res.code !== 0 && !isClaudeOffline(res.output)) {
           f.note('Hindi maituloy ang dating session ni Claude; nagsisimula ng bago.');
           session = before = null;
           res = await ask(null);
@@ -570,7 +590,7 @@ async function codeJob(deps, run) {
         const failed = res.code !== 0 || !result || result.error;
         return { exit: res.code, code: failed ? res.code || 1 : 0, out: failed ? result?.text || tail(res.output, 3) || `exit ${res.code}` : '' };
       };
-      const claude = await net(go);
+      const claude = await net(go, isClaudeOffline);
       reply = result?.text?.trim() || null;
       if (stop.signal.aborted) return ['stopped', { error: STOPPED }];
       if (claude.code !== 0) {
