@@ -12,7 +12,10 @@ const SCRIPT_DENIED = ['Read(./**/.env)', 'Read(./**/.env.*)'];
 const REPORT_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit'];
 const REPORT_ALLOWED = ['Read', 'Glob', 'Grep', 'Edit(./reels/_reports/**)'];
 
-export function claudeArgs(stage) {
+// The Code page (lib/code.mjs): the owner's own change to the repo, in its own copy, with full rights like the render.
+// It streams each step as one JSON line, so the website can show the work as it happens; `resume` carries on the
+// conversation's Claude session.
+export function claudeArgs(stage, { resume } = {}) {
   const base = ['-p', '--output-format', 'json'];
   if (stage === 'script') {
     return [...base, '--permission-mode', 'dontAsk', '--tools', SCRIPT_TOOLS.join(','), '--allowedTools', SCRIPT_ALLOWED.join(','),
@@ -23,6 +26,10 @@ export function claudeArgs(stage) {
       '--disallowedTools', SCRIPT_DENIED.join(',')];
   }
   if (stage === 'render') return [...base, '--permission-mode', 'bypassPermissions'];
+  if (stage === 'code') {
+    return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'bypassPermissions',
+      ...(resume ? ['--resume', resume] : [])];
+  }
   throw new Error(`unknown stage "${stage}"`);
 }
 
@@ -31,22 +38,40 @@ export function claudeArgs(stage) {
 export const childEnv = () =>
   Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('SUPABASE_') && !k.startsWith('FB_')));
 
-export function runClaude(prompt, { cwd, stage, timeoutMs = 3_600_000 } = {}) {
-  const args = claudeArgs(stage);
+// With `onLine`, each line Claude writes goes to it as it comes and `output` keeps only what it wrote to stderr (a
+// streamed session is long). `signal` stops Claude (and every process it started) as the timeout does; the code is
+// then 130.
+export function runClaude(prompt, { cwd, stage, resume, timeoutMs = 3_600_000, onLine, signal } = {}) {
+  const args = claudeArgs(stage, { resume });
   return new Promise(resolve => {
     const child = spawn('claude', args,
       { cwd, env: childEnv(), windowsHide: true, shell: false });
-    let output = '', timedOut = false;
-    child.stdout.on('data', d => { output += d; });
+    let output = '', partial = '', timedOut = false, stopped = false;
+    const kill = () => {
+      if (process.platform === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], () => {});
+      else child.kill('SIGKILL');
+    };
+    child.stdout.on('data', d => {
+      if (!onLine) { output += d; return; }
+      const lines = (partial + d).split('\n');
+      partial = lines.pop();
+      for (const line of lines) if (line.trim()) onLine(line);
+    });
     child.stderr.on('data', d => { output += d; });
     const timer = setTimeout(() => {
       timedOut = true;
       output += `\n[stopped after ${Math.round(timeoutMs / 60000)} minutes]`;
-      if (process.platform === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], () => {});
-      else child.kill('SIGKILL');
+      kill();
     }, timeoutMs);
-    child.on('error', e => { clearTimeout(timer); resolve({ code: 127, output: `could not start claude: ${e.message}` }); });
-    child.on('close', code => { clearTimeout(timer); resolve({ code: timedOut ? 124 : code ?? 1, output }); });
+    const onAbort = () => { stopped = true; kill(); };
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener('abort', onAbort, { once: true });
+    const done = result => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); resolve(result); };
+    child.on('error', e => done({ code: 127, output: `could not start claude: ${e.message}` }));
+    child.on('close', code => {
+      if (onLine && partial.trim()) onLine(partial);
+      done({ code: stopped ? 130 : timedOut ? 124 : code ?? 1, output });
+    });
     child.stdin.end(prompt);
   });
 }

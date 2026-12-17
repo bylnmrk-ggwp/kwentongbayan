@@ -13,19 +13,23 @@ function ago(ms: number) {
 // A server component renders once per request, so the clock is read once.
 const now = () => Date.now();
 
-// Whether the PC that makes the reels is on: the worker's heartbeat in worker_status.seen_at. `forVideo`: said for
-// "Kunin mula sa PC", which the PC sends only while it is on.
-export async function PcStatus({ forVideo = false }: { forVideo?: boolean }) {
+// Whether the PC that makes the reels is on: the worker's heartbeat in worker_status.seen_at, said for what waits on
+// it: the reels, a video for "Kunin mula sa PC" (sent only while the PC is on), or a message on the Code page.
+const TEXT = {
+  reels: { online: 'PC online: reels will be made now', offline: (ago: string) => `PC offline, last seen ${ago}. Reels wait until it is on.`,
+    never: 'PC offline: the worker has never run. Start it on your PC.' },
+  video: { online: 'PC online: maipapadala na ang video.', offline: (ago: string) => `PC offline, huling nakita ${ago}. Ipapadala ang video pagbukas ng PC.`,
+    never: 'PC offline: hindi pa tumatakbo ang worker. Buksan ito sa PC mo.' },
+  code: { online: 'PC online: sisimulan agad ni Claude ang mensahe mo.', offline: (ago: string) => `PC offline, huling nakita ${ago}. Maghihintay ang mensahe hanggang bumukas ang PC.`,
+    never: 'PC offline: hindi pa tumatakbo ang worker. Buksan ito sa PC mo.' },
+};
+
+export async function PcStatus({ about = 'reels' }: { about?: keyof typeof TEXT }) {
   const supabase = await createClient();
   const { data } = await supabase.from('worker_status').select('seen_at').maybeSingle();
   const pc = pcState(data?.seen_at, now());
-  const text = forVideo
-    ? pc.online ? 'PC online: maipapadala na ang video.'
-      : pc.ago !== null ? `PC offline, huling nakita ${ago(pc.ago)}. Ipapadala ang video pagbukas ng PC.`
-      : 'PC offline: hindi pa tumatakbo ang worker. Buksan ito sa PC mo.'
-    : pc.online ? 'PC online: reels will be made now'
-      : pc.ago !== null ? `PC offline, last seen ${ago(pc.ago)}. Reels wait until it is on.`
-      : 'PC offline: the worker has never run. Start it on your PC.';
+  const t = TEXT[about];
+  const text = pc.online ? t.online : pc.ago !== null ? t.offline(ago(pc.ago)) : t.never;
   return (
     <p className={`flex items-center gap-2 text-sm ${pc.online ? 'text-emerald-300' : 'text-[#f0a49b]'}`}>
       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${pc.online ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-banig'}`} />

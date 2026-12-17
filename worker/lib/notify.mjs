@@ -13,10 +13,14 @@ import { createECDH } from 'node:crypto';
 const TITLE = 'Kwentong Bayan';
 const NAME_MAX = 80;
 
+const clip = text => {
+  const raw = String(text).replace(/\s+/g, ' ').trim();
+  return raw.length > NAME_MAX ? `${raw.slice(0, NAME_MAX - 1).trimEnd()}…` : raw;
+};
+
 // The reel as the owner knows it: the story Claude chose, else their topic, with the episode.
 export function reelName(reel) {
-  const raw = String(reel?.title || reel?.topic || 'ang reel mo').replace(/\s+/g, ' ').trim();
-  const name = raw.length > NAME_MAX ? `${raw.slice(0, NAME_MAX - 1).trimEnd()}…` : raw;
+  const name = clip(reel?.title || reel?.topic || 'ang reel mo');
   return reel?.episode ? `Episode ${reel.episode}: ${name}` : name;
 }
 
@@ -33,6 +37,18 @@ export function pushMessage(status, reel) {
   const body = BODY[status];
   if (!body || !reel?.id) return null;
   return { title: TITLE, body: body(reelName(reel)), url: `/reels/${reel.id}`, tag: `reel-${reel.id}` };
+}
+
+// A message on the Code page that the PC finished (lib/code.mjs): it leads to its conversation, named by the owner's
+// own words. Stopping one from the page sends nothing: the owner did it.
+const CODE_BODY = {
+  done: name => `Tapos na ang code: ${name}`,
+  failed: name => `Hindi natapos ang code: ${name}`,
+};
+export function codePushMessage(status, run) {
+  const body = CODE_BODY[status];
+  if (!body || !run?.thread) return null;
+  return { title: TITLE, body: body(clip(run.prompt || 'ang mensahe mo')), url: `/code/${run.thread}`, tag: `code-${run.thread}` };
 }
 
 export const TEST_MESSAGE = { title: TITLE, body: 'Gumagana ang abiso sa phone mo ✓ Ganito ang darating kapag handa na ang script o tapos na ang video.',
@@ -71,6 +87,21 @@ export function notifier({ store, send, log }) {
       if (!subs.length) return 0;
       const reel = await store.reelTitle(id);
       return await deliver({ store, send, log }, subs, pushMessage(status, { ...reel, id }));
+    } catch (e) {
+      log?.('push:', e.message);
+      return 0;
+    }
+  };
+}
+
+// notifyCode(run, status): the same for a message on the Code page.
+export function codeNotifier({ store, send, log }) {
+  return async function notifyCode(run, status) {
+    const message = codePushMessage(status, run);
+    if (!message) return 0;
+    try {
+      const subs = await store.pushSubscriptions();
+      return subs.length ? await deliver({ store, send, log }, subs, message) : 0;
     } catch (e) {
       log?.('push:', e.message);
       return 0;
@@ -121,13 +152,13 @@ export function vapidPair(publicKey, privateKey) {
   }
 }
 
-// Push as worker/.env sets it up: { publicKey, notify, sendTests, note }. With no keys, or keys that aren't a pair, it
-// sends nothing and `note` is the one line the worker logs about it; the worker runs as before. `log` is for sending
-// problems later. `webpush` is the web-push package (tests pass a fake).
+// Push as worker/.env sets it up: { publicKey, notify, notifyCode, sendTests, note }. With no keys, or keys that aren't
+// a pair, it sends nothing and `note` is the one line the worker logs about it; the worker runs as before. `log` is for
+// sending problems later. `webpush` is the web-push package (tests pass a fake).
 export async function pushSetup(env, { store, log, webpush } = {}) {
   const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = env;
   const subject = env.VAPID_SUBJECT || DEFAULT_SUBJECT;
-  const off = reason => ({ publicKey: null, notify: async () => 0, sendTests: async () => 0, note: `${reason}: no phone notifications` });
+  const off = reason => ({ publicKey: null, notify: async () => 0, notifyCode: async () => 0, sendTests: async () => 0, note: `${reason}: no phone notifications` });
   if (!publicKey || !privateKey) return off('no VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY in worker/.env');
   if (!vapidPair(publicKey, privateKey)) return off('the VAPID keys in worker/.env are not a pair (make new ones: node scripts/vapid.mjs)');
   if (!/^(https:|mailto:)/.test(subject)) return off('VAPID_SUBJECT in worker/.env must start with https: or mailto:');
@@ -136,5 +167,5 @@ export async function pushSetup(env, { store, log, webpush } = {}) {
   const send = (sub, payload) => lib.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
     payload, { vapidDetails, TTL: 24 * 3600, urgency: 'high', timeout: 15_000 });
   const deps = { store, send, log };
-  return { publicKey, notify: notifier(deps), sendTests: now => sendTests(deps, now), note: null };
+  return { publicKey, notify: notifier(deps), notifyCode: codeNotifier(deps), sendTests: now => sendTests(deps, now), note: null };
 }

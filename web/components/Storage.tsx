@@ -131,14 +131,14 @@ export function VideoOnPc({ id, video, thumb, keep, folder }: {
             <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent" />
             Ipinapadala ng PC ang video sa cloud… Ilang minuto lang ito habang naka-on ang PC. Mag-a-update ang page na ito.
           </p>
-          <PcStatus forVideo />
+          <PcStatus about="video" />
           <AutoRefresh every={10_000} />
         </div>
       ) : (
         <div className="space-y-2">
           <ActionButton action={requestRestore.bind(null, id)} className="btn-gold w-full sm:w-auto">Kunin mula sa PC</ActionButton>
           <p className="text-xs text-cream/55">{fetchNote(keep)}</p>
-          <PcStatus forVideo />
+          <PcStatus about="video" />
         </div>
       )}
     </div>

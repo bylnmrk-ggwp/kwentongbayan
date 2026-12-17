@@ -15,6 +15,7 @@ import { pushSetup, withNotify } from './lib/notify.mjs';
 import { runChores } from './lib/cleanup.mjs';
 import { videoFolder } from './lib/pcfolder.mjs';
 import { budgetBytes, cloudGuard, formatBytes } from './lib/room.mjs';
+import { codeHome, goLive, runCode, sh } from './lib/code.mjs';
 
 const { SUPABASE_URL, SUPABASE_SECRET_KEY, OWNER_ID, FB_PAGE_ID, FB_PAGE_TOKEN } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !OWNER_ID) {
@@ -62,6 +63,8 @@ log(`videos are copied to ${videoDir}; the cloud keeps at most ${formatBytes(bud
 if (push.note) log(push.note);
 const recovered = await store.recover();
 if (recovered) log(`put ${recovered} interrupted reel(s) back in line`);
+const stranded = await store.recoverCode();
+if (stranded) log(`code: ${stranded} message(s) were being worked on when the worker stopped; marked failed`);
 // The website subscribes phones with this key (null: none set, so it offers no notifications).
 await store.publishPushKey(push.publicKey).catch(e => log('push key not published:', e.message));
 
@@ -89,11 +92,52 @@ setInterval(async () => {
   }
 }, 20_000);
 
+// The Code page (lib/code.mjs): the owner's changes to the repo, one message at a time, in their own copy of the repo,
+// beside the reels. Once one is pushed, the PC's own folder takes it between reels (below).
+const codeDeps = {
+  store, sh, root, log, owner: OWNER_ID, home: codeHome(), notifyCode: push.notifyCode,
+  claude: (prompt, opts) => runClaude(prompt, { ...opts, stage: 'code' }),
+};
+// A push the PC's folder had not taken before the worker stopped (a restart, a power cut) is taken now.
+codeDeps.pendingLive = await store.codeNotLive().catch(() => false);
+let coding = false;
+setInterval(async () => {
+  if (coding) return;
+  coding = true;
+  try {
+    await runCode(codeDeps);
+  } catch (e) {
+    log('code:', e.message);
+  } finally {
+    coding = false;
+  }
+}, 10_000);
+
+// The PC's own folder takes what the Code page pushed while no reel is being made; new worker code needs a fresh
+// worker, so this one stops once nothing else runs, and the logon task's watchdog starts the new one within 5 minutes.
+let restartDue = false;
+async function takePushedCode() {
+  if (codeDeps.pendingLive && !coding) {
+    coding = true;    // no message starts while the folder moves: both would run git in it
+    try {
+      restartDue = (await goLive(codeDeps)).restart || restartDue;
+    } finally {
+      coding = false;
+    }
+  }
+  if (restartDue && !coding && !choring) {
+    log('the worker\'s code changed: stopping so the logon task starts the new one');
+    process.exit(3);
+  }
+}
+
 for (;;) {
   try {
     const did = await tick(deps);
-    if (did === 'idle') await sleep(15_000);
-    else log(`${did} job finished`);
+    if (did === 'idle') {
+      await takePushedCode();
+      await sleep(15_000);
+    } else log(`${did} job finished`);
   } catch (e) {
     log('error:', e.message);
     await sleep(15_000);
