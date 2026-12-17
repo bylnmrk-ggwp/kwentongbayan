@@ -10,7 +10,8 @@
     {
       "name": "kanlaon",
       "prompt": "full body of an ancient Visayan god, a tall bearded man with long wild hair, bare chest, woven brown loincloth, standing on cracked dry earth, sand swirling around his feet, a distant volcano under a stormy dusk sky",
-      "seed": 11
+      "seed": 11,
+      "kilos": "the god slowly raises both arms to the sky, his long hair and loincloth blowing in the wind, sand swirling at his feet, static camera"
     },
     {
       "name": "tao",
@@ -30,7 +31,8 @@
     {
       "name": "bulkan",
       "prompt": "wide cinematic view of Kanlaon volcano on Negros island erupting at dusk, glowing crater, smoke plume, green jungle slopes, stormy clouds",
-      "seed": 8
+      "seed": 8,
+      "kilos": "lava glows and pulses in the crater, the smoke plume billows and rises, storm clouds drift, static camera"
     }
   ]
 }

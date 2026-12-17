@@ -3,7 +3,8 @@
 # It makes its own Python in %LOCALAPPDATA%\KwentongBayan\pinta\.venv (outside the repo, so every copy of the repo
 # shares it, and apart from the voice's, so neither can break the other) and downloads the two free models it paints
 # with into the Hugging Face cache: DreamShaper XL Turbo (openrail++, about 7 GB) and Depth Anything V2 Small
-# (Apache-2.0, about 100 MB). The first run takes about 15 minutes.
+# (Apache-2.0, about 100 MB), and the one that brings them to life (buhay.py): Wan 2.2 TI2V 5B (Apache-2.0, about
+# 34 GB, plus a half-size copy of its video part, about 10 GB, next to the Python). The first run takes about an hour.
 $ErrorActionPreference = 'Stop'
 $home_ = Join-Path $env:LOCALAPPDATA 'KwentongBayan\pinta'
 $python = Join-Path $home_ '.venv\Scripts\python.exe'
@@ -26,4 +27,6 @@ Invoke-Pip install -r "$PSScriptRoot\requirements.txt"
 # Fetch the models now, so the first reel doesn't wait for them.
 & $python "$PSScriptRoot\paint.py" --download
 if ($LASTEXITCODE -ne 0) { throw "paint.py --download failed (exit code $LASTEXITCODE)" }
+& $python "$PSScriptRoot\buhay.py" --download
+if ($LASTEXITCODE -ne 0) { throw "buhay.py --download failed (exit code $LASTEXITCODE)" }
 Write-Host "the painter is ready: $python"

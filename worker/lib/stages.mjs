@@ -9,8 +9,10 @@ import { isOutOfSpace, putVideo, withRoom } from './room.mjs';
 import { exportNew } from './pcfolder.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
-// How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale).
+// How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale). A painted
+// reel (pinta) gets three times as long: its pictures are painted, and its people brought to life, on the PC first.
 const RENDER_MS = 3_600_000;
+const renderMs = reel => RENDER_MS * lengthOf(reel).scale * (reel.engine === 'pinta' ? 3 : 1);
 // How long Claude may take to write a script: an hour, plenty for one up to 5 minutes (scale 8); a longer reel's script
 // gets more in proportion, so a long one isn't cut off halfway.
 const SCRIPT_MS = 3_600_000;
@@ -164,7 +166,7 @@ export async function runRenderStage(reel, deps) {
     const watch = setInterval(() => steps.reach(renderStep(dir, reel.slug)), deps.progressMs ?? 10_000);
     let res;
     try {
-      res = await claude(renderPrompt(reel, rel), { stage: 'render', timeoutMs: RENDER_MS * lengthOf(reel).scale });
+      res = await claude(renderPrompt(reel, rel), { stage: 'render', timeoutMs: renderMs(reel) });
     } finally {
       clearInterval(watch);
     }

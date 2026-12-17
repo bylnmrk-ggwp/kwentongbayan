@@ -3,7 +3,7 @@
 // fireflies, mist and smoke, lightning. Every look is a function of time only, so any frame can be drawn alone.
 // The camera math is galaw.js (tested); the frame is FRAME wide and 1 high, y up, centred on 0 (an ortho camera).
 import * as THREE from 'three';
-import { at, view, toFrame, FRAME } from './galaw.js';
+import { at, view, toFrame, frameAt, FRAME } from './galaw.js';
 
 // ---------- the pictures (paint.py writes pics/<name>.png and pics/<name>.depth.png) ----------
 const PICS = new Map();
@@ -15,15 +15,23 @@ function readDepth(img) {
   g.drawImage(img, 0, 0);
   return { w: img.width, h: img.height, data: g.getImageData(0, 0, img.width, img.height).data };
 }
-// Loads every picture pinta.json names, before the first frame (main.js waits for it).
+// Loads every picture pinta.json names, before the first frame (main.js waits for it). A picture with a movement
+// ("kilos") is played from its clip (buhay.py), whose frames load as its shot needs them.
 export async function preload() {
   const plan = await (await fetch('./pinta.json')).json();
-  await Promise.all(plan.larawan.map(async ({ name }) => {
+  await Promise.all(plan.larawan.map(async ({ name, kilos }) => {
     const [tex, dtex] = await Promise.all([loader.loadAsync(`pics/${name}.png`), loader.loadAsync(`pics/${name}.depth.png`)]);
     tex.colorSpace = THREE.SRGBColorSpace;
     for (const t of [tex, dtex]) { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
     tex.anisotropy = 4;
-    PICS.set(name, { tex, dtex, aspect: tex.image.width / tex.image.height, depth: readDepth(dtex.image) });
+    let clip = null;
+    if (String(kilos ?? '').trim()) {
+      const made = await fetch(`pics/${name}.kilos.json`);
+      if (!made.ok) throw new Error(`no clip for "${name}": run buhay.py`);
+      const { count, width, height } = await made.json();
+      clip = { count, aspect: width / height };
+    }
+    PICS.set(name, { name, tex, dtex, aspect: tex.image.width / tex.image.height, depth: readDepth(dtex.image), clip });
   }));
 }
 const pic = name => {
@@ -31,6 +39,41 @@ const pic = name => {
   if (!p) throw new Error(`no picture "${name}": add it to pinta.json and run paint.py`);
   return p;
 };
+// A picture as a shot shows it: the still painting, or its clip a frame at a time (rate .5 plays it at half speed, from
+// starts it that many seconds in; past its end it holds the last frame). A clip's frames load as the shot needs them
+// (prepare) and go with the shot.
+function source(P, rate = 1, from = 0) {
+  if (!P.clip) return { ...P, prepare: async () => {}, show() {} };
+  const tex = new THREE.Texture(P.tex.image);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  const frames = new Map(), ready = new Map();
+  const load = i => {
+    if (!frames.has(i)) {
+      frames.set(i, new Promise((ok, fail) => {
+        const img = new Image();
+        img.onload = () => { ready.set(i, img); ok(img); };
+        img.onerror = () => fail(new Error(`frame ${i} of "${P.name}" is missing: run buhay.py`));
+        img.src = `pics/${P.name}/${String(i).padStart(4, '0')}.jpg`;
+      }));
+    }
+    return frames.get(i);
+  };
+  let shown = -1;
+  return {
+    ...P, tex, aspect: P.clip.aspect,
+    async prepare(lt) {
+      const i = frameAt(lt, P.clip.count, rate, from);
+      for (let k = 1; k <= 6 && i + k < P.clip.count; k++) load(i + k).catch(() => {});
+      await load(i);
+    },
+    show(lt) {
+      const i = frameAt(lt, P.clip.count, rate, from), img = ready.get(i);
+      if (img && i !== shown) { tex.image = img; tex.needsUpdate = true; shown = i; }
+    },
+  };
+}
+
 // A picture's depth at a picture point, 0 (far) .. 1 (near).
 export function depthAt(name, [x, y]) {
   const { depth: { w, h, data } } = pic(name);
@@ -92,13 +135,15 @@ const PAINT_FRAG = /* glsl */`
 const way = { noise: 0, up: 1, down: 2, out: 3 };
 // A painting the camera moves through.
 //   painting('kamay', { galaw: { zoom: [1.05, 1.2], look: [.5, .6] }, layers: [glow(...), particles('dust')] })
+// A picture with a movement in pinta.json plays its clip (people, water, fire really moving); rate: its speed (1);
+// from: the second of the clip the shot starts at (carry on the movement the last shot showed; past its end, its last frame).
 // Two names turn the first picture into the second (best when both are painted from the same view):
 //   painting(['tao', 'bundok'], { change: { from: 1, to: 3.2, way: 'up', edge: '#ff9a40' } })
 // bright: the painting's brightness (a value over the shot, 1 = as painted); tint: [r, g, b] multipliers.
 // The shot's update returns what main.js uses: bloom, vig, sat, exposure.
 export function painting(names, opts = {}) {
   const [a, b] = [].concat(names);
-  const A = pic(a), B = b ? pic(b) : A;
+  const A = source(pic(a), opts.rate, opts.from), B = b ? source(pic(b), opts.rate, opts.from) : A;
   const fill = asp => (asp > FRAME ? 1 : asp / FRAME);
   const u = {
     uA: { value: A.tex }, uDA: { value: A.dtex }, uB: { value: B.tex }, uDB: { value: B.dtex },
@@ -119,7 +164,9 @@ export function painting(names, opts = {}) {
   for (const l of layers) scene.add(l.object);
   return {
     scene, camera,
+    prepare: lt => Promise.all([A.prepare(lt), B.prepare(lt)]),
     update(lt, t, dur) {
+      A.show(lt); if (b) B.show(lt);
       const v = view(opts.galaw, lt, dur, A.aspect);
       u.uLook.value.set(...v.look); u.uPar.value.set(...v.parallax);
       u.uZoom.value = v.zoom; u.uDolly.value = v.dolly; u.uFocus.value = v.focus; u.uRoll.value = v.roll;

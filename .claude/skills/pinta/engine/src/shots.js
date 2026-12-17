@@ -30,13 +30,15 @@ const SH = [
     galaw: { zoom: [1.04, 1.2], look: [[0.5, 0.5], [0.56, 0.55]], dolly: [0, 0.12] },
     layers: [glow({ at: [0.6, 0.56], size: 0.45, color: '#ffc46a', strength: [[0, 0.2], [2.5, 0.9]], pulse: 0.12 }), particles('dust', { strength: 0.8 })],
   })],
-  // the god: the camera slides sideways past him (parallax), sand lifting at his feet
+  // the god raises his arms to the sky (his clip: a "kilos" in pinta.json), the camera pushing in slowly, sand lifting
   [3.3, () => painting('kanlaon', {
-    galaw: { zoom: 1.12, look: [[0.5, 0.46], [0.5, 0.42]], parallax: [[-0.025, 0], [0.025, 0]] },
+    galaw: { zoom: [1.06, 1.14], look: [[0.5, 0.46], [0.5, 0.42]] },
     layers: [mist({ kind: 'low', color: '#d9c29a', strength: 0.45, h: 0.25 }), particles('dust', { colors: ['#e8d3a8', '#c9a878'] })],
   }), { in: 'fade' }],
-  // the curse: a flash, the ground cracking (the sky flashes on the word), the camera shaking
+  // the curse: a flash, the ground cracking (the sky flashes on the word), the camera shaking; his arms stay up (from:
+  // the clip carries on past its end, so it holds its last frame)
   [6.9, () => painting('kanlaon', {
+    from: 3.6,
     galaw: { zoom: [1.25, 1.4], look: [0.5, 0.62], shake: [[0, 0.008], [1.5, 0.002]] },
     layers: [flash({ times: [0.05, 1.6] }), particles('embers', { from: [0.5, 0.9], spread: 0.35, rise: 0.3, strength: 0.7 })],
   }), { in: 'white' }],
@@ -51,13 +53,14 @@ const SH = [
     galaw: { zoom: [1.25, 1.08], look: [0.5, 0.55], parallax: [[0, 0.01], [0, -0.01]] },
     layers: [glow({ at: [0.53, 0.74], size: 0.5, color: '#ff7a24', strength: 0.9, pulse: 0.3 }), mist({ kind: 'plume', at: [0.5, 0.1], color: '#5a5350', strength: 0.6, h: 0.5 }), particles('ash')],
   }), { in: 'black', inLen: 0.3 }],
-  // today: the volcano, smoke still rising
+  // today: the volcano, its smoke really billowing (its clip), the camera rising to the crater
   [17.3, () => painting('bulkan', {
-    galaw: { zoom: [1.02, 1.14], look: [[0.5, 0.62], [0.5, 0.52]], dolly: [0, 0.1], focus: 0.2 },
+    galaw: { zoom: [1.02, 1.14], look: [[0.5, 0.62], [0.5, 0.52]], dolly: [0, 0.04], focus: 0.2 },
     layers: [mist({ kind: 'plume', at: [0.5, 0.5], color: '#6b6460', strength: 0.5, width: 0.03, h: 0.6 }), glow({ at: [0.5, 0.505], size: 0.12, color: '#ff6a20', strength: 1.2, pulse: 0.25 })],
   }), { in: 'fade', inLen: 0.6 }],
-  // the cover: closer on the crater, a tremor
+  // the cover: closer on the crater, a tremor, the smoke carrying on from the last shot (from: its 2.3 s)
   [19.6, () => painting('bulkan', {
+    from: 2.3,
     galaw: { zoom: [1.5, 1.6], look: [0.5, 0.48], shake: 0.003 },
     layers: [mist({ kind: 'plume', at: [0.5, 0.5], color: '#6b6460', strength: 0.55, width: 0.04, h: 0.7 }), glow({ at: [0.5, 0.505], size: 0.18, color: '#ff6a20', strength: 1.4, pulse: 0.3 }), particles('embers', { from: [0.5, 0.505], spread: 0.08, rise: 0.25 })],
   })],

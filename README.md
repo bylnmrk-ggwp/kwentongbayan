@@ -90,10 +90,11 @@ You don't have a clone yet? Voicebox's preset voices work too, for example `koko
 
 ## The painted style (pinta)
 
-Pick **Pinta (gumagalaw na painting)** as the style on **Bagong reel** (or leave it to Claude, which picks it for solemn legends of gods, mountains, volcanoes, the sea and the sky). Each beat of the story becomes a painting, painted on this PC, and the video moves the camera through it in depth, with glowing light, embers, mist and smoke, lightning, and one painting turning into the next (a man into a mountain, say).
+Pick **Pinta (gumagalaw na painting)** as the style on **Bagong reel** (or leave it to Claude, which picks it for solemn legends of gods, mountains, volcanoes, the sea and the sky). Each beat of the story becomes a painting, painted on this PC; its people, animals, water, fire and smoke then really move (a god raising his arms, smoke billowing from a volcano), and the video moves the camera through it in depth, with glowing light, embers, mist and smoke, lightning, and one painting turning into the next (a man into a mountain, say).
 
 - **The painter is free and runs on this PC**: [DreamShaper XL Turbo](https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo) (openrail++: what it paints may be used commercially) and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) (Apache-2.0) for the depth. About 8 seconds a picture on the graphics card.
-- **Installed once** (about 7 GB, done already on 2026-12-17): `powershell -ExecutionPolicy Bypass -File .claude\skills\pinta\install.ps1`. It keeps its own Python in `%LOCALAPPDATA%\KwentongBayan\pinta` (apart from the voice's) and the models in the Hugging Face cache. A painted reel runs it by itself if it is missing.
+- **The movement is free and runs on this PC too**: [Wan 2.2 TI2V 5B](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers) (Apache-2.0) turns each painting into a short clip that starts from it (`buhay.py`). It is slow on this card: about 6 minutes a clip, so a painted reel takes about an hour longer than the other styles (the worker gives it three times as long). It needs about 20 GB of the PC's memory while it runs, so avoid games on the PC then.
+- **Installed once** (about 41 GB, done already on 2026-12-17): `powershell -ExecutionPolicy Bypass -File .claude\skills\pinta\install.ps1`. It keeps its own Python in `%LOCALAPPDATA%\KwentongBayan\pinta` (apart from the voice's) and the models in the Hugging Face cache. A painted reel runs it by itself if it is missing.
 
 ## Retell a story from a link
 

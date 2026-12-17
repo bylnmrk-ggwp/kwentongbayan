@@ -1,13 +1,13 @@
 ---
 name: pinta
-description: Makes a 9:16 reel of painted pictures that move, like a dark, epic storybook - each shot a painting (painted on this PC by a free local model) that the camera glides through in depth, with glowing light, embers, dust, mist and smoke, lightning, and one painting turning into the next. Use for the "pinta" style of the Kwentong Bayan studio, or when asked for a painted, cinematic legend (gods, mountains, volcanoes, the sea and the sky, myths of long ago).
+description: Makes a 9:16 reel of painted pictures that move, like a dark, epic storybook - each shot a painting (painted on this PC by a free local model) whose people, animals, water and fire really move (brought to life by a free local video model), that the camera glides through in depth, with glowing light, embers, dust, mist and smoke, lightning, and one painting turning into the next. Use for the "pinta" style of the Kwentong Bayan studio, or when asked for a painted, cinematic legend (gods, mountains, volcanoes, the sea and the sky, myths of long ago).
 ---
 
 # /pinta: painted pictures that move
 
 ```
 ┌──────────────────────┐
-│   ☁ ☁   ✦    ☁       │  a painting per beat, painted on this PC (paint.py)
+│   ☁ ☁   ✦    ☁       │  a painting per beat, painted on this PC (paint.py); its people, fire and smoke really move (buhay.py)
 │      ▲ ~smoke~       │  the camera glides through it in depth (near things move against far ones)
 │     ▲▲▲  ✺ glow      │  light, embers, dust, mist, smoke and lightning move over it
 │   ▲▲▲▲▲▲  · ·  ·     │  one painting burns or melts into the next
@@ -18,7 +18,10 @@ description: Makes a 9:16 reel of painted pictures that move, like a dark, epic 
 The owner asked for this look on 2026-12-17 from a "shoot plan" of the legend of Kanlaon (dark, painterly pictures of a
 god, an altar and a volcano). The pictures are painted on this PC by **DreamShaper XL Turbo** (openrail++: free, and
 what it paints may be used commercially; its licence forbids harmful uses), about 8 s each, with a depth map from
-**Depth Anything V2 Small** (Apache-2.0), so nothing is paid for and no picture comes from anywhere else. The engine is
+**Depth Anything V2 Small** (Apache-2.0), so nothing is paid for and no picture comes from anywhere else. Its people,
+animals, water and fire then really move: **Wan 2.2 TI2V 5B** (Apache-2.0) turns each painting into a short clip that
+starts from it (the owner asked the same day: "bakit hindi gumagalaw ang mga tao", and chose real movement even if a
+reel takes longer). The engine is
 three.js, with the renderer, captions and timeline of the bayan engine (`render.mjs`, `captions.py`, `captions_tl.py`
 and `tl_timing.py` are its files; MIT, see `engine/LICENSE-zach-d-films`).
 
@@ -28,13 +31,13 @@ ROOT=<the project folder>; PINTA="$ROOT/.claude/skills/pinta"; KIT="$ROOT/claude
 PY="$KIT/.venv/Scripts/python.exe"; export NODE_PATH="$KIT/node_modules"
 PINTA_PY="$(cygpath -u "$LOCALAPPDATA")/KwentongBayan/pinta/.venv/Scripts/python.exe"
 CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && export CHROME="$CH"
-[ -x "$PINTA_PY" ] || powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$PINTA/install.ps1")"   # once per PC, about 15 min
+[ -x "$PINTA_PY" ] || powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$PINTA/install.ps1")"   # once per PC, about an hour
 ```
 
 ## Steps
 1. **Reel folder.** `cp -R "$PINTA/engine" "$ROOT/reels/<slug>"`, then link the packages:
    `powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(cygpath -w "$ROOT/reels/<slug>/node_modules")' -Target '$(cygpath -w "$KIT/node_modules")'"`.
-2. **Pictures, before the voice.** Write `pinta.json` (the engine's is the Kanlaon example; replace it) and paint:
+2. **Pictures, and their movement, before the voice.** Write `pinta.json` (the engine's is the Kanlaon example; replace it) and paint:
    `"$PINTA_PY" "$PINTA/paint.py" pinta.json` writes `pics/<name>.png` (768 x 1344) and `pics/<name>.depth.png`.
    Paint before recording: the Tagalog voice holds about 6 GB of the graphics card for 10 minutes after its last line,
    and paint.py waits for it (up to 15 minutes) before it paints slowly in parts.
@@ -58,6 +61,20 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
      Paint a bad one again with a new `seed` (bad hands or faces, extra limbs, letters, the wrong thing). For the
      picture points the shots use (a glow on a crater, embers from a fire), draw a 10 x 10 grid over it:
      `ffmpeg -i pics/a.png -vf "scale=384:672,drawgrid=w=38.4:h=67.2:t=1:c=white@0.5" grid_a.jpg` (each cell is 0.1).
+   **Bring them to life, also before the voice.** Every picture with a person, an animal, or something that should
+   move (water, fire, lava, smoke, cloth, hair, leaves) gets `"kilos"` in `pinta.json`: one plain English sentence of
+   what moves and how, slowly, ending in `static camera` (the engine moves the camera): `"he slowly raises both arms to
+   the sky, his long hair and loincloth blowing in the wind, dust swirling at his feet, static camera"`, `"she turns her
+   head toward the volcano and her eyes widen, static camera"`, `"lava flows down the slopes and smoke billows from the
+   crater, static camera"`. One clear action per clip: big actions (running, fighting, a hand close up doing something
+   fine) warp. `"segundo"` (1 to 5, 3.4 by default) is how long the clip runs: as long as the shot that shows it (or play
+   it slower with `rate`). Then `"$PINTA_PY" "$PINTA/buhay.py" pinta.json` (in the background, with the 2-hour timeout:
+   about 3 minutes to start, then about 6 minutes a 3.4 s clip, longer for a longer one, so keep to about 15 moving
+   pictures a reel; if it is stopped, run it again: it carries on with the clips not made yet). It writes `pics/<name>/0000.jpg …` and `pics/<name>.kilos.json`; a clip is made again only when its
+   movement, seed, length or painting changes. Look at each clip's first, middle and last frames
+   (`ffmpeg -i pics/a/0000.jpg -i pics/a/0040.jpg -i pics/a/0080.jpg -filter_complex "[0][1][2]hstack=3" clip_a.jpg`):
+   a face, hand or body that melts or a person who turns into someone else gets a new `seed` or a simpler movement, or
+   no `kilos` (it stays a still painting).
 3. **Voice.** As `/viral-short` step 4 says (`voicebox_tts.py` writes `audio/vo_voicebox.wav` and `audio/lines.json`; convert to `audio/vo.wav`).
 4. **Timing.** From the reel folder: `"$PY" tl_timing.py` (Tagalog and English). It writes `audio/vo.words.json` and `src/words.js`.
 5. **Captions.** `python captions.py audio/vo.words.json` (English) or `PYTHONUTF8=1 python captions_tl.py` (Tagalog)
@@ -81,8 +98,13 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
 `'fade'` (the last shot melts into it, 0.5 s), `'white'` (a flash, for a reveal or a curse) or `'black'`; `inLen` sets
 how long. Cut (no `in`) on a hard beat.
 
-**`painting(name, { galaw, layers, bright, tint, bloom, vig, sat, exposure })`** (`src/pinta.js`): the painting fills
-the frame and the camera moves through it. Picture points are `[x, y]` from its top left, 0..1.
+**`painting(name, { galaw, layers, rate, from, bright, tint, bloom, vig, sat, exposure })`** (`src/pinta.js`): the painting
+fills the frame and the camera moves through it. Picture points are `[x, y]` from its top left, 0..1. A picture with a
+`kilos` plays its clip from the shot's start (`rate` .5 plays it at half speed; past its end it holds the last frame);
+`from: 2.3` starts it 2.3 s in, so a shot that shows the same picture again carries on the movement the last one showed
+(`from` past the clip's end holds its last frame: arms still raised).
+The clip's depth is its painting's, so on a moving picture keep `parallax` and `dolly` small (under .01 and .05) and
+move the camera with `zoom`, `look` and `roll`.
 - `galaw`, the camera (`src/galaw.js` has the exact rules): `zoom` (1 fills the frame), `look` (the picture point at
   the frame's centre), `parallax` `[x, y]` (near things slide against far ones: .01 to .04, a camera moving sideways),
   `dolly` (a push in through the depth, .05 to .2; negative pulls out), `focus` (the depth that stays still, 0 far .. 1
@@ -118,6 +140,8 @@ picture's depth at its point):
 ## Framing and look
 - Captions sit at about 0.7 to 0.78 of the frame's height: keep faces and the key thing above about 0.65, and pick a
   `look` that puts them there (a look below the picture's middle raises its subject in the frame).
+- People move: every shot of a person or a creature uses a picture with a `kilos`, so the owner sees them act, not
+  a still painting with the camera moving over it.
 - Each shot moves one or two ways at once (a push plus a little parallax), never all of them; a still painting with a
   move and a living layer reads as animation, a fast or jerky move reads as a slideshow.
 - Hit the beats: a white flash and a `shake` on a curse, a blow or a reveal; a `change` across the line that says
@@ -128,5 +152,6 @@ picture's depth at its point):
   when versions differ, say so.
 
 ## Checks
-The camera math and which pictures get painted have tests: `node --test "$PINTA/test"` and
-`python "$PINTA/test/test_paint.py"` (neither needs the graphics card). Run them after changing `galaw.js` or `paint.py`.
+The camera math and which pictures get painted and brought to life have tests: `node --test "$PINTA/test"`,
+`python "$PINTA/test/test_paint.py"` and `python "$PINTA/test/test_buhay.py"` (none needs the graphics card). Run them
+after changing `galaw.js`, `paint.py` or `buhay.py`.

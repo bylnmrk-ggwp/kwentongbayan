@@ -428,6 +428,17 @@ test('render stage: a longer reel gets more time to make, and every reel keeps t
   }
 });
 
+test('render stage: a painted reel (pinta) gets three times as long, since its pictures are painted and brought to life on the PC', async () => {
+  for (const [length, minutes] of [[undefined, 180], ['long', 720]]) {
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, length, engine: 'pinta' })]);
+    const opts = [];
+    const claude = async (prompt, o) => { opts.push(o); writeRender()(); return { code: 0, output: '' }; };
+    await runRenderStage(store.rows[0], { store, claude, media: fakeMedia({ seconds: 150 }), root });
+    assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+    assert.equal(opts[0].timeoutMs, minutes * 60_000, length ?? 'short');
+  }
+});
+
 test('script stage: a script for a reel past 5 minutes gets more time to be written, in proportion', async () => {
   for (const [length, minutes] of [[undefined, 60], ['long', 60], ['300s', 60], ['600s', 120], ['3600s', 720]]) {
     const store = memoryStore([reelRow({ length })]);

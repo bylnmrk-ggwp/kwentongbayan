@@ -88,3 +88,10 @@ export function toFrame(v, [x, y], d, aspect) {
   const px = ((x - v.look[0] - v.parallax[0] * (d - v.focus)) * k * aspect) / s, py = ((y - v.look[1] - v.parallax[1] * (d - v.focus)) * k) / s;
   return [(px * c + py * n) / FRAME + 0.5, -px * n + py * c + 0.5];
 }
+
+// A moving picture (buhay.py) is a clip of 24 frames a second. The frame to show at shot time lt: rate .5 plays it at
+// half speed, from (seconds into the clip) carries on a clip the last shot played, and past its end it holds the last
+// frame.
+export const CLIP_FPS = 24;
+export const frameAt = (lt, count, rate = 1, from = 0) =>
+  Math.min(count - 1, Math.max(0, Math.floor((from + lt * rate) * CLIP_FPS + 1e-9)));

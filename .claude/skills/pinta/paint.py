@@ -58,18 +58,19 @@ def todo(plan, pics, only):
     return jobs
 
 
-def wait_for_card():
-    """The Tagalog voice holds about 6 GB of the card for 10 minutes after its last line: wait for it to let go."""
+def wait_for_card(need=NEED_GB):
+    """The Tagalog voice holds about 6 GB of the card for 10 minutes after its last line: wait for it to let go.
+    False when it doesn't within 15 minutes: the caller then works in smaller parts."""
     import torch
     end = time.time() + 15 * 60
     while True:
         free = torch.cuda.mem_get_info()[0] / 2 ** 30
-        if free >= NEED_GB:
+        if free >= need:
             return True
         if time.time() > end:
-            print(f'only {free:.1f} GB free on the graphics card: painting slowly, with the model in parts')
+            print(f'only {free:.1f} GB free on the graphics card: going slowly, with the model in parts')
             return False
-        print(f'waiting for the graphics card ({free:.1f} GB free, need {NEED_GB}): the voice lets go after 10 quiet minutes')
+        print(f'waiting for the graphics card ({free:.1f} GB free, need {need}): the voice lets go after 10 quiet minutes')
         time.sleep(20)
 
 

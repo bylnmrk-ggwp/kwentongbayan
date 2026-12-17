@@ -74,8 +74,10 @@ function getShot(i) {
   return built.get(i);
 }
 const IN = { fade: [0, 0.5], white: [1, 0.35], black: [2, 0.45] };
-const draw = (i, t, rt) => {
+// a moving picture first loads the clip frame it needs (pinta.js), so drawing a frame waits for it
+const draw = async (i, t, rt) => {
   const def = SHOTS[i], shot = getShot(i);
+  await shot.prepare?.(t - def.start);
   const r = shot.update(t - def.start, t, def.end - def.start) || {};
   renderer.setRenderTarget(rt);
   renderer.render(shot.scene, shot.camera);
@@ -85,15 +87,15 @@ const draw = (i, t, rt) => {
 const pop = k => 1 + 0.14 * Math.max(0, 1 - k / 0.12) ** 2;
 
 window.DURATION = DURATION;
-window.renderAt = (t) => {
+window.renderAt = async (t) => {
   let idx = SHOTS.findIndex(s => t >= s.start && t < s.end);
   if (idx < 0) idx = SHOTS.length - 1;
   const def = SHOTS[idx];
-  const r = draw(idx, t, rtB);
+  const r = await draw(idx, t, rtB);
   // a shot may open with in: 'fade' | 'white' | 'black' (inLen seconds)
   const [mode, len] = IN[def.in] ?? [0, 0];
   const k = len ? Math.min(1, (t - def.start) / (def.inLen ?? len)) : 1;
-  if (k < 1 && mode === 0 && idx > 0) draw(idx - 1, t, rtA);
+  if (k < 1 && mode === 0 && idx > 0) await draw(idx - 1, t, rtA);
   mixU.uK.value = k < 1 && (mode > 0 || idx > 0) ? k * k * (3 - 2 * k) : 1;
   mixU.uMode.value = mode;
   bloom.strength = r.bloom ?? 0.35;
@@ -125,6 +127,6 @@ else if (!qs.has('render')) {
   const audio = new Audio('./audio.m4a');
   let t0 = null;
   document.body.addEventListener('click', () => { audio.currentTime = 0; audio.play(); t0 = performance.now(); });
-  const loop = () => { const t = t0 ? ((performance.now() - t0) / 1000) % DURATION : 0; window.renderAt(t); requestAnimationFrame(loop); };
+  const loop = async () => { const t = t0 ? ((performance.now() - t0) / 1000) % DURATION : 0; await window.renderAt(t); requestAnimationFrame(loop); };
   window.ready.then(loop);
 }

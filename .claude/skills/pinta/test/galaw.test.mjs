@@ -1,7 +1,7 @@
 // The camera's path through a painting (engine/src/galaw.js): run with  node --test .claude/skills/pinta/test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { at, view, toFrame, toPicture, FRAME } from '../engine/src/galaw.js';
+import { at, view, toFrame, toPicture, frameAt, FRAME } from '../engine/src/galaw.js';
 
 const PIC = 768 / 1344;                                  // what paint.py paints
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
@@ -61,4 +61,19 @@ test('a shake moves the camera a little, the same way at the same moment, so any
   assert.deepEqual(a, b);
   assert.notDeepEqual(a.look, [0.5, 0.5]);
   assert.ok(Math.abs(a.look[0] - 0.5) <= 0.01 && Math.abs(a.look[1] - 0.5) <= 0.01);
+});
+
+test('a moving picture shows the clip frame of the moment, slower or faster, and holds its last frame', () => {
+  assert.equal(frameAt(0, 81), 0);
+  assert.equal(frameAt(1, 81), 24);
+  assert.equal(frameAt(1, 81, 0.5), 12);
+  assert.equal(frameAt(10, 81), 80);
+  assert.equal(frameAt(-1, 81), 0);
+  assert.equal(frameAt(0.999, 81), 23);
+});
+
+test('a shot can carry on a clip the last shot played, from a second into it', () => {
+  assert.equal(frameAt(0, 81, 1, 2), 48);
+  assert.equal(frameAt(0.5, 81, 0.5, 2), 54);
+  assert.equal(frameAt(0, 81, 1, 9), 80);
 });
