@@ -42,7 +42,27 @@ Everything below works in every look unless it says bilog (bilog there means kin
 
 - `set({ view })`: `harap` (front), `pahilis` (three-quarter front), `gilid` (side), `pahilisLikod` (three-quarter back), `likod` (back); `flip` 1 faces its right, -1 its left. A pose's `views` lists the views it draws well in (`upo`, `upoYakap`: harap, gilid, likod; `yakap`, `luhod`, `sakay`: gilid only).
 - `set({ papunta })`: the heading in the root's parent space (0 = +Z, PI/2 = +X; `lakadSa` sets it every frame). It turns on the automatic view: each `root.userData.harap(camera)` picks the view from the heading and that camera (the angle between them under 22.5° harap, under 67.5° pahilis, under 112.5° gilid, under 157.5° pahilisLikod, else likod; only among the pose's `views`, the nearest). `pahilis`, `gilid` and `pahilisLikod` take the flip from the camera's side; `harap` and `likod` keep the `flip` given. A `view` in the same `set()` wins; `set({ view })` alone or `set({ papunta: null })` turns it off. `P.anyo` is the `{ view, flip }` of the last drawing.
-- **With `papunta`, place the camera first, then call `p.root.userData.harap(shot.camera)` before reading `ilawPunto`/`kamay`/`punto`/`anyo`; in a PiP shot this follows the main camera.** A `set()` alone draws with the last camera's pick: the previous frame's, the PiP camera's, or none when a render starts mid-shot. main.js's own `harap` with the same camera then finds the same pick and does not redraw.
+- With `papunta`, read `ilawPunto`/`kamay`/`punto`/`anyo` only after `p.root.userData.harap(shot.camera)`: the calling-order rule is in `## Walking` below.
+
+## Walking (2026-12-18)
+
+Card people used to walk only sideways. Now a person walks in any direction on the ground, drawn in the right one of five views.
+
+- **The five views** (`set({ view })`): `harap` (front, walking at us), `pahilis` (three-quarter front), `gilid` (side), `pahilisLikod` (three-quarter back), `likod` (back, walking away). `flip` 1 faces the figure's right, -1 its left; `pahilis`, `gilid` and `pahilisLikod` mirror by side. The legs, arms, bob and sway of every walk style are drawn in all five (`lakad.js`: `walkLimb`).
+- **`papunta`**: the heading in the root's parent space (0 = +Z, PI/2 = +X). With it set, each `root.userData.harap(camera)` picks the view from the heading and that camera (thresholds in the section above). `P.anyo` = `{ view, flip }` of the last drawing. `P.binti` is the leg length in metres (`lakadSa` needs it to fit the stride to the ground). An explicit `view` in the same `set()` wins and turns the pick off.
+- **`lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, pose = 'tayo', k = 1 })`** (`import { lakadSa } from './lakad.js'`) walks person `p` along a path and is pure in `t`. `daan` is a list of `[x, z]` points on the ground (corners ease the heading); `bilis` m/s (default: the style's own); `simula` the start time in s, standing before it and after the end in `pose`; `k` 0..1 how hard (the swing). The stride is fitted to the path, so the planted foot does not slide. It sets the root's x/z, `pose` and `papunta` and returns `{ tapos, layo, papunta, at(time) → { x, z, papunta }, p }`. `tapos` is when they arrive; `at` is what `K.lakadKuha` reads.
+- **Styles** (`istilo`; default speed): `karaniwan` (1.2 m/s, the normal walk), `mabagal` (.7, slow, a little stooped), `pagod` (.6, tired: short steps, shoulders down), `masaya` (1.4, big swing and bounce), `takot` (1.5, short quick steps, arms tucked, knees bent), `pasan` (.9, carrying something on the shoulder, arms up), `takbo` (3, running). `lakad(p, k, istilo)` is the bare pose for a phase; `takbo(p, k)` is `lakad(p, k, 'takbo')`.
+- **A pose's `views`**: a pose may list the views it draws well in (`upo`, `upoYakap`: harap, gilid, likod; `yakap`, `luhod`, `sakay`: gilid only). The automatic pick chooses the nearest of those, so a seated person never gets `pahilis`.
+- **Calling order**: with `papunta`, place the camera first, then call `p.root.userData.harap(shot.camera)` before reading `ilawPunto`, `kamay`, `punto` or `anyo`; in a PiP shot this follows the main camera. A `set()` alone draws with the last camera's pick (the previous frame's, the PiP camera's, or none when a render starts mid-shot), so a render that starts mid-shot would differ from a play-through. main.js's own `harap` with the same camera then finds the same pick and does not redraw.
+
+```js
+const lakad = lakadSa(rosa, t, { daan: [[x0, .6], [x0 + 6, .6]] });
+K.apply(c, K.lakadKuha(t, lakad, { anggulo: 'pahilis' }), { street: 4 });   // the camera first
+rosa.root.userData.harap(c); rosa.root.updateMatrixWorld(true);              // then the view, then read kamay / ilawPunto
+```
+
+- Shots that follow a walker: `K.lakadKuha` (`docs/kamera.md`, `## Walking`).
+- Reference images: `$ROOT/references/bayan-assets/tauhan/lakad/`: `<istilo>.png` (karaniwan, mabagal, pagod, masaya, takot, pasan, takbo): that style in the five views, 8 phases a row, then the same flipped; `lakad.png`: every style × every view at phase π/4; `<istilo>_<view>.mp4`: 35 two-second loops (30 fps). Lab: `$ROOT/references/bayan-assets/_lab/tauhan`: `node sheet.mjs lakad out.png <istilo>`, `lakadAll out.png`, and `lakadFrames <dir> <istilo>` (the frames for the clips).
 
 ## Hand props
 
@@ -50,7 +70,7 @@ Everything below works in every look unless it says bilog (bilog there means kin
 - `hawakAng` (radians) turns the new long props (maso, pala, itak, lambat, tungkod, flashlight, salakotHawak).
 - `P.ilawPunto`: the flame or lens of `kandila`, `flashlight`, `gasera` or `sulo` in the card's local space (null otherwise; the right hand's if both hold one). Put a 3D glow there each frame: `p.root.updateMatrixWorld(true); glow.position.copy(p.card.localToWorld(p.ilawPunto.clone()))` with `glowSprite` or `ilaw`.
 - `P.kamay.L` / `P.kamay.R`: both hands in card-local space, every frame. `P.punto(x, y)`: a point in body units in card-local space, in the drawn flip.
-- With `papunta` (a walker, `lakadSa`), place the camera first, then call `p.root.userData.harap(shot.camera)` before reading `ilawPunto`/`kamay`/`punto`/`anyo`; in a PiP shot this follows the main camera. Read without it, they describe the last camera's view (the previous frame's or the PiP's), and a render that starts mid-shot differs from a play-through.
+- With `papunta` (a walker), call `p.root.userData.harap(shot.camera)` before reading these: the rule is in `## Walking` below.
 - An arm in a pose may be `{ ik: [x, y], ikGilid: [x, y] }`: a second hand point for the side view.
 
 ## New poses
@@ -74,4 +94,4 @@ Old ones all kept. New: `magsasaka` (buntal, striped sando, rolled trousers, mus
 - `looks.png`: all looks, front, one sheet. `mukha.png`: every `mata` × `bibig`, then luha, pawis, galit, pula, kilay, tingin, lingon, tilt, kurap, harina, sipilyo, kislap, ugat, tanong, pisngi, and old, glasses, mustache, child, beard, matangAnino, nilalang and engkanto faces. `mukha-tuldok.png`: the same for dot eyes (`bidaButil`). `pose.png`: every POSES entry plus walk and run phases. `hawak.png`: every prop, front and side.
 - `cast-luma.png` (the old looks in the new style), `cast-bago-1.png`, `cast-bago-2.png` (the new looks), `cast-butil.png` (the bean line-up), all in the barangay street at dusk; `cast-sulo-gabi.png` (a mob with torches at night: `sigaw` + 3D glows at `ilawPunto`); `cast-kanto-gabi.png` (nilalang and engkanto with a scared child's flashlight and a beggar's gasera).
 - `dati-vs-bilog.png`: the same eight people in both looks. `_sheet1-3.jpg`: contact sheets.
-- Lab tools in `_lab/tauhan`: `sheet.html` + `sheet.mjs <kind> <out>` draw sheets straight from the card canvases (`kind`: looks, looks2d, mukha, tuldok, pose, hawak; `regress` checks `dati` against `tauhan.orig.js`).
+- Lab tools in `_lab/tauhan`: `sheet.html` + `sheet.mjs <kind> <out>` draw sheets straight from the card canvases (`kind`: looks, looks2d, mukha, tuldok, pose, hawak, lakad, lakadAll, lakadFrames; `regress` checks `dati` against `tauhan.orig.js`).

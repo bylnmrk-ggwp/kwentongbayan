@@ -103,7 +103,7 @@ the face sits at `FACE_Y[size]` and the card's lean toward a camera above is all
 | `anggulo` | The camera (angle on the ground from the heading) | The walker's view |
 |---|---|---|
 | `salubong` | ahead on the path, about eye level (el .04), aimed at the face: they walk at the camera, which backs away | `harap` |
-| `sunod` | behind and a little above (el .14), the aim 2 m past them: where they go | `likod` |
+| `sunod` | behind and a little above (el .14); its `lampas` of 2 m puts the frame centre on the road 2 m ahead of the walker: where they go. `lampas` slides the aim along the line the camera already looks down, so the picture is the same as without it | `likod` |
 | `pahilis` | the front diagonal, 45° (el .06) | `pahilis` |
 | `gilid` | the side truck, 90° (el .05) | `gilid` |
 | `paa` | 54°, the camera .25 m off the ground: the feet step past low, in frame at ms (feet at about y 1130) | `pahilis` |
@@ -119,7 +119,13 @@ the face sits at `FACE_Y[size]` and the card's lean toward a camera above is all
 - A corner swings the camera round with them in about a second, centred on the corner (the heading is eased over about
   2 × lag). For a calm shot cut at the corner instead. A U-turn flips the camera: cut there.
 - Keep `taas` at ms or wider: at cu its camera is almost over the head and a quick walker crosses into `gilid`.
+- Cut before a walker reaches a gate or a door: the street guard lets go once the aim passes |z| 4.
 - The walker's root sits in the scene (`lakad.at` gives world points), not in a moved or turned group.
+
+Reference strips (start → end, 5 stills each): `$ROOT/references/bayan-assets/kamera/lakad_<anggulo>.png` for salubong, sunod,
+pahilis, gilid, paa and taas (also in `_sheet.jpg`). The shots are the last six in `_lab/kamera/demo_shots.js`
+(`lakad_<anggulo>`, 4 s each: a nanay walking +x along z .6); `sync_demo` in `lab.sh` copies `kamera.js`, `tauhan.js` and
+`lakad.js` in (`ENGINE=<engine dir> source lab.sh` to use a worktree's engine).
 
 The order in a shot's `update(t)`: walk, then the camera, then the view pick, then read what was drawn. `lakadSa` sets
 `papunta`, so the view comes from `root.userData.harap(camera)` (`docs/tauhan.md`); with the camera placed first it
@@ -127,10 +133,10 @@ picks this frame's view, the same one main.js then draws.
 
 ```js
 import { lakadSa } from './lakad.js';
-// …in the build: const rosa = put(scene, tao({ ...LOOKS.tindera, pangalan: 'rosa' }), V(x0, 0, .6)); const c = cam(38);
+// …in the build: const rosa = put(scene, tao({ ...LOOKS.tindera, pangalan: 'rosa' }), V(x0, 0, .6)); const c = cam(38); const glow = glowSprite('#ffd36a', .5);
 update(t) {
   const lakad = lakadSa(rosa, t, { daan: [[x0, .6], [x0 + 6, .6]], simula: .3 });   // 1. where she is, papunta
-  const r = K.apply(c, K.lakadKuha(t, lakad, { anggulo: 'salubong' }), { street: 4 }); // 2. the camera
+  const r = K.apply(c, K.lakadKuha(t, lakad, { anggulo: 'salubong' })); // 2. the camera (lakadKuha already guarded the street)
   rosa.root.userData.harap(c);                                                          // 3. this camera's view
   rosa.root.updateMatrixWorld(true);                                                    // 4. now kamay, ilawPunto, anyo
   glow.position.copy(rosa.card.localToWorld(rosa.kamay.R.clone()));
