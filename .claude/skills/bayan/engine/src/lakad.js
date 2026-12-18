@@ -138,11 +138,12 @@ export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, p
   } else {
     const binti = p.binti;
     if (!(binti > 0)) throw new Error('lakadSa: p.binti (the leg length in metres) is missing');
-    // a whole number n of half strides
+    // a whole number n of half strides, rounded up so a step is never longer than the style's own
     const H = hakbangHaba(istilo, k, binti);
-    const n = H > 0 ? Math.max(1, Math.round(2 * layo / H)) : 1, stride = 2 * layo / n;
-    // the drawn stride is fitted to the whole-number stride, or the drawn foot would slide by (1 - scale) of each
-    // stance (2.6 cm for takbo on 10 m): hakbangHaba is Hmax sin(haba k), so the k that fits comes from asin
+    const n = H > 0 ? Math.max(1, Math.ceil(2 * layo / H)) : 1, stride = 2 * layo / n;
+    // the leg swing is fitted to that stride, or the drawn foot would slide by (1 - scale) of each stance (2.6 cm
+    // for takbo on 10 m): hakbangHaba is Hmax sin(haba k), so the swing strength kk that fits comes from asin.
+    // Only the swing (each leg's a1) takes kk; knees, arms, bob and lean keep the caller's k.
     const Hmax = hakbangHaba(istilo, Math.PI / 2 / st.haba, binti);
     const kk = Math.asin(Math.min(1, stride / Hmax)) / st.haba;
     // the foot offset scaled so the anchors match the stride: 1 up to rounding, over 1 only past the widest swing
@@ -152,7 +153,8 @@ export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, p
     kalagayan = time => {
       if (time < simula || time >= tapos) return { ...sa(daanan, time < simula ? 0 : layo, kanto), pose };
       const s = Math.min(layo, Math.max(0, bilis * (time - simula))), phase = 2 * Math.PI * s / stride;
-      const lakadPose = lakad(phase, kk, istilo);
+      const anyo = lakad(phase, k, istilo), swing = lakad(phase, kk, istilo).legs;
+      const lakadPose = { ...anyo, legs: { L: [swing.L[0], anyo.legs.L[1]], R: [swing.R[0], anyo.legs.R[1]] } };
       // stance R while cos(phase) > 0, else L; half step j's stance is centred on phase j PI
       const tapakR = Math.cos(phase) > 0, tapak = tapakR ? 'R' : 'L', hakbang = tapakR ? 'L' : 'R';
       const j = tapakR ? 2 * Math.round(phase / (2 * Math.PI)) : 2 * Math.floor(phase / (2 * Math.PI)) + 1;

@@ -141,28 +141,64 @@ const fake = () => ({
 });
 const stanceBend = istilo => -ISTILO[istilo].yuko;
 
+// walks a fake person along [[0, 0], [layo, 0]] in frames of 1/120 s; each walking frame goes to check(pose, phase).
+// The planted foot is R while cos(phase) > 0, else L; its ground x is root x + paaHarap. Returns the worst ground
+// movement of a foot through one stance, and the number of stances.
+function walkStraight(istilo, layo, bilis, k = 1, check = () => {}) {
+  const daan = [[0, 0], [layo, 0]];
+  const n = Math.max(1, Math.ceil(2 * layo / hakbangHaba(istilo, k, BINTI))), stride = 2 * layo / n;
+  const p = fake(), runs = [];
+  let tapos = Infinity, lastX = -Infinity;
+  for (let i = 0; i / 120 < tapos; i++) {
+    const t = i / 120;
+    ({ tapos } = lakadSa(p, t, { daan, bilis, istilo, k }));
+    assert.equal(p.root.position.y, .3, 'y kept');
+    near(p.root.position.z, 0, 1e-12, 'z on the path');
+    assert.ok(p.root.position.x >= lastX - 1e-12, `${istilo}: the root went back at t ${t}`);
+    lastX = p.root.position.x;
+    const phase = 2 * Math.PI * Math.min(bilis * t, layo) / stride, leg = Math.cos(phase) > 0 ? 'R' : 'L';
+    check(p.last.pose, phase);
+    const x = p.root.position.x + paaHarap(p.last.pose, leg, BINTI) * Math.sin(p.last.papunta);
+    const run = runs.at(-1);
+    if (run?.leg === leg) { run.min = Math.min(run.min, x); run.max = Math.max(run.max, x); }
+    else runs.push({ leg, min: x, max: x });
+  }
+  return { worst: Math.max(...runs.map(r => r.max - r.min)), stances: runs.length, n };
+}
+
 test('lakadSa: the stance foot stays planted, every style', () => {
-  const layo = 10, bilis = 1.2, daan = [[0, 0], [layo, 0]];
   for (const istilo of Object.keys(ISTILO)) {
-    const n = Math.max(1, Math.round(2 * layo / hakbangHaba(istilo, 1, BINTI))), stride = 2 * layo / n;
-    const p = fake(), runs = [];
-    let tapos = Infinity, lastX = -Infinity;
-    for (let i = 0; i / 120 < tapos; i++) {
-      const t = i / 120;
-      ({ tapos } = lakadSa(p, t, { daan, bilis, istilo }));
-      assert.equal(p.root.position.y, .3, 'y kept');
-      near(p.root.position.z, 0, 1e-12, 'z on the path');
-      assert.ok(p.root.position.x >= lastX - 1e-12, `${istilo}: the root went back at t ${t}`);
-      lastX = p.root.position.x;
-      const phase = 2 * Math.PI * Math.min(bilis * t, layo) / stride, leg = Math.cos(phase) > 0 ? 'R' : 'L';
-      const x = p.root.position.x + paaHarap(p.last.pose, leg, BINTI) * Math.sin(p.last.papunta);
-      const run = runs.at(-1);
-      if (run?.leg === leg) { run.min = Math.min(run.min, x); run.max = Math.max(run.max, x); }
-      else runs.push({ leg, min: x, max: x });
-    }
-    const worst = Math.max(...runs.map(r => r.max - r.min));
+    const { worst, stances, n } = walkStraight(istilo, 10, 1.2);
     assert.ok(worst < .01, `${istilo}: a stance foot moved ${worst} m`);
-    assert.equal(runs.length, n + 1, `${istilo}: stances`);
+    assert.equal(stances, n + 1, `${istilo}: stances`);
+  }
+});
+test('lakadSa: short walks keep the feet planted and never go past the style at the caller\'s k', () => {
+  for (const istilo of Object.keys(ISTILO)) for (const [k, step] of [[1, .05], [.6, .25]]) {
+    // the style's widest values at k: swing and bob peak at phase PI/2, the knee lift at phase 0
+    const tuktok = lakad(Math.PI / 2, k, istilo), una = lakad(0, k, istilo);
+    const swing = Math.abs(tuktok.legs.L[0]), knee = Math.abs(una.legs.L[1]);
+    const over = (v, max, m) => assert.ok(Math.abs(v) <= Math.abs(max) + 1e-9, `${m}: ${v} past ${max}`);
+    for (let i = 0; .3 + i * step <= 4 + 1e-9; i++) {
+      const layo = .3 + i * step, m = `${istilo} k ${k} on ${layo.toFixed(2)} m`;
+      const { worst } = walkStraight(istilo, layo, ISTILO[istilo].bilis, k, (pose, phase) => {
+        for (const leg of ['L', 'R']) {
+          over(pose.legs[leg][0], swing, `${m} ${leg} swing`);
+          over(pose.legs[leg][1], knee, `${m} ${leg} knee`);
+        }
+        const arms = ['L', 'R'].flatMap(side => [0, 1].map(q => [side, q]));
+        if (!Array.isArray(pose.arms.L)) assert.deepEqual(pose.arms, tuktok.arms, `${m} arms`); // pasan's fixed arms
+        else for (const [side, q] of arms) over(pose.arms[side][q], tuktok.arms[side][q], `${m} ${side} arm`);
+        assert.ok(pose.bob <= tuktok.bob + 1e-9 && pose.bob >= una.bob - 1e-9, `${m} bob ${pose.bob}`);
+        over(pose.lean, una.lean, `${m} lean`);
+        // only the swing is fitted: knees (but for the eased swing knee), arms, bob and lean are the caller's k
+        const ref = lakad(phase, k, istilo), stance = Math.cos(phase) > 0 ? 'R' : 'L';
+        near(pose.legs[stance][1], ref.legs[stance][1], 1e-9, `${m} stance knee`);
+        assert.deepEqual([pose.arms, pose.lean], [ref.arms, ref.lean], `${m} arms and lean`);
+        near(pose.bob, ref.bob, 1e-9, `${m} bob`);
+      });
+      assert.ok(worst < .01, `${m}: a stance foot moved ${worst} m`);
+    }
   }
 });
 test('lakadSa: stands before and after the walk, and ends on both feet', () => {
