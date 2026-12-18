@@ -251,7 +251,7 @@ export function tao(look = {}) {
     const d = camera.position.clone().sub(wp);
     const yaw = Math.atan2(d.x, d.z), pitch = Math.atan2(d.y - L.taas * .5, Math.hypot(d.x, d.z));
     const parentQ = root.parent ? root.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
-    if (state.papunta != null) piliAnyo(camera, wp, parentQ);
+    if (state.papunta != null) piliAnyo(camera, wp, parentQ.clone());   // a copy: parentQ.invert() below changes it
     const want = new THREE.Quaternion().setFromEuler(new THREE.Euler(-clamp(pitch, 0, P.maxTilt), yaw, 0, 'YXZ'));
     card.quaternion.copy(parentQ.invert().multiply(want));
   };
@@ -1588,7 +1588,9 @@ export function tao(look = {}) {
   // mukha (face), hawak (a prop in the right hand), hawakKaliwa (the left), hawakAng (turns the new long props), alpha,
   // lean, bob, t (for blinks and waves), papunta (the heading in the root's parent space, 0 = +Z, PI/2 = +X: turns on
   // the automatic view, which harap(camera) picks from the heading and the camera among the pose's views; a view in the
-  // same call wins, and a view alone or papunta: null turns it off). P.anyo is the { view, flip } of the last drawing
+  // same call wins, and a view alone or papunta: null turns it off). P.anyo is the { view, flip } of the last drawing.
+  // With papunta, a set() draws with the last camera's pick: place the camera, then call root.userData.harap(camera)
+  // before reading ilawPunto / kamay / punto / anyo in update (docs/tauhan.md)
   P.set = (o = {}) => {
     state = { ...state, ...o, mukha: o.mukha ?? state.mukha };
     if (o.view !== undefined) state.papunta = null;

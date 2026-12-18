@@ -38,12 +38,19 @@ Everything below works in every look unless it says bilog (bilog there means kin
 - `marka()` sprites gain `'ugat'` and `'kislap'`.
 - `matangAnino` in bilog: the eyes sit where the ring eyes are; `kulayMata` also tints the core (nilalang: red); no eyes from the back.
 
+## Views and the automatic view (`papunta`, since 2026-12-18)
+
+- `set({ view })`: `harap` (front), `pahilis` (three-quarter front), `gilid` (side), `pahilisLikod` (three-quarter back), `likod` (back); `flip` 1 faces its right, -1 its left. A pose's `views` lists the views it draws well in (`upo`, `upoYakap`: harap, gilid, likod; `yakap`, `luhod`, `sakay`: gilid only).
+- `set({ papunta })`: the heading in the root's parent space (0 = +Z, PI/2 = +X; `lakadSa` sets it every frame). It turns on the automatic view: each `root.userData.harap(camera)` picks the view from the heading and that camera (the angle between them under 22.5° harap, under 67.5° pahilis, under 112.5° gilid, under 157.5° pahilisLikod, else likod; only among the pose's `views`, the nearest). `pahilis`, `gilid` and `pahilisLikod` take the flip from the camera's side; `harap` and `likod` keep the `flip` given. A `view` in the same `set()` wins; `set({ view })` alone or `set({ papunta: null })` turns it off. `P.anyo` is the `{ view, flip }` of the last drawing.
+- **With `papunta`, place the camera first, then call `p.root.userData.harap(shot.camera)` before reading `ilawPunto`/`kamay`/`punto`/`anyo`; in a PiP shot this follows the main camera.** A `set()` alone draws with the last camera's pick: the previous frame's, the PiP camera's, or none when a render starts mid-shot. main.js's own `harap` with the same camera then finds the same pick and does not redraw.
+
 ## Hand props
 
 - `hawak` (right hand) and now `hawakKaliwa` (left hand) take: `telepono`, `walis`, `plastik`, `tasa`, `pera`, `payong`, `tulos`, `sulo`, `kawayan`, `prutas`, `patpat`, and new `maso` (sledgehammer), `pala` (shovel), `itak` (bolo), `lambat` (hand net on a pole, over the shoulder), `tungkod` (a cane to the ground), `sanggol` (a swaddled baby held in both arms; use pose `karga`), `kandila`, `flashlight` (front: the lens and rays toward us; side: a short beam), `bayong`, `rosaryo`, `bulaklak` (a bouquet; white on a `terno`), `gasera` (oil lamp), `timba` (pail), `salakotHawak` (a salakot held at the side).
 - `hawakAng` (radians) turns the new long props (maso, pala, itak, lambat, tungkod, flashlight, salakotHawak).
 - `P.ilawPunto`: the flame or lens of `kandila`, `flashlight`, `gasera` or `sulo` in the card's local space (null otherwise; the right hand's if both hold one). Put a 3D glow there each frame: `p.root.updateMatrixWorld(true); glow.position.copy(p.card.localToWorld(p.ilawPunto.clone()))` with `glowSprite` or `ilaw`.
-- `P.kamay.L` / `P.kamay.R`: both hands in card-local space, every frame.
+- `P.kamay.L` / `P.kamay.R`: both hands in card-local space, every frame. `P.punto(x, y)`: a point in body units in card-local space, in the drawn flip.
+- With `papunta` (a walker, `lakadSa`), place the camera first, then call `p.root.userData.harap(shot.camera)` before reading `ilawPunto`/`kamay`/`punto`/`anyo`; in a PiP shot this follows the main camera. Read without it, they describe the last camera's view (the previous frame's or the PiP's), and a render that starts mid-shot differs from a play-through.
 - An arm in a pose may be `{ ik: [x, y], ikGilid: [x, y] }`: a second hand point for the side view.
 
 ## New poses
