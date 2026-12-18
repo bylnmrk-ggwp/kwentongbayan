@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useSyncExternalStore, useTransition } from 'react';
+import { Bell, Check } from 'lucide-react';
 import { forgetPushSubscription, requestTestPush, savePushSubscription } from '@/app/push-actions';
 import { PROMPT_ANSWERED, PUSH_CHOICE, PUSH_TEXT, keepPush, pushSupported, pushView, readPush, showPrompt, testSent, turnOff, turnOn,
   type PushNav, type PushPermission, type PushView } from '@/lib/push';
@@ -64,7 +65,7 @@ async function switchOn(pushKey: string): Promise<{ here: Here; note: Note }> {
 
 function Message({ note }: { note: Note }) {
   if (!note) return null;
-  return <p role={note.alert ? 'alert' : 'status'} className={`text-sm ${note.alert ? 'text-[#f0a49b]' : 'text-emerald-300'}`}>{note.alert ? '' : '✓ '}{note.text}</p>;
+  return <p role={note.alert ? 'alert' : 'status'} className={`text-sm ${note.alert ? 'text-[#f0a49b]' : 'text-emerald-300'}`}>{!note.alert && <Check aria-hidden="true" className="icon mr-1" />}{note.text}</p>;
 }
 
 // The Settings page's card: on, off, and "Subukan ang abiso", which has the PC send this phone a test.
@@ -96,7 +97,7 @@ export function PushToggle({ pushKey, pcOnline }: { pushKey: string | null; pcOn
 
   return (
     <section className="card space-y-4" aria-labelledby="push-title">
-      <h2 id="push-title" className="font-serif text-lg font-bold text-gold"><span aria-hidden="true">🔔</span> Abiso sa phone</h2>
+      <h2 id="push-title" className="font-serif text-lg font-bold text-gold"><Bell aria-hidden="true" className="icon mr-1.5" />Abiso sa phone</h2>
       <p className="text-sm text-cream/75">{view ? PUSH_TEXT[view] : 'Tinitingnan ang phone…'}</p>
       {view === 'off' && (
         <button type="button" onClick={on} disabled={pending} className="btn-gold w-full sm:w-auto">
@@ -149,7 +150,7 @@ export function PushPrompt({ pushKey }: { pushKey: string | null }) {
       ) : (
         <>
           <p className="flex-1 text-sm text-cream/85">
-            <span aria-hidden="true">🔔 </span>Gusto mo bang may abiso sa phone kapag handa na ang script o tapos na ang video? Darating ito kahit sarado ang studio.
+            <Bell aria-hidden="true" className="icon mr-1.5 text-gold" />Gusto mo bang may abiso sa phone kapag handa na ang script o tapos na ang video? Darating ito kahit sarado ang studio.
           </p>
           <div className="grid shrink-0 grid-cols-[1fr_auto] gap-2">
             <button type="button" onClick={on} disabled={pending} className="btn-gold">{pending ? 'Sandali…' : 'I-on ang abiso sa phone'}</button>

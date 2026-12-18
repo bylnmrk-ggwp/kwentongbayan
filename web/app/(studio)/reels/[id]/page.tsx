@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
+import { CalendarDays, Download, Folder as FolderIcon, PenLine, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { ENGINES, LANGUAGES, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, statusLabel, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
@@ -81,7 +82,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         </h1>
         {own && (
           <p className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-xs font-semibold text-gold">
-            <span aria-hidden>✍</span> Sariling script: gagamitin nang buo, walang babaguhin
+            <PenLine aria-hidden="true" className="icon" /> Sariling script: gagamitin nang buo, walang babaguhin
           </p>
         )}
         {episodes.length > 1 && (
@@ -94,7 +95,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         )}
         {headline(reel).prompt && !own && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
         <p className="text-sm font-semibold">{statusLabel(reel)}</p>
-        {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center text-sm text-cream/60 hover:text-gold touch:min-h-11"><span className="min-w-0 truncate">📁 {inFolder.label}</span></Link>}
+        {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center gap-1.5 text-sm text-cream/60 hover:text-gold touch:min-h-11"><FolderIcon aria-hidden="true" className="icon" /><span className="min-w-0 truncate">{inFolder.label}</span></Link>}
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
 
@@ -197,8 +198,8 @@ async function Done({ reel }: { reel: Reel }) {
             video_removed_at: stored.video_removed_at ?? null, restore_requested_at: stored.restore_requested_at ?? null,
             restore_error: stored.restore_error ?? null, pc_file: stored.pc_file ?? null }} />
           <div className="grid gap-3 sm:flex sm:flex-wrap">
-            <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
-            <a href={postFile} className="btn-ghost">⬇ Download post kit</a>
+            <a href={thumbFile} className="btn-gold"><Download aria-hidden="true" className="icon" />Download thumbnail</a>
+            <a href={postFile} className="btn-ghost"><Download aria-hidden="true" className="icon" />Download post kit</a>
           </div>
         </>
       ) : (
@@ -219,8 +220,8 @@ async function Done({ reel }: { reel: Reel }) {
         <div className="grid gap-3 sm:flex sm:flex-wrap">
           <ShareButton caption={shareCaption(post)} fileName={`${name}.mp4`} />
           <VideoDownload />
-          <a href={thumbFile} className="btn-gold">⬇ Download thumbnail</a>
-          <a href={postFile} className="btn-ghost">⬇ Download post kit</a>
+          <a href={thumbFile} className="btn-gold"><Download aria-hidden="true" className="icon" />Download thumbnail</a>
+          <a href={postFile} className="btn-ghost"><Download aria-hidden="true" className="icon" />Download post kit</a>
         </div>
         <KeepNote downloadedAt={stored.downloaded_at ?? null} keep={keep} pcFile={stored.pc_file} folder={pc?.pc_folder} />
       </ReelVideo>
@@ -288,7 +289,7 @@ async function PostingPace() {
   return (
     <p role={pace.warn ? 'alert' : undefined}
       className={`rounded-lg border p-3 text-sm ${pace.warn ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 text-cream/70'}`}>
-      {pace.warn ? '⚠ ' : '📅 '}{pace.text}
+      {pace.warn ? <TriangleAlert aria-hidden="true" className="icon mr-1.5" /> : <CalendarDays aria-hidden="true" className="icon mr-1.5" />}{pace.text}
       {data && <span className="block text-xs text-cream/45">Ayon sa basa ng page, {time.format(new Date(data.taken_at))}.</span>}
     </p>
   );

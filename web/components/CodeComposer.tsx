@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { Paperclip, SendHorizontal, X } from 'lucide-react';
 import { sendCode } from '@/app/code-actions';
 import { IMAGE_EDGE, MAX_IMAGES, PROMPT_MAX, imagesProblem } from '@/lib/code';
 
@@ -89,16 +90,16 @@ export function CodeComposer({ thread }: { thread?: string }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.url} alt={`Larawan ${i + 1}`} className="h-20 w-20 rounded-lg border border-white/15 object-cover" />
               <button type="button" onClick={() => remove(i)} disabled={pending} aria-label={`Alisin ang larawan ${i + 1}`}
-                className="absolute -top-2 -right-2 grid h-7 w-7 place-items-center rounded-full bg-night text-sm text-cream/80 ring-1 ring-white/20 hover:text-gold touch:h-9 touch:w-9">✕</button>
+                className="absolute -top-2 -right-2 grid h-7 w-7 place-items-center rounded-full bg-night text-sm text-cream/80 ring-1 ring-white/20 hover:text-gold touch:h-9 touch:w-9"><X aria-hidden="true" className="size-4" /></button>
             </li>
           ))}
         </ul>
       )}
       <input ref={picker} type="file" accept="image/*" multiple hidden onChange={e => add(e.target.files)} />
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={pending || shrinking} className="btn-gold">{pending ? 'Ipinapadala…' : 'Ipadala ↵'}</button>
+        <button type="submit" disabled={pending || shrinking} className="btn-gold">{pending ? 'Ipinapadala…' : <>Ipadala<SendHorizontal aria-hidden="true" className="icon" /></>}</button>
         <button type="button" onClick={() => picker.current?.click()} disabled={pending || shrinking || pics.length >= MAX_IMAGES} className="btn-ghost">
-          {shrinking ? 'Inihahanda…' : `📎 Larawan${pics.length ? ` (${pics.length}/${MAX_IMAGES})` : ''}`}
+          {shrinking ? 'Inihahanda…' : <><Paperclip aria-hidden="true" className="icon" />{`Larawan${pics.length ? ` (${pics.length}/${MAX_IMAGES})` : ''}`}</>}
         </button>
       </div>
       <p id="code-hint" className="text-xs text-cream/50">

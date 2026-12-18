@@ -1,9 +1,11 @@
 // Ranked horizontal bars for a phone screen: each row is the name and its figure on one line, then a thin gold bar
 // under it, all on one baseline so the lengths compare. Bars run against `max` (the largest value by default, or a
-// fixed whole such as 1 for a share). A row marked weak shows ⚠ beside its figure, so it isn't told by colour alone.
+// fixed whole such as 1 for a share). A row marked weak shows a warning icon beside its figure, so it isn't told by
+// colour alone.
+import { Weak } from '@/components/Weak';
 export type Bar = { key: string; label: string; note?: string; value: number; figure: string; weak?: boolean; href?: string | null };
 
-export function BarList({ title, caption, bars, max }: { title: string; caption?: string; bars: Bar[]; max?: number }) {
+export function BarList({ title, caption, bars, max }: { title: string; caption?: React.ReactNode; bars: Bar[]; max?: number }) {
   const whole = max ?? Math.max(...bars.map(b => b.value), 1);
   return (
     <figure className="space-y-3">
@@ -22,7 +24,7 @@ export function BarList({ title, caption, bars, max }: { title: string; caption?
                     {b.note && <span className="ml-1 text-xs text-cream/50">{b.note}</span>}
                   </span>
                   <span className="shrink-0 font-semibold tabular-nums">
-                    {b.weak && <span aria-label="mahina">⚠ </span>}{b.figure}
+                    {b.weak && <Weak />}{b.figure}
                   </span>
                 </div>
                 <div className="mt-1 h-2 rounded-full bg-white/10" aria-hidden>

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { RUN_FIELDS, STEP_FIELDS, type CodeRun, type CodeStep } from '@/lib/code';
 import { CodeComposer } from '@/components/CodeComposer';
@@ -18,7 +19,7 @@ export default function CodeThreadPage({ params }: PageProps<'/code/[thread]'>) 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/code" className="text-sm text-cream/60 hover:text-gold">← Lahat ng usapan</Link>
+        <Link href="/code" className="inline-flex items-center gap-1.5 text-sm text-cream/60 hover:text-gold"><ArrowLeft aria-hidden="true" className="icon" />Lahat ng usapan</Link>
         <Suspense fallback={null}><PcStatus about="code" /></Suspense>
       </div>
       <Suspense fallback={<p className="text-cream/50">Loading the conversation…</p>}>

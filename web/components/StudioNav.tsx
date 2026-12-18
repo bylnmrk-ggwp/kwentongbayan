@@ -2,12 +2,13 @@
 import { Suspense, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { LogOut, Menu, X } from 'lucide-react';
 import { signOut } from '@/app/actions';
 import { Brand } from '@/components/Brand';
 import { NAV, isCurrent } from '@/lib/nav';
 
-// The studio's menu as a sidebar. On a computer (lg and up) it stays on the left. On a phone it waits behind the ☰
-// button in a top bar and slides in as a native <dialog>: Escape, ✕, a tap outside it or picking a page closes it,
+// The studio's menu as a sidebar. On a computer (lg and up) it stays on the left. On a phone it waits behind the menu
+// button in a top bar and slides in as a native <dialog>: Escape, the X, a tap outside it or picking a page closes it,
 // and focus stays inside while it is open. Each keeps clear of a notch or the phone's own bars (the safe-area insets).
 export function StudioNav() {
   const menu = useRef<HTMLDialogElement>(null);
@@ -16,8 +17,8 @@ export function StudioNav() {
     <>
       <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-white/10 bg-night/85 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(0.5rem,env(safe-area-inset-left))] backdrop-blur lg:hidden">
         <button type="button" onClick={() => menu.current?.showModal()} aria-label="Buksan ang menu" aria-haspopup="dialog"
-          aria-controls="studio-menu" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-2xl text-cream/80 hover:bg-white/10 hover:text-gold">
-          ☰
+          aria-controls="studio-menu" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-cream/80 hover:bg-white/10 hover:text-gold">
+          <Menu aria-hidden="true" className="size-6" />
         </button>
         <Brand size={40} />
       </header>
@@ -28,7 +29,7 @@ export function StudioNav() {
           <div className="flex items-center justify-between gap-2">
             <Brand size={44} onClick={close} />
             <button type="button" onClick={close} aria-label="Isara ang menu"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl text-cream/60 hover:bg-white/10 hover:text-gold">✕</button>
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-cream/60 hover:bg-white/10 hover:text-gold"><X aria-hidden="true" className="size-5" /></button>
           </div>
           <Suspense fallback={<Pages pathname={null} onPick={close} />}><OpenPage onPick={close} /></Suspense>
         </div>
@@ -56,14 +57,14 @@ function Pages({ pathname, onPick }: { pathname: string | null; onPick?: () => v
         return (
           <Link key={page.href} href={page.href} onClick={onPick} aria-current={here ? 'page' : undefined}
             className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] transition ${here ? 'bg-gold/15 font-semibold text-gold' : 'text-cream/75 hover:bg-white/10 hover:text-gold'}`}>
-            <span aria-hidden="true" className="text-lg">{page.icon}</span>
+            <page.icon aria-hidden="true" className="size-5 shrink-0" />
             {page.label}
           </Link>
         );
       })}
       <form action={signOut} className="mt-auto border-t border-white/10 pt-3">
         <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-cream/60 transition hover:bg-white/10 hover:text-gold">
-          <span aria-hidden="true" className="text-lg">🚪</span>
+          <LogOut aria-hidden="true" className="size-5 shrink-0" />
           Sign out
         </button>
       </form>

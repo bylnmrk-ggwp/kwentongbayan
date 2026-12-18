@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ChevronRight, Folder as FolderIcon, House, Laptop, Moon, Search, TriangleAlert, X } from 'lucide-react';
 import { folderOptions, folderPath, statusLabel, type Folder, type Reel } from '@/lib/reel';
 import type { StoredVideo } from '@/lib/storage';
 import { SEARCH_LIMIT, searchHref } from '@/lib/search';
@@ -17,7 +18,7 @@ const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 
 const badge: Record<string, string> = {
   done: 'bg-emerald-400/15 text-emerald-300', failed: 'bg-banig/30 text-[#f0a49b]', script_ready: 'bg-gold/20 text-gold',
 };
-const crumb = 'inline-flex items-center rounded-full px-2 py-1.5 touch:min-h-11 touch:px-3';
+const crumb = 'inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 touch:min-h-11 touch:px-3';
 
 // The reels list, opened at one folder like a phone's file manager: the search bar, the path to the folder, the
 // folders inside it, then only the reels that are directly in it. At the top (Lahat) that is the reels in no folder,
@@ -51,12 +52,12 @@ export function ReelBrowser({ current, folders, reels, placed, thumbs, found }: 
           {current && (
             <nav aria-label="Kinaroroonan">
               <ol className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm">
-                <li><Link href="/" className={`${crumb} text-cream/70 hover:bg-white/10 hover:text-gold`}>🏠 Lahat</Link></li>
+                <li><Link href="/" className={`${crumb} text-cream/70 hover:bg-white/10 hover:text-gold`}><House aria-hidden="true" className="icon" />Lahat</Link></li>
                 {path.map((f, i) => (
                   <li key={f.id} className="flex min-w-0 items-center gap-1">
-                    <span aria-hidden className="text-cream/40">›</span>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-cream/40" />
                     {i === path.length - 1
-                      ? <span aria-current="page" className={`${crumb} max-w-[14rem] bg-gold/15 font-semibold text-gold`}><span className="min-w-0 truncate">📁 {f.name}</span></span>
+                      ? <span aria-current="page" className={`${crumb} max-w-[14rem] bg-gold/15 font-semibold text-gold`}><FolderIcon aria-hidden="true" className="icon" /><span className="min-w-0 truncate">{f.name}</span></span>
                       : <Link href={`/?folder=${f.id}`} className={`${crumb} max-w-[10rem] text-cream/70 hover:bg-white/10 hover:text-gold`}><span className="min-w-0 truncate">{f.name}</span></Link>}
                   </li>
                 ))}
@@ -97,7 +98,9 @@ function SearchResults({ found, here, options, thumbs }: {
   if (found.failed || found.reels.length === 0) {
     return (
       <div role="status" className="card space-y-3 text-center">
-        <p className="text-3xl" aria-hidden>{found.failed ? '⚠' : '🔍'}</p>
+        {found.failed
+          ? <TriangleAlert aria-hidden="true" className="mx-auto size-8 text-[#f0a49b]" />
+          : <Search aria-hidden="true" className="mx-auto size-8 text-cream/50" />}
         <p className="font-semibold wrap-anywhere">
           {found.failed ? 'Hindi natuloy ang paghahanap. Subukan ulit.' : `Walang reel na tugma sa ${said}.`}
         </p>
@@ -106,7 +109,7 @@ function SearchResults({ found, here, options, thumbs }: {
             Hinanap ito sa pamagat at topic ng lahat ng reel mo, sa bawat folder. Subukan ang ibang salita, o mas maikli.
           </p>
         )}
-        <Link href={back} className="btn-ghost w-full sm:w-auto">✕ Burahin ang hinahanap</Link>
+        <Link href={back} className="btn-ghost w-full sm:w-auto"><X aria-hidden="true" className="icon" />Burahin ang hinahanap</Link>
       </div>
     );
   }
@@ -119,7 +122,7 @@ function SearchResults({ found, here, options, thumbs }: {
           <span className="font-semibold text-cream">{said}</span>, mula sa lahat ng folder
           {capped && '. Dagdagan ang salita para lumiit ang listahan'}
         </p>
-        <Link href={back} className="inline-flex items-center text-sm text-gold hover:underline touch:min-h-11">✕ Burahin ang hinahanap</Link>
+        <Link href={back} className="inline-flex items-center gap-1 text-sm text-gold hover:underline touch:min-h-11"><X aria-hidden="true" className="icon" />Burahin ang hinahanap</Link>
       </div>
       <ReelCards reels={found.reels} options={options} thumbs={thumbs} label="Mga nahanap na reel" showFolder />
     </div>
@@ -140,7 +143,7 @@ function ReelCards({ reels, options, thumbs, label, showFolder = false }: {
             {thumbs.get(r.id)
               // eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing
               ? <img src={thumbs.get(r.id)} alt="" className="h-24 w-[3.375rem] shrink-0 rounded-md object-cover sm:h-28 sm:w-16" />
-              : <div className="flex h-24 w-[3.375rem] shrink-0 items-center justify-center rounded-md bg-night/80 text-2xl sm:h-28 sm:w-16">🌙</div>}
+              : <div className="flex h-24 w-[3.375rem] shrink-0 items-center justify-center rounded-md bg-night/80 sm:h-28 sm:w-16"><Moon aria-hidden="true" className="size-6 text-gold/60" /></div>}
             <div className="min-w-0 flex-1 space-y-1">
               <p className="line-clamp-3 font-semibold leading-snug wrap-anywhere">
                 {r.episode && !r.post && <span className="mr-1.5 text-gold">EP {r.episode}</span>}
@@ -153,14 +156,16 @@ function ReelCards({ reels, options, thumbs, label, showFolder = false }: {
                 {/* The video is only on the PC now: "Kunin mula sa PC" on its page brings it back (lib/storage.ts). */}
                 {r.status === 'done' && r.video_removed_at && (
                   <span title="Wala sa cloud ang video: nasa PC mo" className="inline-block rounded-full bg-white/10 px-2 py-0.5 text-xs text-cream/75">
-                    <span aria-hidden="true">💻 </span>Nasa PC
+                    <Laptop aria-hidden="true" className="icon mr-1" />Nasa PC
                   </span>
                 )}
               </span>
               {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} length={r.length} />}
               {showFolder && options.length > 0 && (
                 <p className="truncate text-xs text-cream/60">
-                  {r.folder ? `📁 ${options.find(o => o.id === r.folder)?.label ?? 'Folder'}` : '🏠 Lahat (walang folder)'}
+                  {r.folder
+                    ? <><FolderIcon aria-hidden="true" className="icon mr-1" />{options.find(o => o.id === r.folder)?.label ?? 'Folder'}</>
+                    : <><House aria-hidden="true" className="icon mr-1" />Lahat (walang folder)</>}
                 </p>
               )}
               <p className="text-xs text-cream/45">{when.format(new Date(r.created_at))}</p>

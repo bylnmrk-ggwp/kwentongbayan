@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { UserRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { pcState } from '@/lib/reel';
 import { PushToggle } from '@/components/PushToggle';
@@ -14,7 +15,7 @@ export default function AccountPage() {
     <div className="max-w-md space-y-6">
       <h1 className="font-serif text-2xl font-bold text-gold">Settings</h1>
       <section className="space-y-3" aria-labelledby="account-title">
-        <h2 id="account-title" className="font-serif text-lg font-bold text-gold"><span aria-hidden="true">👤 </span>Account</h2>
+        <h2 id="account-title" className="font-serif text-lg font-bold text-gold"><UserRound aria-hidden="true" className="icon mr-1.5" />Account</h2>
         <Suspense fallback={null}><SignedInAs /></Suspense>
         <PasswordForm />
       </section>

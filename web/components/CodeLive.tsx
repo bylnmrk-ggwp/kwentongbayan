@@ -1,17 +1,19 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Check, Circle, Square, X } from 'lucide-react';
 import { codeUpdates, stopCode } from '@/app/code-actions';
 import { STATUS_LABEL, commitUrl, doneText, elapsed, isActive, marks, mergeSteps, type CodeRun, type CodeStep } from '@/lib/code';
 import { ActionButton } from '@/components/ActionButton';
 
 const LIVE_MS = 1500;          // while the PC works on a message: its steps come in as it goes
 const SETTLE_MS = 15_000;      // after a push, until the PC's own folder has it
-const SPINNER = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'];   // Claude Code's own spinner
+// Claude Code's own spinner, in stars that are never drawn as emoji (✱, not ✳, which a phone shows as a green emoji)
+const SPINNER = ['·', '✢', '✱', '✶', '✻', '✽', '✻', '✶', '✱', '✢'];
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
 
 // A conversation on the Code page, live: each message, then what Claude does with it the way Claude Code's terminal
-// shows it (⏺ Read(web/app/page.tsx), ⎿ notes, a spinner with what it is doing now and for how long), then its answer
+// shows it (● Read(web/app/page.tsx), ⎿ notes, a spinner with what it is doing now and for how long), then its answer
 // and where the change went. While the PC works, the page asks for new steps every second or two; it stops asking
 // once nothing is left to change.
 export function CodeLive({ thread, runs: firstRuns, steps: firstSteps, images }: {
@@ -142,7 +144,7 @@ function Message({ run, steps, images, now, spinner }: {
       )}
 
       {working && (
-        <ActionButton action={() => stopCode(run.id)} className="btn-danger" confirm="Ihinto si Claude? Walang ipu-push.">■ Ihinto</ActionButton>
+        <ActionButton action={() => stopCode(run.id)} className="btn-danger" confirm="Ihinto si Claude? Walang ipu-push."><Square aria-hidden="true" className="size-3.5 shrink-0" fill="currentColor" />Ihinto</ActionButton>
       )}
 
       {reply && (
@@ -154,7 +156,7 @@ function Message({ run, steps, images, now, spinner }: {
 
       {run.status === 'done' && (
         <p className="text-sm text-emerald-300">
-          ✓ {doneText(run)}
+          <Check aria-hidden="true" className="icon mr-1" />{doneText(run)}
           {run.commit_sha && (
             <> <a href={commitUrl(run.commit_sha)} target="_blank" rel="noreferrer" className="font-mono underline hover:text-gold">{run.commit_sha.slice(0, 7)}</a></>
           )}
@@ -162,27 +164,28 @@ function Message({ run, steps, images, now, spinner }: {
       )}
       {(run.status === 'failed' || run.status === 'stopped') && run.error && (
         <p role={run.status === 'failed' ? 'alert' : undefined} className={`text-sm ${run.status === 'failed' ? 'text-[#f0a49b]' : 'text-cream/60'}`}>
-          {run.status === 'failed' ? '✗ ' : '■ '}{run.error}
+          {run.status === 'failed' ? <X aria-hidden="true" className="icon mr-1" /> : <Square aria-hidden="true" className="mr-1.5 inline-block size-3 align-[-0.05em]" fill="currentColor" />}{run.error}
         </p>
       )}
     </article>
   );
 }
 
-// One step, as Claude Code shows it: ⏺ for what Claude says and does (the tool's name in bold), ⎿ under it for the
-// PC's own notes and for what failed.
+// One step, as Claude Code shows it: a dot for what Claude says and does (the tool's name in bold), ⎿ under it for
+// the PC's own notes and for what failed. The dot is drawn, not the ⏺ character, which a phone shows as an emoji.
+const dot = (tone: string) => <Circle aria-hidden="true" className={`mr-1.5 inline-block size-[0.6em] align-[0.05em] ${tone}`} fill="currentColor" />;
 function Step({ step }: { step: CodeStep }) {
   if (step.kind === 'tool') {
     const open = step.body.indexOf('(');
     const name = open > 0 ? step.body.slice(0, open) : step.body;
     return (
-      <p className="break-words"><span aria-hidden="true" className="text-emerald-400">⏺ </span>
+      <p className="break-words">{dot('text-emerald-400')}
         <span className="font-bold text-cream">{name}</span><span className="text-cream/70">{open > 0 ? step.body.slice(open) : ''}</span>
       </p>
     );
   }
   if (step.kind === 'text') {
-    return <p className="whitespace-pre-wrap break-words text-cream"><span aria-hidden="true" className="text-cream/80">⏺ </span><Marked text={step.body} /></p>;
+    return <p className="whitespace-pre-wrap break-words text-cream">{dot('text-cream/80')}<Marked text={step.body} /></p>;
   }
   return (
     <p className={`whitespace-pre-wrap break-words pl-4 ${step.kind === 'error' ? 'text-[#f0a49b]' : 'text-cream/55'}`}>

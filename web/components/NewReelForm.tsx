@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, useMemo, useState } from 'react';
+import { Plus, X } from 'lucide-react';
 import { createReel } from '@/app/actions';
 import { ENGINES, KINDS, LANGUAGES, durationText, makingMinutes, parseLanguage, readSeconds, scriptLength } from '@/lib/reel';
 import { SCRIPT_MAX, parseOwnScript } from '@/lib/script';
@@ -30,7 +31,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="btn-gold w-full py-3 text-base">
-        ＋ Bagong reel
+        <Plus aria-hidden="true" className="size-5 shrink-0" strokeWidth={2.5} />Bagong reel
       </button>
     );
   }
@@ -40,7 +41,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-serif text-xl font-bold text-gold">Bagong reel</h2>
         <button type="button" onClick={() => setOpen(false)} disabled={pending} aria-label="Isara ang form"
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl text-cream/60 hover:bg-white/10 hover:text-gold">✕</button>
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-cream/60 hover:bg-white/10 hover:text-gold"><X aria-hidden="true" className="size-5" /></button>
       </div>
       <div>
         <label htmlFor="topic" className="label">Topic o prompt{own && ' (opsyonal)'}</label>
