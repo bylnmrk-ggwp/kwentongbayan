@@ -366,10 +366,11 @@ export function tao(look = {}) {
       }
       c.closePath();
     }
-    // pahilis: a far arm whose hand is placed on the body (an IK arm: arms crossed, praying, a hand on the belly,
-    // cradling a baby) reaches across the chest, so it goes in front of the torso, still dimmed as the far arm
-    const farSaHarap = view === 'pahilis' && !!arms.L?.ik;
-    const farArm = side || diag && !farSaHarap ? ['L'] : [];
+    // the far arm goes behind the torso, dimmed: L in gilid and pahilisLikod, R in pahilis (its face turns toward +x,
+    // so -x is its near side). pahilis keeps R in front when it holds a prop (at full strength, so the prop shows), and
+    // in front but dimmed when its hand is placed on the body (an IK arm: arms crossed, praying, a hand on the belly)
+    const pahilis = view === 'pahilis', farHawak = pahilis && !!state.hawak, farSaHarap = pahilis && !farHawak && !!arms.R?.ik;
+    const farArm = side || view === 'pahilisLikod' ? ['L'] : pahilis && !farHawak && !farSaHarap ? ['R'] : [];
     for (const k of farArm) drawArm(k, arms, side, .62);
     const skirted = L.ibaba === 'palda' || L.ibaba === 'tapis' || L.ibaba === 'saya';
     if (!dress && !skirted && !BUT) hipsBand();
@@ -384,8 +385,8 @@ export function tao(look = {}) {
     if (L.tuwalya && !back) { const x0 = BUT ? -tw * .42 : -tw / 2; c.beginPath(); c.moveTo(x0 - .01, SY - .02); c.quadraticCurveTo(x0 + .06, SY - .05, x0 + .1, SY - .01); c.lineTo(x0 + .08, SY + .16); c.lineTo(x0 - .02, SY + .15); c.closePath(); fs(c, '#f7f4ee', LW); }
     if (!back && (s.hawak === 'sanggol' || s.hawakKaliwa === 'sanggol')) sanggol();
     // arms
-    if (farSaHarap) drawArm('L', arms, side, .62);
-    const nearArms = side || diag ? ['R'] : ['L', 'R'];
+    if (farSaHarap) drawArm('R', arms, side, .62);
+    const nearArms = side || view === 'pahilisLikod' ? ['R'] : pahilis ? (farHawak ? ['R', 'L'] : ['L']) : ['L', 'R'];
     for (const k of nearArms) drawArm(k, arms, side, 1);
     afterArms();
     if (kata) c.transform(1, 0, -kh, 1, kh * HIP, 0);
@@ -1082,8 +1083,8 @@ export function tao(look = {}) {
     // the back view: the braid, ponytail or ghost's hair over the back, a veil, a scarf's knot
     function backHair(hx, hy) {
       const st = L.buhok;
+      if (st === 'gusot') gusotMass(0, 1.02);         // the ghost's mass hangs over the whole head, turned or not
       if (view === 'pahilisLikod') hx -= HR * .22;   // the back of the head turns a little away from the heading
-      if (st === 'gusot') gusotMass(hx, 1.02);
       if (st === 'tirintas') braid(hx, hy + HR * .55, hx, SY + .24);
       if (st === 'nakapusod') { const tl = () => { c.beginPath(); c.moveTo(hx - HR * .14, hy - HR * .2); c.quadraticCurveTo(hx - HR * .3, hy + HR * .7, hx, hy + HR * 1.3); c.quadraticCurveTo(hx + HR * .3, hy + HR * .7, hx + HR * .14, hy - HR * .2); c.closePath(); }; tl(); fs(c, hairC, LW); c.beginPath(); c.roundRect(hx - HR * .15, hy - HR * .3, HR * .3, HR * .16, HR * .05); fs(c, L.tali || '#e0475b', LW * .7); }
       if (L.sombrero === 'belo') veilBack();
@@ -1102,7 +1103,7 @@ export function tao(look = {}) {
         else c.fillRect(hx - HR * 1.1, hy - HR * 1.15, HR * 2.2, HR * (st === 'maikli' || st === 'spiky' || st === 'hawi' ? 1.6 : 2.25));
         // pahilisLikod: a sliver of cheek shows at the edge toward the heading, from the temple to the jaw
         // (in the head's clip: the hair's edge curves from the temple to the jaw, everything beyond it is cheek)
-        if (view === 'pahilisLikod') { const w = DIAG_SILIP; c.beginPath(); c.moveTo(hx + HR * .86, hy - HR * .52); c.quadraticCurveTo(hx + HR * (1.02 - w * 1.6), hy + HR * .2, hx + HR * .56, hy + HR * .86); c.lineTo(hx + HR * 2, hy + HR * 2); c.lineTo(hx + HR * 2, hy - HR * .52); c.closePath(); c.fillStyle = BIL ? FACE : skin; c.fill(); }
+        if (view === 'pahilisLikod' && st !== 'gusot') { const w = DIAG_SILIP; c.beginPath(); c.moveTo(hx + HR * .86, hy - HR * .52); c.quadraticCurveTo(hx + HR * (1.02 - w * 1.6), hy + HR * .2, hx + HR * .56, hy + HR * .86); c.lineTo(hx + HR * 2, hy + HR * 2); c.lineTo(hx + HR * 2, hy - HR * .52); c.closePath(); c.fillStyle = BIL ? FACE : skin; c.fill(); }
         c.restore();
         gloss(clip);
         if (!BIL) { ell(c, hx, hy, HR, HR); fs(c, null, LW); }
