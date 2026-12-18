@@ -185,10 +185,18 @@ def line_rest(prev, nxt, i, hinto='kuwento'):
     return round(min(p, .7), 3)
 
 
+def breath_start(samples, rate, at, floor, ms=10):
+    """sample where the breath that leads into the word at sample `at` begins (not before `floor`)"""
+    n, loud = max(1, int(rate * ms / 1000)), BREATH * 32767
+    while at - n >= floor and max(map(abs, samples[at - n:at])) > loud:
+        at -= n
+    return at
+
+
 def breathe(samples, rate, spans, texts, first, hinto='kuwento'):
     """A take that reads several lines, with at least line_rest() of quiet between them: the model runs sentences
     together, a storyteller doesn't. Silence goes into the middle of each pause that is too short (a pause is never
-    shortened), with a 5 ms fade either side so nothing clicks; the spans move to match. first is the take's first
+    shortened, except under hinto='mabilis', which also cuts a too-long pause down from its middle but never the breath before the word), with a 5 ms fade either side so nothing clicks; the spans move to match. first is the take's first
     line number."""
     if len(spans) < 2:
         return samples, spans
@@ -196,7 +204,9 @@ def breathe(samples, rate, spans, texts, first, hinto='kuwento'):
     out, new, done, shift = array.array('h'), [], 0, 0
     for k, (st, en) in enumerate(spans):
         if k:
-            add = int(max(0.0, line_rest(texts[k - 1], texts[k], first + k, hinto) - (st - spans[k - 1][1])) * rate)
+            have = st - spans[k - 1][1]
+            want = line_rest(texts[k - 1], texts[k], first + k, hinto)
+            add = int(max(0.0, want - have) * rate)
             if add:
                 mid = int((spans[k - 1][1] + st) / 2 * rate)
                 out.extend(samples[done:mid - fade])
@@ -204,6 +214,18 @@ def breathe(samples, rate, spans, texts, first, hinto='kuwento'):
                 out.extend(array.array('h', bytes(2 * add)))
                 out.extend(int(samples[j] * (j - mid) / fade) for j in range(mid, mid + fade))
                 done, shift = mid + fade, shift + add
+            elif hinto == 'mabilis' and have > want:
+                # the quick style also shortens: cut from the middle of the plain quiet, never the breath before the word
+                lo = int(spans[k - 1][1] * rate) + fade
+                hi = breath_start(samples, rate, int(st * rate), lo) - fade
+                cut = min(int((have - want) * rate), hi - lo)
+                if cut > 0:
+                    c0 = (lo + hi - cut) // 2
+                    c1 = c0 + cut
+                    out.extend(samples[done:c0 - fade])
+                    out.extend(int(samples[j] * (c0 - j) / fade) for j in range(c0 - fade, c0))
+                    out.extend(int(samples[j] * (j - c1) / fade) for j in range(c1, c1 + fade))
+                    done, shift = c1 + fade, shift - cut
         new.append((round(st + shift / rate, 3), round(en + shift / rate, 3)))
     out.extend(samples[done:])
     return out, new

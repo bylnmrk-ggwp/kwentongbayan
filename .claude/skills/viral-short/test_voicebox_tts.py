@@ -302,6 +302,62 @@ class Breathe(unittest.TestCase):
         take = array.array('h', join(sound(.5, .3, 4)))
         self.assertEqual(vt.breathe(take, RATE, [(0.0, .5)], ['Isa lang.'], 0), (take, [(0.0, .5)]))
 
+def legacy_breathe(samples, rate, spans, texts, first):
+    """breathe() as it was before --hinto: only ever adds silence"""
+    fade = max(1, int(.005 * rate))
+    out, new, done, shift = array.array('h'), [], 0, 0
+    for k, (st, en) in enumerate(spans):
+        if k:
+            add = int(max(0.0, vt.line_rest(texts[k - 1], texts[k], first + k) - (st - spans[k - 1][1])) * rate)
+            if add:
+                mid = int((spans[k - 1][1] + st) / 2 * rate)
+                out.extend(samples[done:mid - fade])
+                out.extend(int(samples[j] * (mid - j) / fade) for j in range(mid - fade, mid))
+                out.extend(array.array('h', bytes(2 * add)))
+                out.extend(int(samples[j] * (j - mid) / fade) for j in range(mid, mid + fade))
+                done, shift = mid + fade, shift + add
+        new.append((round(st + shift / rate, 3), round(en + shift / rate, 3)))
+    out.extend(samples[done:])
+    return out, new
+
+
+class QuickBreathe(unittest.TestCase):
+    texts = ['Hapon pa nang mawala siya.', 'Gabi na, wala pa rin siya.', 'Bakit kaya?']
+
+    def test_mabilis_shortens_long_gaps_into_range(self):
+        take = join(sound(1.0, .3, 4), sound(.5, 0), sound(1.0, .3, 5), sound(.5, 0), sound(.8, .3, 6))
+        spans = vt.split_take(take, RATE, self.texts)
+        out, moved = vt.breathe(array.array('h', take), RATE, spans, self.texts, 3, hinto='mabilis')
+        for k in (1, 2):
+            gap = moved[k][0] - moved[k - 1][1]
+            self.assertTrue(.18 <= gap <= .32, gap)
+            self.assertAlmostEqual(gap, vt.line_rest(self.texts[k - 1], self.texts[k], 3 + k, 'mabilis'), delta=.02)
+        self.assertAlmostEqual(moved[2][1] - moved[2][0], spans[2][1] - spans[2][0], delta=.001)
+        self.assertAlmostEqual(len(out) / RATE, moved[2][1] + (len(take) / RATE - spans[2][1]), delta=.002)
+
+    def test_kuwento_is_byte_identical_to_before(self):
+        for gap in (.5, .15):
+            take = join(sound(1.0, .3, 4), sound(gap, 0), sound(1.0, .3, 5), sound(gap, 0), sound(.8, .3, 6))
+            spans = vt.split_take(take, RATE, self.texts)
+            now = vt.breathe(array.array('h', take), RATE, spans, self.texts, 3)
+            self.assertEqual(now, legacy_breathe(array.array('h', take), RATE, spans, self.texts, 3))
+            self.assertEqual(now, vt.breathe(array.array('h', take), RATE, spans, self.texts, 3, hinto='kuwento'))
+        take = join(sound(1.0, .3, 4), sound(.5, 0), sound(1.0, .3, 5), sound(.5, 0), sound(.8, .3, 6))
+        spans = vt.split_take(take, RATE, self.texts)
+        self.assertEqual(vt.breathe(array.array('h', take), RATE, spans, self.texts, 3)[0], take)
+
+    def test_mabilis_keeps_the_breath_before_a_word_and_still_tops_up_a_too_short_gap(self):
+        breath = sound(.15, .004, 9)
+        take = join(sound(1.0, .3, 4), sound(.5, 0), breath, sound(1.0, .3, 5))
+        texts = self.texts[:2]
+        spans = vt.split_take(take, RATE, texts)
+        out, moved = vt.breathe(array.array('h', take), RATE, spans, texts, 3, hinto='mabilis')
+        self.assertIn(bytes(breath[:2400].tobytes()), bytes(out.tobytes()))      # the breath survives whole
+        self.assertLess(len(out), len(take))
+        short = join(sound(1.0, .3, 4), sound(.13, 0), sound(1.0, .3, 5))
+        sp = vt.split_take(short, RATE, texts)
+        self.assertGreater(len(vt.breathe(array.array('h', short), RATE, sp, texts, 3, hinto='mabilis')[0]), len(short))
+
 
 if __name__ == '__main__':
     unittest.main()
