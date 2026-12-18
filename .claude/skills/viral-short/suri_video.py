@@ -6,7 +6,7 @@ Writes audit_sheet.jpg and audit.json (next to the mp4, or in --out), prints one
 (MALI = must be fixed, BABALA = a warning) and exits 1 when there is any MALI.
 Standard library + ffmpeg/ffprobe only.
 """
-import json, os, re, subprocess, sys, tempfile
+import json, os, re, shutil, subprocess, sys, tempfile
 
 W, H = 1080, 1920
 SAFE_TOP, SAFE_BOTTOM, SAFE_SIDE = 220, 1500, 100   # the same red safe area as anim.py sheet
@@ -21,10 +21,10 @@ FONTS = ['C:/Windows/Fonts/arialbd.ttf', 'C:/Windows/Fonts/arial.ttf', 'C:/Windo
 
 def oras_ng_frame(duration):
     """0.5 s, 25/50/75/95 %, then a frame halfway into any gap still > 8 s (biggest first), then the last frame; <= 16."""
-    last = round(duration - 0.05, 3)
+    last = max(0.0, round(duration - 0.05, 3))
     ts = sorted({0.5, round(duration * .25, 3), round(duration * .5, 3), round(duration * .75, 3),
                  round(duration * .95, 3), last})
-    ts = [t for t in ts if t <= last]
+    ts = [t for t in ts if t <= last] or [last]
     while len(ts) < MAX_FRAMES:
         gaps = [(b - a, a, b) for a, b in zip(ts, ts[1:])]
         big = max(gaps) if gaps else None
@@ -122,19 +122,31 @@ def run(cmd):
     return r
 
 
+def num(x, default=None):
+    """float(x), or the default for None, 'N/A' and the like"""
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return default
+
+
 def probe(mp4):
     r = run(['ffprobe', '-v', 'error', '-show_entries',
              'stream=codec_type,width,height,r_frame_rate,duration:format=duration', '-of', 'json', mp4])
+    if r.returncode:
+        raise RuntimeError(f'ffprobe failed: {r.stderr.strip()[:200]}')
     j = json.loads(r.stdout or '{}')
-    dur = float(j['format']['duration'])
+    dur = num(j.get('format', {}).get('duration'))
+    if dur is None:
+        raise RuntimeError('the file has no duration')
     v = next((s for s in j.get('streams', []) if s['codec_type'] == 'video'), {})
     a = next((s for s in j.get('streams', []) if s['codec_type'] == 'audio'), None)
-    num, den = (v.get('r_frame_rate') or '0/1').split('/')
+    fr, den = ((v.get('r_frame_rate') or '0/1').split('/') + ['1'])[:2]
     return {'duration': dur, 'width': v.get('width', 0), 'height': v.get('height', 0),
-            'fps': float(num) / float(den) if float(den) else None,
+            'fps': float(fr) / float(den) if float(den) else None,
             'has_audio': a is not None,
-            'audio_duration': float(a.get('duration') or dur) if a else 0.0,
-            'video_duration': float(v.get('duration') or dur)}
+            'audio_duration': num(a.get('duration'), dur) if a else 0.0,
+            'video_duration': num(v.get('duration'), dur)}
 
 
 def analyse(mp4, info):
@@ -142,7 +154,10 @@ def analyse(mp4, info):
     if info['has_audio']:
         cmd += ['-af', 'ebur128=peak=true,silencedetect=n=-45dB:d=0.1']
     cmd += ['-vf', 'blackdetect=d=0.25:pic_th=0.98,freezedetect=n=0.003:d=2.5', '-f', 'null', '-']
-    text = run(cmd).stderr
+    r = run(cmd)
+    if r.returncode:
+        raise RuntimeError(f'the ffmpeg analysis failed: {r.stderr.strip()[-200:]}')
+    text = r.stderr
     info['black'] = parse_blackdetect(text)
     info['freeze'] = parse_freezedetect(text)
     if info['has_audio']:
@@ -152,47 +167,50 @@ def analyse(mp4, info):
 
 
 def make_sheet(mp4, times, duration, out_jpg, font):
+    """-> the times that made it into the sheet (a frame ffmpeg cannot give is skipped)"""
     k = TW / W
     box = (f'drawbox=x={SAFE_SIDE * k:.0f}:y={SAFE_TOP * k:.0f}:w={(W - 2 * SAFE_SIDE) * k:.0f}:'
            f'h={(SAFE_BOTTOM - SAFE_TOP) * k:.0f}:color=red@0.8:t=2')
     tmp = tempfile.mkdtemp()
-    for i, t in enumerate(times):
-        vf = f'scale={TW}:{TH},{box},pad={TW}:{TH + STRIP}:0:0:black'
-        if font:
-            label = f'{t:.1f} s \u00b7 {t / duration * 100:.0f} %'
-            vf += (f",drawtext=fontfile='{esc_path(font)}':text='{label}':expansion=none:fontcolor=white:"
-                   f"fontsize=24:x=(w-text_w)/2:y={TH}+({STRIP}-text_h)/2")
-        r = run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t:.3f}', '-i', mp4, '-frames:v', '1', '-vf', vf,
-                 os.path.join(tmp, f'f{i:02d}.png')])
+    used = []
+    try:
+        for t in times:
+            vf = f'scale={TW}:{TH},{box},pad={TW}:{TH + STRIP}:0:0:black'
+            if font:
+                label = f'{t:.1f} s \u00b7 {t / duration * 100:.0f} %' if duration else f'{t:.1f} s'
+                vf += (f",drawtext=fontfile='{esc_path(font)}':text='{label}':expansion=none:fontcolor=white:"
+                       f"fontsize=24:x=(w-text_w)/2:y={TH}+({STRIP}-text_h)/2")
+            png = os.path.join(tmp, f'f{len(used):02d}.png')
+            run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t:.3f}', '-i', mp4, '-frames:v', '1', '-vf', vf, png])
+            if os.path.exists(png):
+                used.append(t)
+        if not used:
+            raise RuntimeError('no frame could be taken from the video')
+        rows = -(-len(used) // PER_ROW)
+        r = run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(tmp, 'f%02d.png'),
+                 '-vf', f'tile={PER_ROW}x{rows}', '-frames:v', '1', '-q:v', '3', out_jpg])
         if r.returncode:
-            raise RuntimeError(f'frame at {t}: {r.stderr.strip()}')
-    rows = -(-len(times) // PER_ROW)
-    r = run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(tmp, 'f%02d.png'),
-             '-vf', f'tile={PER_ROW}x{rows}', '-frames:v', '1', '-q:v', '3', out_jpg])
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip())
-    for f in os.listdir(tmp):
-        os.remove(os.path.join(tmp, f))
-    os.rmdir(tmp)
+            raise RuntimeError(r.stderr.strip())
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return used
 
 
-def main(argv):
-    if not argv or argv[0] in ('-h', '--help'):
-        print(__doc__); return 2
-    mp4 = argv[0]
-    out = os.path.dirname(os.path.abspath(mp4))
-    if '--out' in argv:
-        out = argv[argv.index('--out') + 1]
+def audit(mp4, out):
     os.makedirs(out, exist_ok=True)
     info = analyse(mp4, probe(mp4))
-    times = oras_ng_frame(info['duration'])
+    vdur = info['video_duration'] if info['video_duration'] and info['video_duration'] > 0 else info['duration']
+    times = oras_ng_frame(vdur)           # from the video stream: audio is often a little longer
     font = find_font()
-    make_sheet(mp4, times, info['duration'], os.path.join(out, 'audit_sheet.jpg'), font)
+    used = make_sheet(mp4, times, vdur, os.path.join(out, 'audit_sheet.jpg'), font)
     checks = suriin(info)
     with open(os.path.join(out, 'audit.json'), 'w', encoding='utf-8') as f:
-        json.dump({'duration': info['duration'], 'frames': times, 'checks': checks}, f, indent=2)
+        json.dump({'duration': info['duration'], 'frames': used, 'checks': checks}, f, indent=2)
     if not font:
-        print('no font found: the sheet has no labels; frame times: ' + ', '.join(f'{t:.1f}' for t in times))
+        print('no font found: the sheet has no labels; frame times: ' + ', '.join(f'{t:.1f}' for t in used))
+    if len(used) < len(times):
+        print('BABALA sheet: skipped frames at ' + ', '.join(f'{t:.2f}' for t in times if t not in used)
+              + ' s (ffmpeg gave no picture)')
     for lv in ('MALI', 'BABALA'):
         for c in checks:
             if c['level'] == lv:
@@ -200,6 +218,21 @@ def main(argv):
     m = sum(c['level'] == 'MALI' for c in checks)
     print(f"suri_video: {m} MALI, {len(checks) - m} BABALA (audit_sheet.jpg, audit.json in {out})")
     return 1 if m else 0
+
+
+def main(argv):
+    """exit 0 clean, 1 a MALI in the reel, 2 the tool itself failed (not the reel's fault)"""
+    if not argv or argv[0] in ('-h', '--help'):
+        print(__doc__); return 2
+    mp4 = argv[0]
+    out = os.path.dirname(os.path.abspath(mp4))
+    if '--out' in argv:
+        out = argv[argv.index('--out') + 1]
+    try:
+        return audit(mp4, out)
+    except Exception as e:
+        print(f'suri_video: error: {type(e).__name__}: {e}')
+        return 2
 
 
 if __name__ == '__main__':

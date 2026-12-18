@@ -3,6 +3,7 @@
     "$PY" -m unittest test_suri_video          (run from this folder)
 """
 import os, sys, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import suri_video as sv
@@ -69,6 +70,61 @@ class Frames(unittest.TestCase):
 
     def test_20_has_six(self):
         self.assertEqual(len(sv.oras_ng_frame(20)), 6)
+
+
+class Robust(unittest.TestCase):
+    def test_tiny_video_keeps_one_frame(self):
+        for d in (0.3, 0.55, 0.0):
+            ts = sv.oras_ng_frame(d)
+            self.assertGreaterEqual(len(ts), 1)
+            self.assertTrue(all(t >= 0 for t in ts))
+
+    def test_na_duration(self):
+        self.assertIsNone(sv.num('N/A'))
+        self.assertEqual(sv.num('N/A', 5.0), 5.0)
+        self.assertEqual(sv.num('1.5'), 1.5)
+
+    def test_frames_come_from_the_video_duration(self):
+        calls = []
+        def fake(cmd):
+            calls.append(cmd)
+            if cmd[0] == 'ffprobe':
+                return mock.Mock(returncode=0, stderr='', stdout='{"format":{"duration":"10.10"},"streams":['
+                    '{"codec_type":"video","width":1080,"height":1920,"r_frame_rate":"30/1","duration":"10.00"},'
+                    '{"codec_type":"audio","duration":"10.10"}]}')
+            return mock.Mock(returncode=0, stderr='', stdout='')
+        with mock.patch.object(sv, 'run', fake), mock.patch.object(sv, 'make_sheet', lambda m, ts, d, o, f: ts) as _:
+            import tempfile, io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()), tempfile.TemporaryDirectory() as d:
+                self.assertEqual(sv.main(['x.mp4', '--out', d]), 0)
+                import json
+                with open(os.path.join(d, 'audit.json'), encoding='utf-8') as f:
+                    fr = json.load(f)['frames']
+        self.assertAlmostEqual(fr[-1], 9.95)
+
+    def test_missing_frame_is_skipped_not_fatal(self):
+        def fake(cmd):          # ffmpeg "succeeds" but writes nothing
+            return mock.Mock(returncode=0, stderr='', stdout='')
+        with mock.patch.object(sv, 'run', fake):
+            with self.assertRaises(RuntimeError):
+                sv.make_sheet('x.mp4', [1.0, 2.0], 10.0, 'o.jpg', None)
+
+    def test_a_crash_exits_2(self):
+        import io, contextlib
+        with mock.patch.object(sv, 'run', side_effect=FileNotFoundError('ffprobe')):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(sv.main(['x.mp4']), 2)
+        self.assertIn('suri_video: error:', buf.getvalue())
+
+    def test_failed_analysis_exits_2(self):
+        import io, contextlib
+        info = info_ok = dict(duration=10.0, width=1080, height=1920, fps=30.0, has_audio=True,
+                              audio_duration=10.0, video_duration=10.0)
+        with mock.patch.object(sv, 'probe', return_value=info_ok), \
+             mock.patch.object(sv, 'run', return_value=mock.Mock(returncode=1, stderr='boom', stdout='')):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sv.main(['x.mp4', '--out', os.getcwd()]), 2)
 
 
 class Parsers(unittest.TestCase):
