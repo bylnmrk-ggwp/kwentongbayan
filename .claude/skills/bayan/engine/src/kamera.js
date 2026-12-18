@@ -41,9 +41,12 @@ const whipK = u => { u = clamp(u); return u < .5 ? .5 * (2 * u) ** 4 : .5 + .5 *
 // (a card leans back about its feet toward a camera above its middle, up to p.maxTilt), as main.js will turn it
 export function face(p, from, upo = false) {
   if (!p.root) return v3(p);
+  return faceAt(p, p.root.getWorldPosition(V()), from, upo);
+}
+// face() for p standing at wp (their feet, a Vector3 it changes and returns), wherever the root is now
+function faceAt(p, wp, from, upo = false) {
   const kid = p.look?.edad === 'bata';
   const h = ((kid ? .804 : .836) - (upo ? .2 : 0)) * p.taas;
-  const wp = p.root.getWorldPosition(V());
   if (!from) return wp.add(V(0, h, 0));
   const d = v3(from).sub(wp), hz = Math.hypot(d.x, d.z) || 1e-6;
   const th = clamp(Math.atan2(d.y - p.taas * .5, hz), 0, p.maxTilt ?? .75);
@@ -223,6 +226,70 @@ export function follow(t, at, o = {}) {
   const f = now.clone().sub(pos).normalize(), r = f.clone().cross(UP).normalize(), side = Math.sign(vel.dot(r));
   const look = now.clone().addScaledVector(r, side * (o.lead ?? .12) * 2 * tanH(fov) * ASPECT * now.distanceTo(pos));
   return { pos, look, fov, roll: o.roll ?? 0, fp: now, ap: o.ap, maxblur: o.maxblur };
+}
+
+// ---------- walks ----------
+// the walk shots' angles: az on the ground from the heading (0 = ahead of them) toward the walker's right (panig 1;
+// left for -1 where the angle has a side), el the elevation seen from the face, or y the camera's height above their
+// feet; lampas: the aim goes this far (m) past the face, along the same line (the picture is the same)
+const LAKAD_KUHA = {
+  salubong: { az: 0, el: .04 },                         // ahead on the path, about eye level: they walk at us
+  sunod: { az: Math.PI, el: .14, lampas: 2 },           // behind, a little above, looking where they go
+  pahilis: { az: Math.PI / 4, el: .06, panig: true },   // the front diagonal, 45 deg
+  gilid: { az: Math.PI / 2, el: .05, panig: true },     // the side truck
+  paa: { az: .3 * Math.PI, y: .25, panig: true },       // 54 deg, .25 m off the ground: the feet step past low
+  taas: { az: 5 * Math.PI / 18, el: .7, panig: true },  // 50 deg round, 40 deg up: a high angle, tracking
+};
+// follow()'s trail is this many lags behind on average (its 12 weights): how far behind a steady walk it runs
+const FOLLOW_DELAY = (() => { let a = 0, b = 0; for (let i = 0; i < 12; i++) { const w = Math.exp(-i * .35); a += i * .35 * w; b += w; } return a / b; })();
+// a camera for a person walking with lakadSa (lakad.js): lakad is what it returned, so the shot knows where they are
+// and where they head at any time and stays pure in t. It is follow() with the offset turned by the heading, run its
+// own delay (.27 s at lag .35) ahead so the trail is centred on the walker: a steady walk holds the angle and the
+// distance exactly, while a start, a stop and the surge of each stride are eased over the lag window (the camera
+// starts easing about .27 s before they set off and settles after they stop). The heading is eased the same way over
+// about 2 x lag, so a corner swings the camera round with them in about a second, centred on the corner.
+// o: anggulo ('pahilis' | 'salubong' | 'sunod' | 'gilid' | 'paa' | 'taas'), size ('ms', as frame(): the distance),
+// panig (1: the camera on the walker's right, so across the frame they walk left to right; -1 the other side; for
+// pahilis, gilid, paa and taas), fov (38), lag (.35 s), lead (.12 of the width: room ahead as they cross the frame,
+// eased in after a start and out after a stop), street (4: guard(); 0 for indoors), roll, ap, maxblur. The face sits
+// at FACE_Y[size] on screen, the card's lean toward the camera allowed for. lakad.at's points are read as world
+// points: the walker's root sits in the scene, not in a moved group.
+export function lakadKuha(t, lakad, o = {}) {
+  const A = LAKAD_KUHA[o.anggulo ?? 'pahilis'];
+  if (!A) throw new Error(`lakadKuha: unknown anggulo '${o.anggulo}' (${Object.keys(LAKAD_KUHA).join(', ')})`);
+  const p = lakad.p, size = o.size ?? 'ms', fov = o.fov ?? 38, street = o.street ?? 4;
+  const lag = Math.max(1e-3, o.lag ?? .35), dl = FOLLOW_DELAY * lag;
+  const y0 = p.root.position.y, at = time => { const a = lakad.at(time); return V(a.x, y0, a.z); };
+  // the heading: an exponential average over 4 x 2 lag in .04 s steps, run its own mean delay ahead (with follow()'s
+  // 12 coarse samples a corner swung the camera .4 m a frame). A U-turn, where the headings cancel, takes the heading at t
+  const tau = 2 * lag, n = Math.ceil(4 * tau / .04), W = [];
+  let ws = 0, sw = 0, hx = 0, hz = 0;
+  for (let i = 0; i <= n; i++) { const s = i * 4 * tau / n, w = Math.exp(-s / tau); W.push([s, w]); ws += w; sw += s * w; }
+  for (const [s, w] of W) { const a = lakad.at(t + sw / ws - s).papunta; hx += Math.sin(a) * w; hz += Math.cos(a) * w; }
+  if (Math.hypot(hx, hz) < .05 * ws) { const a = lakad.at(t).papunta; hx = Math.sin(a); hz = Math.cos(a); }
+  const h = V(hx, 0, hz).normalize(), b = A.az * (A.panig && o.panig < 0 ? -1 : 1);
+  const g = h.clone().multiplyScalar(Math.cos(b)).addScaledVector(V(-h.z, 0, h.x), Math.sin(b));  // toward the camera
+  const d = sizeH(p, size) / (2 * tanH(fov)), y = typeof size === 'number' ? .42 : FACE_Y[size];
+  // the camera's offset from the feet: d from the face, the face leaned toward it (3 passes, as frame())
+  const now = at(t); let off = null;
+  for (let it = 0; it < 3; it++) {
+    const F = faceAt(p, now.clone(), off && now.clone().add(off)).sub(now);
+    const up = A.y != null ? A.y - F.y : d * Math.sin(A.el), across = Math.sqrt(Math.max(d * d * .1, d * d - up * up));
+    off = F.addScaledVector(g, across).add(V(0, up, 0));
+  }
+  const pos = follow(t + dl, at, { off, lag, fov, lead: 0 }).pos, eased = pos.clone().sub(off);
+  // the aim: the eased walker's face at y (as frame()), so the camera glides and the body's surge over each planted
+  // foot shows in the frame (aimed at the root itself the whole picture shook about 1 deg a step); then the lead, by
+  // how fast the eased point moves across the frame (its lead over the plain trail is about speed x dl)
+  const F = faceAt(p, eased.clone(), pos);
+  const f = F.clone().sub(pos).normalize(), r = f.clone().cross(UP).normalize(), u = r.clone().cross(f);
+  const Hd = 2 * tanH(fov) * F.distanceTo(pos), ahead = eased.sub(follow(t, at, { off: [0, 0, 0], lag, lead: 0 }).pos);
+  const lead = (o.lead ?? .12) * clamp(ahead.dot(r) / dl / .8, -1, 1);   // full from .8 m/s across
+  const look = F.clone().addScaledVector(u, -(.5 - y) * Hd).addScaledVector(r, lead * Hd * ASPECT);
+  let K = { pos, look, fov, roll: o.roll ?? 0, fp: faceAt(p, now.clone(), pos), ap: o.ap, maxblur: o.maxblur };
+  if (street) K = guard(K, street);
+  if (A.lampas) K = { ...K, look: K.look.clone().sub(K.pos).multiplyScalar(1 + A.lampas / K.look.distanceTo(K.pos)).add(K.pos) };
+  return K;
 }
 
 // a drone over the place: looks down at o.at (a point or a function of t) from o.h metres (15; keep it above the roofs,

@@ -16,11 +16,20 @@
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
+import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
 const IRIS = ['#4a230f', '#a5602a'];   // the 'kinang' eyes: brown, darker at the top
 const TAU = Math.PI * 2;
+const WALK_SWAY = .012;            // a walk's sideways sway at mid-stance, front and back views (body units)
+const WALK_HAWAK = .4;             // a hand holding a prop swings this much of the walk's arm swing
+// the three-quarter views (pahilis, pahilisLikod): the front or back drawing, turned
+const DIAG_LAPAD = .5;             // how far the torso and hips narrow from their front widths toward their side widths
+const DIAG_LINGON = .55;           // pahilis: the face turns this far toward the heading unless mukha.lingon says
+const DIAG_KATA = .01;             // a diagonal walk: the shoulder line shifts against the stance leg (body units)
+const DIAG_PISIL = .55;            // pahilis: the far half of the chest (toward the heading) squeezes to this, as it turns away
+const DIAG_SILIP = .28;            // pahilisLikod: the cheek's sliver, its widest (head radii)
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 // Blinks as measured on viral cartoon shorts: every 0.5 to 2.3 s, 4 frames (half, shut, shut, half), each person on a
 // rhythm of their own (seed). Depends only on t, so a render can start mid-shot. Returns 0 open, .5 half, 1 shut.
@@ -56,11 +65,6 @@ function shadow(c, path, x0, y0, w, h, k = .16) {
   c.beginPath(); c.ellipse(x0 + w * 1.05, y0 + h * .5, w * .55, h * .9, 0, 0, TAU); c.fill();
   c.restore();
 }
-function limbPts(ox, oy, side, a1, a2, l1, l2) {
-  const ex = ox + side * Math.sin(a1) * l1, ey = oy + Math.cos(a1) * l1;
-  const b = a1 + a2; const hx = ex + side * Math.sin(b) * l2, hy = ey + Math.cos(b) * l2;
-  return [[ox, oy], [ex, ey], [hx, hy], b];
-}
 // two-bone IK in limb space: the angles that put the end of a limb from (sx, sy) at (tx, ty)
 export function ik(side, sx, sy, tx, ty, l1, l2, bend = 1) {
   const dx = (tx - sx) * side, dy = ty - sy;
@@ -83,6 +87,8 @@ function bituin(c, x, y, r, fill) {
 // a point in body units for the hand (ikGilid: another point for the side view). A pose may be a function of t.
 // Marks only the check before the render reads (main.js window.suri): sakay (riding), higa (lying), lipad (flying) skip
 // its floating and sinking checks; yakap (hugging) its two-people-inside-each-other check. Add them to a pose of your own.
+// views: the views a pose draws well in, when not all five (a scene picks among these); the diagonals draw a standing
+// pose with its front angles and ik points on the narrower body
 export const POSES = {
   tayo: { arms: { L: [.13, -.1], R: [.13, -.1] }, legs: { L: [.05, 0], R: [.05, 0] } },
   baywang: { arms: { L: [.95, -2.15], R: [.95, -2.15] }, legs: { L: [.09, 0], R: [.09, 0] } },        // hands on hips
@@ -96,41 +102,23 @@ export const POSES = {
   dasal: { arms: { L: { ik: [.012, -.58] }, R: { ik: [-.012, -.58] } }, legs: { L: [.05, 0], R: [.05, 0] } },  // hands together
   hawakUlo: { arms: { L: { ik: [-.17, -.9] }, R: { ik: [.17, -.9] } }, legs: { L: [.1, 0], R: [.1, 0] } },      // hands on head
   kaway: t => ({ arms: { L: [.13, -.1], R: [2.55, .25 + Math.sin(t * 11) * .35] }, legs: { L: [.06, 0], R: [.06, 0] } }),
-  upo: { arms: { L: [.25, -.5], R: [.25, -.5] }, legs: { L: [1.45, -1.45], R: [1.45, -1.45] }, upo: true }, // sitting
-  sakay: { arms: { L: [1.15, -.25], R: [1.15, -.25] }, legs: { L: [1.2, -1.1], R: [1.25, -1.15] }, upo: true, sakay: true }, // riding (side view)
+  upo: { arms: { L: [.25, -.5], R: [.25, -.5] }, legs: { L: [1.45, -1.45], R: [1.45, -1.45] }, upo: true, views: ['harap', 'gilid', 'likod'] }, // sitting
+  sakay: { arms: { L: [1.15, -.25], R: [1.15, -.25] }, legs: { L: [1.2, -1.1], R: [1.25, -1.15] }, upo: true, sakay: true, views: ['gilid'] }, // riding (side view)
   // the Ifugao flood reel
   iyak: { arms: { L: { ik: [-.15, -.76], bend: -1 }, R: { ik: [.15, -.76] } }, legs: { L: [.05, 0], R: [.05, 0] } },     // hands at the face, crying
   tanaw: { arms: { L: [.13, -.1], R: { ik: [.17, -.93] } }, legs: { L: [.08, 0], R: [.08, 0] } },                       // shading the eyes
   tiyan: { arms: { L: { ik: [-.04, -.43] }, R: { ik: [.05, -.46] } }, legs: { L: [.05, 0], R: [.05, 0] } },              // hands on the belly
   lamig: { arms: { L: { ik: [.1, -.56] }, R: { ik: [-.1, -.6] } }, legs: { L: [.03, 0], R: [.03, 0] } },                 // hugging himself, cold
-  yakap: { arms: { L: [1.25, -.9], R: [1.35, -.75] }, legs: { L: [.1, 0], R: [-.05, 0] }, yakap: true },                 // hugging (side view)
-  luhod: { arms: { L: [.3, -.4], R: [.3, -.4] }, legs: { L: [.9, -2.2], R: [.9, -2.2] }, bob: .17 },                    // kneeling (side view)
+  yakap: { arms: { L: [1.25, -.9], R: [1.35, -.75] }, legs: { L: [.1, 0], R: [-.05, 0] }, yakap: true, views: ['gilid'] }, // hugging (side view)
+  luhod: { arms: { L: [.3, -.4], R: [.3, -.4] }, legs: { L: [.9, -2.2], R: [.9, -2.2] }, bob: .17, views: ['gilid'] },  // kneeling (side view)
   // the Efren reel (ang-ganti-ng-batang): clapping
   palakpak: t => { const a = Math.abs(Math.sin(t * 9)); return { arms: { L: { ik: [.012 - .075 * a, -.6] }, R: { ik: [-.012 + .075 * a, -.6] } }, legs: { L: [.06, 0], R: [.06, 0] } }; },
-  upoYakap: { arms: { L: { ik: [.08, -.42] }, R: { ik: [-.08, -.44] } }, legs: { L: [1.45, -1.45], R: [1.45, -1.45] }, upo: true }, // seated hugging the knees
+  upoYakap: { arms: { L: { ik: [.08, -.42] }, R: { ik: [-.08, -.44] } }, legs: { L: [1.45, -1.45], R: [1.45, -1.45] }, upo: true, views: ['harap', 'gilid', 'likod'] }, // seated hugging the knees
   // 2026-12-16: cradling a baby (hawak 'sanggol'), and a mob's shout with both arms up (torches: hawak + hawakKaliwa 'sulo')
   karga: { arms: { L: { ik: [.11, -.44], ikGilid: [.17, -.45] }, R: { ik: [-.07, -.53], ikGilid: [.13, -.54] } }, legs: { L: [.06, 0], R: [.06, 0] } },
   sigaw: t => { const a = Math.sin(t * 7.5); return { arms: { L: [2.62 + .1 * a, .22], R: [2.62 - .1 * a, .22] }, legs: { L: [.17, 0], R: [.17, 0] } }; },
 };
-// side view walk (gilid): p is the walk phase in radians (one stride per 2 PI), k 0..1 how hard
-export function lakad(p, k = 1) {
-  const s = Math.sin(p), c = Math.cos(p);
-  const leg = (s, c) => [.42 * s * k, -.85 * Math.max(0, c) * k];
-  return {
-    legs: { L: leg(s, c), R: leg(-s, -c) },
-    arms: { L: [-.45 * s * k, .3], R: [.45 * s * k, .3] },
-    bob: (1 - Math.cos(.42 * k * Math.max(Math.abs(s), 0))) * .33,
-  };
-}
-export function takbo(p, k = 1) {
-  const s = Math.sin(p), c = Math.cos(p);
-  const leg = (s, c) => [.72 * s * k, -1.5 * Math.max(0, c) * k - .2];
-  return {
-    legs: { L: leg(s, c), R: leg(-s, -c) },
-    arms: { L: [-.85 * s * k, 1.3], R: [.85 * s * k, 1.3] },
-    bob: (1 - Math.cos(.72 * k * Math.abs(s))) * .3 - .02 * Math.abs(c), lean: .12 * k,
-  };
-}
+export { lakad, takbo } from './lakad.js';
 
 // ---------- looks ----------
 // A few ready people. Spread one into tao() and override what differs: tao({ ...LOOKS.tindera, kulay: '#5a8fd6' }).
@@ -245,41 +233,90 @@ export function tao(look = {}) {
   // a point drawn on the canvas (in the current transform) as a point in the card's local space
   const toCard = (x, y) => { const m = c.getTransform(); const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f; return new THREE.Vector3((px - CW / 2) * L.taas / PXH, -(py - FOOT) * L.taas / PXH, 0); };
 
+  // the pose of a state: a name in POSES, a pose object or a function of t
+  const poseOf = s => {
+    const t = s.t || 0;
+    let pose = typeof s.pose === 'function' ? s.pose(t) : (typeof s.pose === 'string' ? POSES[s.pose] : s.pose) || POSES.tayo;
+    if (typeof pose === 'function') pose = pose(t);
+    return pose;
+  };
+  // the automatic view, on while state.papunta (the heading in the root's parent space) is set: the view and flip
+  // picked for the last camera. draw() uses it in place of state.view / state.flip, which keep what the caller gave
+  let pinili = null;
+
   // the card turns to the camera about the feet: around Y fully, and leans back toward a camera above, up to maxTilt
   root.userData.harap = camera => {
     const wp = root.getWorldPosition(new THREE.Vector3());
     const d = camera.position.clone().sub(wp);
     const yaw = Math.atan2(d.x, d.z), pitch = Math.atan2(d.y - L.taas * .5, Math.hypot(d.x, d.z));
     const parentQ = root.parent ? root.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+    if (state.papunta != null) piliAnyo(camera, wp, parentQ.clone());   // a copy: parentQ.invert() below changes it
     const want = new THREE.Quaternion().setFromEuler(new THREE.Euler(-clamp(pitch, 0, P.maxTilt), yaw, 0, 'YXZ'));
     card.quaternion.copy(parentQ.invert().multiply(want));
   };
+  // the camera's ground vector and its look, turned into the parent's space (minus the parent's world yaw), against
+  // the heading pick the view among the pose's views (lakad.js piliView); harap and likod keep the caller's flip.
+  // Only a pick that differs from the last drawing redraws, so two cameras in one frame each get their own drawing
+  function piliAnyo(camera, wp, parentQ) {
+    const yaw = new THREE.Euler().setFromQuaternion(parentQ, 'YXZ').y, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const saParent = v => [v.x * cy - v.z * sy, v.x * sy + v.z * cy];
+    const saKamera = saParent(camera.getWorldPosition(new THREE.Vector3()).sub(wp));
+    const tingin = saParent(camera.getWorldDirection(new THREE.Vector3()));
+    pinili = piliView(state.papunta, saKamera, { views: poseOf(state).views, flip: state.flip || 1, tingin });
+    if (pinili.view !== P.anyo.view || pinili.flip !== P.anyo.flip) draw();
+  }
 
   // ---- drawing ----
   function draw() {
     const s = state, t = s.t || 0;
-    let pose = typeof s.pose === 'function' ? s.pose(t) : (typeof s.pose === 'string' ? POSES[s.pose] : s.pose) || POSES.tayo;
-    if (typeof pose === 'function') pose = pose(t);
-    const view = s.view;                         // 'harap' front, 'gilid' side (facing its right), 'likod' back
-    // for the check (window.suri): what is drawn; alpha < .5 is unseen; likod: a back view (also a three-quarter back,
-    // 'pahilisLikod'), whose face checks are skipped
+    const pose = poseOf(s);
+    // 'harap' front, 'pahilis' three-quarter front, 'gilid' side (facing its right), 'pahilisLikod' three-quarter back,
+    // 'likod' back. The two diagonals take the front or the back drawing, narrowed and turned toward the card's right.
+    // With papunta set, the automatic pick's view and flip (once harap(camera) has picked)
+    const auto = s.papunta != null && pinili;
+    const view = auto ? pinili.view : s.view, flip = auto ? pinili.flip : s.flip;
+    P.anyo = { view, flip: flip || 1 };
+    // for the check (window.suri): what is drawn (with papunta, the picked view); alpha < .5 is unseen; likod: a back
+    // view (also a three-quarter back, 'pahilisLikod'), whose face checks are skipped
     P.pose = pose; P.view = view; P.alpha = s.alpha ?? 1; P.likod = view === 'likod' || view === 'pahilisLikod';
-    const side = view === 'gilid', back = view === 'likod';
-    const turn = side ? 1 : clamp(s.mukha?.lingon ?? 0, -1, 1);
+    const side = view === 'gilid', diag = view === 'pahilis' || view === 'pahilisLikod', back = view === 'likod' || view === 'pahilisLikod';
+    const psi = PSI[view] ?? 0;                    // the view's angle from the walk: 0 harap, PI/2 gilid, PI likod
+    const cosP = Math.abs(Math.cos(psi));          // how much of the body's width the view sees: 1 front and back
+    // a walk (lakad, takbo) seen from any view but the side: its limb angles are front-to-back swings, projected by
+    // psi (walkLimb), and its forward lean shows only as much as the view is side-on. gilid keeps limbPts as it was.
+    const walk = !!pose.lakad && !side;
+    const turn = side ? 1 : clamp(s.mukha?.lingon ?? (view === 'pahilis' ? DIAG_LINGON : 0), -1, 1);
     P.ilawPunto = null;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, CW, CH);
     c.save();
-    c.translate(CW / 2, FOOT); c.scale(PXH * (s.flip || 1), PXH);
+    c.translate(CW / 2, FOOT); c.scale(PXH * (flip || 1), PXH);
     if (s.alpha != null) c.globalAlpha = s.alpha;
     const seat = pose.upo ? .2 : 0;                // a seated body drops by about a thigh
-    c.translate(0, (pose.bob || 0) + (s.bob || 0) + seat);
-    c.rotate((pose.lean || 0) + (s.lean || 0) + (old ? .05 : 0));
+    const bob = pose.bobSa?.[view] ?? (pose.bob || 0);   // a lakadSa walk caps its bob per view (lakad.js bobSagad)
+    c.translate(0, bob + (s.bob || 0) + seat);
+    const poseLean = walk ? (pose.lean || 0) * Math.sin(psi) : (pose.lean || 0);
+    c.rotate(poseLean + (s.lean || 0) + (old ? .05 : 0));
     const BT = c.getTransform();                   // the body's transform, for the shadow's eyes below
     const legs = pose.legs || POSES.tayo.legs, arms = pose.arms || POSES.tayo.arms;
-    const tw = (side ? .2 : .27) * wide * (kid ? .95 : 1), hw = (side ? .18 : .235) * wide;
+    // in a projected walk the hips and shoulders sway over the stance foot (R while its knee is the straighter one),
+    // most at mid-stance and none with both feet down; the head stays put and the feet stay where they stand. A diagonal
+    // sees the sway by cosP, and its shoulder line also turns against the hips, away from the stance leg (kata)
+    const tindig = walk ? clamp((legs.R[1] - legs.L[1]) / (ISTILO[pose.istilo] || ISTILO.karaniwan).tuhod, -1, 1) : 0;
+    const sway = walk ? tindig * WALK_SWAY * cosP : 0, kata = walk && diag ? -tindig * DIAG_KATA : 0;
+    const twH = .27 * wide * (kid ? .95 : 1);      // the front width: the diagonals narrow from it
+    const tw = (side ? .2 : diag ? .27 - .07 * DIAG_LAPAD : .27) * wide * (kid ? .95 : 1), hw = (side ? .18 : diag ? .235 - .055 * DIAG_LAPAD : .235) * wide;
+    // gitna: the clothes' middle line. A diagonal moves it by the narrowing: the front's details (buttons, pins, text)
+    // toward the heading in pahilis, the back's away from it in pahilisLikod
+    const gitna = view === 'pahilis' ? twH - tw : view === 'pahilisLikod' ? tw - twH : 0;
+    // a point u across the front of the clothes (front-view x) as pahilis sees it: off the middle line, and squeezed on
+    // the far half, which turns away (so a pin or a pocket there stays clear of the near arm); any other view: u
+    const saHarap = u => view === 'pahilis' ? gitna + u * (u > 0 ? DIAG_PISIL : 1) : u;
+    // draws fn squeezed sideways about x when x lies on pahilis's far half; anywhere else just draws it
+    const pisil = (x, fn) => { if (view !== 'pahilis' || x <= gitna) { fn(); return; } c.save(); c.translate(x, 0); c.scale(DIAG_PISIL, 1); c.translate(-x, 0); fn(); c.restore(); };
     const dress = L.damit === 'duster' || L.damit === 'bestida' || LONG;
-    // the legs as points first: a long skirt ends just above the feet
-    const legOrder = side ? [['R', .6], ['L', 1]] : [['L', 1], ['R', 1]];
+    // the legs as points first: a long skirt ends just above the feet. The diagonals draw the far leg first, dimmed, as
+    // the side view does: R in pahilis (the near side is L, -x), L in pahilisLikod (the near side is R, +x)
+    const legOrder = view === 'pahilisLikod' ? [['L', .6], ['R', 1]] : side || diag ? [['R', .6], ['L', 1]] : [['L', 1], ['R', 1]];
     const hipX = k => side ? 0 : (k === 'L' ? -1 : 1) * (BUT ? .05 : .065) * wide;
     const legPts = legOrder.map(([k, dim]) => {
       const sd = side ? 1 : (k === 'L' ? -1 : 1);
@@ -287,7 +324,16 @@ export function tao(look = {}) {
       if (pose.upo && !side) { a1 = .12; a2 = 0; }        // seen from the front, the thighs come toward us: short
       const th = TH - (BUT ? .03 : 0);                     // a bean's legs start a little lower, inside its round bottom
       const l1 = pose.upo && !side ? th * .35 : th;
-      return [limbPts(hipX(k), HIP + (BUT ? .03 : 0), sd, a1, a2, l1, SH), sd, dim, k];
+      if (walk) {                                          // splayed as tayo stands; the hip swayed, the foot not
+        // the road hides anything drawn below the card's ground line (a forward foot pushed down vanishes into it), so
+        // in the legs the depth cue only ever lifts a point: the far foot rises, the near one keeps to the ground
+        const hy = HIP + (BUT ? .03 : 0), flat = walkLimb(hipX(k), hy, a1, a2, l1, SH, psi);
+        const cue = walkLimb(hipX(k), hy, a1, a2, l1, SH, psi, WALK_KALIM), [o1, o2] = POSES.tayo.legs[k];
+        const [h, n, f, b] = palabas([0, 1, 2].map(i => [flat[i][0], Math.min(flat[i][1], cue[i][1])]).concat(flat[3]), sd, o1, o1 + o2);
+        return [[[h[0] + sway, h[1]], [n[0] + sway * SH / (l1 + SH), n[1]], f, b], sd, dim, k];
+      }
+      // a diagonal sees the hips closer together (by cosP, as a walk's projection does), the leg angles as in front
+      return [limbPts(diag ? hipX(k) * cosP : hipX(k), HIP + (BUT ? .03 : 0), sd, a1, a2, l1, SH), sd, dim, k];
     });
     const footY = Math.max(...legPts.map(([p]) => p[2][1]));
     const hem = LONG ? (pose.upo && side ? HIP + .1 : footY - (pose.upo ? .03 : .035)) : pose.upo ? HIP + .1 : L.damit === 'bestida' ? -.08 : -.17;   // seated, a dress ends on the lap
@@ -301,13 +347,17 @@ export function tao(look = {}) {
     if (!side && !back && (L.buhok === 'mahaba')) hairBack(true);
     if (!back) behind();
     for (const [p, sd, dim, k] of legPts) drawLeg(p, sd, dim, k);
+    if (sway) c.translate(sway, 0);                // the body sways from here to the head
+    // a diagonal walk's shoulder turn: a shear about the hip line, kata at the shoulders and none at the hips
+    const kh = kata / (SY - HIP);
+    if (kata) c.transform(1, 0, kh, 1, -kh * HIP, 0);
     // torso
     const torso = () => {
       c.beginPath();
       if (BUT) { bean(); return; }
       if (dress) {
         const flare = pose.upo ? hw / 2 + (LONG ? .08 : .04) : L.damit === 'sotana' ? hw / 2 + .05 : L.damit === 'terno' ? .27 : L.damit === 'bestida' ? (BIL ? .25 : .29) : (BIL ? .25 : .3);
-        const fx = flare * wide * (side ? .8 : 1);
+        const fx = flare * wide * (side ? .8 : diag ? .9 : 1);
         c.moveTo(-tw / 2, SY + .02); c.quadraticCurveTo(-tw / 2, SY - .02, -tw / 2 + .05, SY - .02);
         c.lineTo(tw / 2 - .05, SY - .02); c.quadraticCurveTo(tw / 2, SY - .02, tw / 2, SY + .02);
         c.lineTo(fx, hem); hemLine(fx, -fx, hem);
@@ -332,7 +382,7 @@ export function tao(look = {}) {
         c.bezierCurveTo(-wm * .66, y1, -wm * 1.03, y0 + h * .93, -wm, y0 + h * .6);
         c.bezierCurveTo(-wm * .93, y0 + h * .2, -wt * 1.3, y0, 0, y0);
       } else {
-        const wb = (pose.upo ? hw / 2 + .07 : L.damit === 'sotana' ? hw / 2 + .06 : L.damit === 'terno' ? .25 : .21) * wide * (side ? .8 : 1);
+        const wb = (pose.upo ? hw / 2 + .07 : L.damit === 'sotana' ? hw / 2 + .06 : L.damit === 'terno' ? .25 : .21) * wide * (side ? .8 : diag ? .9 : 1);
         c.bezierCurveTo(wt * 1.25, y0, wm, y0 + h * .16, (wm + wb) / 2, y0 + h * .5);
         c.bezierCurveTo(wb, y0 + h * .82, wb, y1 - .03, wb * .86, y1);
         hemLine(wb * .86, -wb * .86, y1);
@@ -341,7 +391,11 @@ export function tao(look = {}) {
       }
       c.closePath();
     }
-    const farArm = side ? ['L'] : [];
+    // the far arm goes behind the torso, dimmed: L in gilid and pahilisLikod, R in pahilis (its face turns toward +x,
+    // so -x is its near side). pahilis keeps R in front when it holds a prop (at full strength, so the prop shows), and
+    // in front but dimmed when its hand is placed on the body (an IK arm: arms crossed, praying, a hand on the belly)
+    const pahilis = view === 'pahilis', farHawak = pahilis && !!state.hawak, farSaHarap = pahilis && !farHawak && !!arms.R?.ik;
+    const farArm = side || view === 'pahilisLikod' ? ['L'] : pahilis && !farHawak && !farSaHarap ? ['R'] : [];
     for (const k of farArm) drawArm(k, arms, side, .62);
     const skirted = L.ibaba === 'palda' || L.ibaba === 'tapis' || L.ibaba === 'saya';
     if (!dress && !skirted && !BUT) hipsBand();
@@ -351,14 +405,17 @@ export function tao(look = {}) {
     if (L.ibaba === 'bahag') bahag();
     clothesDetail();
     over();
-    if (L.apron && BIL && back) { for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * tw * .45, HIP - .06); c.lineTo(0, HIP - .055); c.lineWidth = .009; c.strokeStyle = shade(L.apron, -.15); c.stroke(); } for (const [a, l] of [[.5, .05], [2.6, .05], [1.3, .07], [1.8, .07]]) { c.beginPath(); c.moveTo(0, HIP - .055); c.lineTo(Math.cos(a) * l * .5, HIP - .055 + Math.sin(a) * l); c.lineWidth = .008; c.stroke(); } }
-    else if (L.apron) { const a = () => { c.beginPath(); c.roundRect(-tw * .36, SY + .1, tw * .72, (dress ? hem : HIP + .1) - SY - .1, .03); }; a(); fs(c, L.apron, LW); }
+    if (L.apron && BIL && back) { for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * tw * .45, HIP - .06); c.lineTo(gitna, HIP - .055); c.lineWidth = .009; c.strokeStyle = shade(L.apron, -.15); c.stroke(); } for (const [a, l] of [[.5, .05], [2.6, .05], [1.3, .07], [1.8, .07]]) { c.beginPath(); c.moveTo(gitna, HIP - .055); c.lineTo(gitna + Math.cos(a) * l * .5, HIP - .055 + Math.sin(a) * l); c.lineWidth = .008; c.stroke(); } }
+    else if (L.apron) { const a = () => { c.beginPath(); c.roundRect(gitna - tw * .36, SY + .1, tw * .72, (dress ? hem : HIP + .1) - SY - .1, .03); }; a(); fs(c, L.apron, LW); }
     if (L.tuwalya && !back) { const x0 = BUT ? -tw * .42 : -tw / 2; c.beginPath(); c.moveTo(x0 - .01, SY - .02); c.quadraticCurveTo(x0 + .06, SY - .05, x0 + .1, SY - .01); c.lineTo(x0 + .08, SY + .16); c.lineTo(x0 - .02, SY + .15); c.closePath(); fs(c, '#f7f4ee', LW); }
     if (!back && (s.hawak === 'sanggol' || s.hawakKaliwa === 'sanggol')) sanggol();
     // arms
-    const nearArms = side ? ['R'] : ['L', 'R'];
+    if (farSaHarap) drawArm('R', arms, side, .62);
+    const nearArms = side || view === 'pahilisLikod' ? ['R'] : pahilis ? (farHawak ? ['R', 'L'] : ['L']) : ['L', 'R'];
     for (const k of nearArms) drawArm(k, arms, side, 1);
     afterArms();
+    if (kata) c.transform(1, 0, -kh, 1, kh * HIP, 0);
+    if (sway) c.translate(-sway, 0);               // the head does not sway
     // head
     drawHead(view, turn, t);
     c.restore();
@@ -410,9 +467,9 @@ export function tao(look = {}) {
         c.lineCap = 'round';
       }
       // foot: slipper or shoe
-      const [fx, fy] = p[2]; const fwd = side ? 1 : sd * .35;
+      const [fx, fy] = p[2]; const fwd = side ? 1 : diag ? .7 + sd * .1 : sd * .35;
       if (BIL) {                // small, dark and rounded
-        const fl = side ? .05 : .035, fw = .02;
+        const fl = side ? .05 : diag ? .043 : .035, fw = .02;
         if (L.sapatos) { ell(c, fx + fwd * .02, fy + .008, fl, fw); fs(c, tone(L.kulaySapatos || '#2e2933'), LLW); ell(c, fx + fwd * .028, fy + .001, fl * .35, fw * .3); c.fillStyle = 'rgba(255,255,255,.28)'; c.fill(); }
         else if (L.yapak) { ell(c, fx + fwd * .018, fy + .007, fl * .9, fw * .85); fs(c, tone(skin), LLW); }
         else {
@@ -423,7 +480,7 @@ export function tao(look = {}) {
         }
         return;
       }
-      const fl = side ? .075 : .05;
+      const fl = side ? .075 : diag ? .063 : .05;
       if (L.sapatos) { ell(c, fx + fwd * .025, fy + .012, fl, .028); fs(c, tone(L.kulaySapatos || '#3a3036'), LW); }
       else if (L.yapak) { ell(c, fx + fwd * .022, fy + .01, fl * .95, .02); fs(c, tone(skin), LW); }
       else {
@@ -435,7 +492,7 @@ export function tao(look = {}) {
     }
     function bahag() {
       // the loincloth: a woven band round the hips and a flap hanging in front (and one behind in side view)
-      const col = L.kulayIbaba, fx = side ? .03 : 0;
+      const col = L.kulayIbaba, fx = side ? .03 : gitna;
       const band = () => { c.beginPath(); c.roundRect(-hw / 2 - .012, HIP - .035, hw + .024, .07, .02); };
       band(); fs(c, col); stripes(band, col, HIP - .035, .07); band(); fs(c, null, LW);
       const flap = (x, w, l) => () => { c.beginPath(); c.moveTo(x - w / 2, HIP + .02); c.lineTo(x + w / 2, HIP + .02); c.lineTo(x + w / 2 * 1.05, HIP + l); c.lineTo(x - w / 2 * 1.05, HIP + l); c.closePath(); };
@@ -529,6 +586,7 @@ export function tao(look = {}) {
         }
       } else if (d === 'tsaleko') {       // a site engineer's safety vest over the shirt: orange panels, silver reflective bands
         const bot = dress ? hem : HIP + .06, open = side ? 0 : .045;
+        if (gitna && !back) c.translate(gitna, 0);       // (the clip is already set; restored below)
         c.fillStyle = '#f07a1f';
         if (side) c.fillRect(-.4, SY - .04, .8, bot - SY + .05);
         else { c.fillRect(-.4, SY - .04, .4 - open, bot - SY + .05); c.fillRect(open, SY - .04, .4 - open, bot - SY + .05); }
@@ -538,47 +596,53 @@ export function tao(look = {}) {
       } else if (d === 'banda') {         // reflective bands across a work shirt: silver with a thin dark edge
         for (const y of [SY + .15, SY + .23]) { c.fillStyle = '#5d5a62'; c.fillRect(-.4, y - .004, .8, .034); c.fillStyle = '#e8eef2'; c.fillRect(-.4, y, .8, .026); }
       } else if (d === 'tuldok') { c.fillStyle = shade(L.kulay, .5); for (let i = 0; i < 6; i++) for (let j = 0; j < 9; j++) { ell(c, -.2 + i * .08 + (j % 2) * .04, SY + j * .05, .012, .012); c.fill(); } }
-      else if (d === 'numero' && !side && view !== 'likod') {
+      else if (d === 'numero' && !side && !back) {
         c.font = `900 ${.11}px Cap, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = shade(L.kulay, .7);
-        c.save(); c.scale(1, 1); c.fillText(L.numero ?? '23', 0, SY + .14); c.restore();
+        const txt = L.numero ?? '23';
+        c.save(); c.scale(1, 1);
+        if (view === 'pahilis') {      // the far half turns away: the number narrows toward it, its near edge kept (as saHarap)
+          const m = c.measureText(txt).width / 2, k = (1 + DIAG_PISIL) / 2;
+          c.translate(gitna - m * (1 - k), 0); c.scale(k, 1); sulatTuwid(txt, 0, SY + .14);
+        } else sulatTuwid(txt, gitna, SY + .14);
+        c.restore();
       }
       c.restore();
     }
     function clothesDetail() {
-      if (view === 'likod') return;
+      if (back) return;
       c.lineWidth = LW * .8; c.strokeStyle = INK;
       if (L.damit === 'polo' || L.damit === 'barong' || L.damit === 'uniporme') {        // collar and buttons
-        const cx = side ? .04 : 0;
-        c.beginPath(); c.moveTo(cx - .06, SY - .02); c.lineTo(cx, SY + .05); c.lineTo(cx + .06, SY - .02); c.stroke();
+        const cx = side ? .04 : gitna, X = u => side ? cx + u : saHarap(u);
+        c.beginPath(); c.moveTo(X(-.06), SY - .02); c.lineTo(cx, SY + .05); c.lineTo(X(.06), SY - .02); c.stroke();
         for (let i = 0; i < 3; i++) { ell(c, cx, SY + .09 + i * .06, .007, .007); fs(c, INK); }
-        if (L.damit === 'barong') { c.strokeStyle = shade(L.kulay, -.18); c.lineWidth = .006; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(cx + i * .025, SY + .05); c.lineTo(cx + i * .03, HIP - .02); c.stroke(); } }
-        if (L.damit === 'uniporme' && !BUT) { c.strokeStyle = shade(L.kulay, -.25); c.lineWidth = .005; c.beginPath(); c.moveTo(cx - .045, SY + .05); c.lineTo(cx - .045, HIP + .04); c.moveTo(cx + .045, SY + .05); c.lineTo(cx + .045, HIP + .04); c.stroke(); }   // pressed creases
-      } else if (L.damit === 'blusa') { c.beginPath(); c.arc(side ? .03 : 0, SY - .02, .05, .3, Math.PI - .3); c.stroke(); }
-      else if (L.damit === 'wala') { c.strokeStyle = 'rgba(60,30,20,.45)'; c.lineWidth = .005; c.beginPath(); c.moveTo(-.07, SY + .12); c.quadraticCurveTo(-.035, SY + .14, -.005, SY + .12); c.moveTo(.005, SY + .12); c.quadraticCurveTo(.035, SY + .14, .07, SY + .12); c.stroke(); ell(c, side ? .05 : 0, HIP - .07, .006, .008); c.fillStyle = 'rgba(60,30,20,.5)'; c.fill(); }
-      else if (L.damit === 'jacket') { c.beginPath(); c.moveTo(side ? .05 : 0, SY); c.lineTo(side ? .05 : 0, HIP + .05); c.stroke(); }
+        if (L.damit === 'barong') { c.strokeStyle = shade(L.kulay, -.18); c.lineWidth = .006; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(X(i * .025), SY + .05); c.lineTo(X(i * .03), HIP - .02); c.stroke(); } }
+        if (L.damit === 'uniporme' && !BUT) { c.strokeStyle = shade(L.kulay, -.25); c.lineWidth = .005; c.beginPath(); c.moveTo(X(-.045), SY + .05); c.lineTo(X(-.045), HIP + .04); c.moveTo(X(.045), SY + .05); c.lineTo(X(.045), HIP + .04); c.stroke(); }   // pressed creases
+      } else if (L.damit === 'blusa') { c.beginPath(); c.arc(side ? .03 : gitna, SY - .02, .05, .3, Math.PI - .3); c.stroke(); }
+      else if (L.damit === 'wala') { const X = saHarap; c.strokeStyle = 'rgba(60,30,20,.45)'; c.lineWidth = .005; c.beginPath(); c.moveTo(X(-.07), SY + .12); c.quadraticCurveTo(X(-.035), SY + .14, X(-.005), SY + .12); c.moveTo(X(.005), SY + .12); c.quadraticCurveTo(X(.035), SY + .14, X(.07), SY + .12); c.stroke(); ell(c, side ? .05 : gitna, HIP - .07, .006, .008); c.fillStyle = 'rgba(60,30,20,.5)'; c.fill(); }
+      else if (L.damit === 'jacket') { c.beginPath(); c.moveTo(side ? .05 : gitna, SY); c.lineTo(side ? .05 : gitna, HIP + .05); c.stroke(); }
       else if (L.damit === 'sando') {
         if (!BUT) { c.fillStyle = skin; c.beginPath(); c.moveTo(-tw / 2 + .02, SY - .025); c.quadraticCurveTo(-tw / 2 + .035, SY + .07, -tw / 2 - .002, SY + .1); c.lineTo(-tw / 2 - .002, SY - .025); c.fill(); c.beginPath(); c.moveTo(tw / 2 - .02, SY - .025); c.quadraticCurveTo(tw / 2 - .035, SY + .07, tw / 2 + .002, SY + .1); c.lineTo(tw / 2 + .002, SY - .025); c.fill(); }
-        c.beginPath(); c.arc(0, SY - .03, .06, .2, Math.PI - .2); c.fillStyle = skin; c.fill(); c.stroke();
+        c.beginPath(); c.arc(gitna, SY - .03, .06, .2, Math.PI - .2); c.fillStyle = skin; c.fill(); c.stroke();
       }
       else if (L.damit === 'kamisa') {     // camisa de chino: a band collar, a button placket down the front
-        const cx = side ? .05 : 0;
+        const cx = side ? .05 : gitna;
         c.beginPath(); c.arc(cx, SY - .035, .05, .3, Math.PI - .3); c.stroke();
         c.beginPath(); c.roundRect(cx - .013, SY + .01, .026, (dress ? .2 : HIP + .05 - SY - .01), .006); fs(c, shade(L.kulay, .25), LW * .55);
         for (let i = 0; i < 4; i++) { ell(c, cx, SY + .045 + i * .065, .0065, .0065); fs(c, shade(L.kulay, -.45)); }
       } else if (L.damit === 'baro') {     // the old-time blouse: a wide round neck with small embroidered flowers
-        const cx = side ? .04 : 0;
+        const cx = side ? .04 : gitna;
         c.beginPath(); c.arc(cx, SY - .04, .075, .25, Math.PI - .25); c.stroke();
         for (let i = 0; i < 7; i++) { const a = .35 + i * (Math.PI - .7) / 6; ell(c, cx + Math.cos(a) * .088, SY - .04 + Math.sin(a) * .088, .008, .008); c.fillStyle = i % 2 ? '#d9577a' : '#7fb06a'; c.fill(); }
       } else if (L.damit === 'sotana') {   // the cassock: a column of buttons; a priest's white collar tab, a nun's white collar
-        const cx = side ? .05 : 0;
+        const cx = side ? .05 : gitna;
         for (let y = SY + .04; y < Math.min(hem - .06, HIP + .25); y += .04) { ell(c, cx, y, .006, .006); c.fillStyle = shade(L.kulay, .3); c.fill(); }
         if (L.sombrero === 'belo') { c.beginPath(); c.moveTo(cx - .085, SY - .025); c.quadraticCurveTo(cx, SY + .09, cx + .085, SY - .025); c.closePath(); fs(c, '#f6f4ee', LW * .6); }
         else { c.beginPath(); c.roundRect(cx - .014, SY - .005, .028, .03, .005); fs(c, '#f6f4ee', LW * .5); }
       } else if (L.damit === 'terno') {    // the gown: a sash of the same cloth, a brooch
-        c.beginPath(); c.arc(side ? .03 : 0, SY - .035, .06, .3, Math.PI - .3); c.stroke();
-        ell(c, side ? .05 : 0, HIP - .02, .016, .012); fs(c, '#ecbd52', LW * .5);
+        c.beginPath(); c.arc(side ? .03 : gitna, SY - .035, .06, .3, Math.PI - .3); c.stroke();
+        ell(c, side ? .05 : gitna, HIP - .02, .016, .012); fs(c, '#ecbd52', LW * .5);
       } else if (L.damit === 'coat') { /* the coat goes on in over() */ }
-      else { c.beginPath(); c.arc(side ? .03 : 0, SY - .03, .045, .25, Math.PI - .25); c.stroke(); }
+      else { c.beginPath(); c.arc(side ? .03 : gitna, SY - .03, .045, .25, Math.PI - .25); c.stroke(); }
     }
     // over the clothes: a coat, a vest, beads, a stethoscope, a tie or a bow, a name pin, a badge, printed letters,
     // a neckerchief, a backpack's straps
@@ -601,10 +665,10 @@ export function tao(look = {}) {
       const fur = '#f7f4ee';
       c.save(); torso(); c.clip();
       c.fillStyle = fur; c.fillRect(-1, HIP + .02, 2, .06);
-      if (!back) { if (side) c.fillRect(.045, SY - .04, .035, HIP - SY + .12); else c.fillRect(-.02, SY - .04, .04, HIP - SY + .12); }
+      if (!back) { if (side) c.fillRect(.045, SY - .04, .035, HIP - SY + .12); else c.fillRect(gitna - .02, SY - .04, .04, HIP - SY + .12); }
       c.fillStyle = '#1d1a20'; c.fillRect(-1, HIP - .055, 2, .055);
       c.restore(); torso(); fs(c, null, LW);
-      if (!back) { const bx = side ? .06 : 0; c.beginPath(); c.roundRect(bx - .032, HIP - .062, .064, .07, .01); c.lineWidth = .011; c.strokeStyle = '#ecbd52'; c.stroke(); }
+      if (!back) { const bx = side ? .06 : gitna; c.beginPath(); c.roundRect(bx - .032, HIP - .062, .064, .07, .01); c.lineWidth = .011; c.strokeStyle = '#ecbd52'; c.stroke(); }
     }
     function coat() {
       const h = pose.upo ? HIP + .08 : HIP + .16;
@@ -612,17 +676,17 @@ export function tao(look = {}) {
       if (BUT) { c.save(); torso(); c.clip(); c.fillStyle = COAT; c.fillRect(-1, -2, 2, 3); c.restore(); torso(); fs(c, null, LW); }
       else { shape(); fs(c, COAT); shadow(c, shape, -tw / 2, SY, tw, h - SY, .12); shape(); fs(c, null, LW); }
       c.lineWidth = LW * .6; c.strokeStyle = INK;
-      if (back) { c.beginPath(); c.moveTo(0, SY + .05); c.lineTo(0, h); c.stroke(); return; }
-      const cx = side ? .05 : 0;
+      if (back) { c.beginPath(); c.moveTo(gitna, SY + .05); c.lineTo(gitna, h); c.stroke(); return; }
+      const cx = side ? .05 : gitna;
       if (!side) {
         const v = () => { c.beginPath(); c.moveTo(cx - .06, SY - .028); c.lineTo(cx + .06, SY - .028); c.lineTo(cx + .008, SY + .17); c.lineTo(cx - .008, SY + .17); c.closePath(); };
         v(); fs(c, L.kulay); v(); fs(c, null, LW * .6);
         c.beginPath(); c.moveTo(cx - .06, SY - .02); c.lineTo(cx - .03, SY + .06); c.lineTo(cx - .008, SY + .17); c.moveTo(cx + .06, SY - .02); c.lineTo(cx + .03, SY + .06); c.lineTo(cx + .008, SY + .17); c.stroke();
         c.beginPath(); c.moveTo(cx, SY + .17); c.lineTo(cx, BUT ? HIP + .06 : h); c.stroke();
         for (let i = 0; i < 2; i++) { ell(c, cx + .012, SY + .21 + i * .06, .006, .006); fs(c, '#c9c9c4', LW * .4); }
-        const px = cx - tw * .27, py = SY + .1; c.beginPath(); c.rect(px - .028, py, .056, .045); c.stroke();      // a breast pocket with a pen
+        const px = saHarap(-tw * .27), py = SY + .1; c.beginPath(); c.rect(px - .028, py, .056, .045); c.stroke();      // a breast pocket with a pen
         c.beginPath(); c.roundRect(px + .008, py - .022, .009, .04, .003); fs(c, '#2f6db3', LW * .4);
-        if (!BUT) for (const sx of [-1, 1]) { c.beginPath(); c.rect(cx + sx * tw * .28 - .03, HIP + .02, .06, .05); c.stroke(); }
+        if (!BUT) for (const sx of [-1, 1]) { const x = saHarap(sx * tw * .28); pisil(x, () => { c.beginPath(); c.rect(x - .03, HIP + .02, .06, .05); c.stroke(); }); }
       } else { c.beginPath(); c.moveTo(cx + .02, SY); c.lineTo(cx + .03, SY + .08); c.lineTo(cx + .035, h); c.stroke(); }
     }
     function vest() {
@@ -630,88 +694,95 @@ export function tao(look = {}) {
       c.save(); torso(); c.clip(); c.fillStyle = col;
       if (back) c.fillRect(-1, SY - .1, 2, 1);
       else if (side) c.fillRect(-1, SY - .1, 1.065, 1);
-      else for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 1, SY - .1); c.lineTo(sx * (o + .03), SY - .1); c.lineTo(sx * o, SY + .1); c.lineTo(sx * o, 1); c.lineTo(sx * 1, 1); c.closePath(); c.fill(); }
+      else for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(saHarap(sx * 1), SY - .1); c.lineTo(saHarap(sx * (o + .03)), SY - .1); c.lineTo(saHarap(sx * o), SY + .1); c.lineTo(saHarap(sx * o), 1); c.lineTo(saHarap(sx * 1), 1); c.closePath(); c.fill(); }
       c.restore();
       shadow(c, torso, -tw / 2, SY - .03, tw, (dress ? hem : HIP) - SY, .1);
       c.lineWidth = LW * .7; c.strokeStyle = INK;
-      if (!back && !side) { c.beginPath(); c.moveTo(-o - .03, SY - .03); c.lineTo(-o, SY + .1); c.lineTo(-o, HIP + .06); c.moveTo(o + .03, SY - .03); c.lineTo(o, SY + .1); c.lineTo(o, HIP + .06); c.stroke(); for (let i = 0; i < 3; i++) { ell(c, -o - .014, SY + .14 + i * .055, .006, .006); fs(c, shade(col, .35)); } }
+      if (!back && !side) { const X = saHarap; c.beginPath(); c.moveTo(X(-o - .03), SY - .03); c.lineTo(X(-o), SY + .1); c.lineTo(X(-o), HIP + .06); c.moveTo(X(o + .03), SY - .03); c.lineTo(X(o), SY + .1); c.lineTo(X(o), HIP + .06); c.stroke(); for (let i = 0; i < 3; i++) { ell(c, X(-o - .014), SY + .14 + i * .055, .006, .006); fs(c, shade(col, .35)); } }
       if (side) { c.beginPath(); c.moveTo(.065, SY - .02); c.lineTo(.065, HIP + .06); c.stroke(); }
       torso(); fs(c, null, LW);
     }
     function beads() {
-      const col = L.kwintas, n = 15, cx = side ? .04 : 0, w = side ? .05 : tw * .3;
-      for (let i = 0; i < n; i++) { const a = Math.PI * (.1 + .8 * i / (n - 1)); ell(c, cx - Math.cos(a) * w, SY + .005 + Math.sin(a) * .085, .0095, .0095); fs(c, i % 3 === 1 ? shade(col, .45) : col, LW * .4); }
+      const col = L.kwintas, n = 15, cx = side ? .04 : gitna, w = side ? .05 : tw * .3;
+      for (let i = 0; i < n; i++) { const a = Math.PI * (.1 + .8 * i / (n - 1)); ell(c, side ? cx - Math.cos(a) * w : saHarap(-Math.cos(a) * w), SY + .005 + Math.sin(a) * .085, .0095, .0095); fs(c, i % 3 === 1 ? shade(col, .45) : col, LW * .4); }
       if (lum(col) < .6) { c.beginPath(); c.moveTo(cx - .012, SY + .1); c.lineTo(cx + .012, SY + .1); c.lineTo(cx, SY + .14); c.closePath(); fs(c, '#efe4c6', LW * .5); }   // an amulet
     }
     function steth() {
       const tube = (a, b, e) => { c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(...b, ...e); c.lineCap = 'round'; c.lineWidth = .009 + LW * 1.1; c.strokeStyle = INK; c.stroke(); c.lineWidth = .009; c.strokeStyle = '#4a5060'; c.stroke(); };
       if (side) { tube([.0, SY - .02], [.07, SY + .1], [.06, SY + .2]); ell(c, .06, SY + .215, .018, .018); fs(c, '#cfd5dc', LW * .7); return; }
-      tube([-.07, SY - .02], [-.085, SY + .12], [-.032, SY + .19]); tube([.07, SY - .02], [.085, SY + .1], [.055, SY + .15]);
-      ell(c, -.032, SY + .205, .02, .02); fs(c, '#cfd5dc', LW * .7);
+      const X = saHarap;
+      tube([X(-.07), SY - .02], [X(-.085), SY + .12], [X(-.032), SY + .19]); tube([X(.07), SY - .02], [X(.085), SY + .1], [X(.055), SY + .15]);
+      ell(c, X(-.032), SY + .205, .02, .02); fs(c, '#cfd5dc', LW * .7);
     }
     function tie() {
-      const cx = side ? .055 : 0, col = L.kurbata;
+      const cx = side ? .055 : gitna, col = L.kurbata;
       c.beginPath(); c.moveTo(cx - .02, SY - .005); c.lineTo(cx + .02, SY - .005); c.lineTo(cx + .013, SY + .025); c.lineTo(cx - .013, SY + .025); c.closePath(); fs(c, shade(col, -.15), LW * .6);
       c.beginPath(); c.moveTo(cx - .011, SY + .025); c.lineTo(cx + .011, SY + .025); c.lineTo(cx + .024, SY + .18); c.lineTo(cx, SY + .205); c.lineTo(cx - .024, SY + .18); c.closePath(); fs(c, col, LW * .6);
     }
     function bow() {
-      const cx = side ? .05 : 0, y = SY + .03, col = L.laso;
+      const cx = side ? .05 : gitna, y = SY + .03, col = L.laso;
       for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(cx, y); c.lineTo(cx + sx * .045, y - .022); c.lineTo(cx + sx * .045, y + .022); c.closePath(); fs(c, col, LW * .55); }
       ell(c, cx, y, .011, .011); fs(c, shade(col, -.15), LW * .5);
     }
     function namePin() {
-      const x = side ? .06 : tw * .22, y = SY + .11;
-      c.beginPath(); c.roundRect(x - .03, y - .011, .06, .022, .004); fs(c, '#f7f5ec', LW * .45);
-      c.fillStyle = '#2f4a7a'; c.fillRect(x - .02, y - .003, .04, .006);
+      const x = side ? .06 : saHarap(tw * .22), y = SY + .11;
+      pisil(x, () => { c.beginPath(); c.roundRect(x - .03, y - .011, .06, .022, .004); fs(c, '#f7f5ec', LW * .45);
+        c.fillStyle = '#2f4a7a'; c.fillRect(x - .02, y - .003, .04, .006); });
     }
     function badge() {
       const b = L.tsapa;
       if (typeof b === 'object') {        // a round badge with a letter
-        const x = side ? .055 : BUT ? 0 : -tw * .2, y = SY + (BUT ? .15 : .11), r = BUT ? .048 : .034;
+        const x = side ? .055 : saHarap(BUT ? 0 : -tw * .2), y = SY + (BUT ? .15 : .11), r = BUT ? .048 : .034;
         ell(c, x, y, r, r); fs(c, b.kulay || '#ffffff', LW * .7);
         c.font = `900 ${r * 1.4}px Cap, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = b.tinta || shade(L.kulay, -.12);
-        c.fillText(b.text ?? 'K', x, y + r * .07);
+        sulatTuwid(b.text ?? 'K', x, y + r * .07);
         return;
       }
-      const x = side ? .06 : -tw * .2, y = SY + .1;      // a police badge: a small gold shield
+      const x = side ? .06 : saHarap(-tw * .2), y = SY + .1;      // a police badge: a small gold shield
       c.beginPath(); c.moveTo(x - .022, y - .02); c.lineTo(x + .022, y - .02); c.lineTo(x + .022, y + .006); c.quadraticCurveTo(x + .02, y + .024, x, y + .032); c.quadraticCurveTo(x - .02, y + .024, x - .022, y + .006); c.closePath(); fs(c, '#e2b84a', LW * .5);
       ell(c, x, y + .002, .008, .008); c.fillStyle = '#a8822a'; c.fill();
     }
     function printed() {
       const txt = L.sulat, col = L.kulaySulat || '#f6efd8';
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.strokeStyle = INK;
-      if (back) { let sz = Math.min(.075, (tw * .85) / (txt.length * .62)); c.font = `900 ${sz}px Cap, sans-serif`; if (BIL) { const w = c.measureText(txt).width; if (w > tw * .6) { sz *= tw * .6 / w; c.font = `900 ${sz}px Cap, sans-serif`; } } c.lineWidth = sz * .18; c.strokeText(txt, 0, SY + .13); c.fillText(txt, 0, SY + .13); }
-      else if (!side) { const sz = .026; c.font = `900 ${sz}px Cap, sans-serif`; c.fillText(txt, tw * .23, SY + .1); }
+      if (back) { let sz = Math.min(.075, (tw * .85) / (txt.length * .62)); c.font = `900 ${sz}px Cap, sans-serif`; if (BIL) { const w = c.measureText(txt).width; if (w > tw * .6) { sz *= tw * .6 / w; c.font = `900 ${sz}px Cap, sans-serif`; } } c.lineWidth = sz * .18; sulatTuwid(txt, gitna, SY + .13, true); }
+      else if (!side) { const sz = .026, x = saHarap(tw * .23); c.font = `900 ${sz}px Cap, sans-serif`; pisil(x, () => sulatTuwid(txt, x, SY + .1)); }
+    }
+    // text that reads the right way round in a mirrored diagonal (flip -1); in every other view drawn as it always was
+    function sulatTuwid(txt, x, y, stroke) {
+      if (diag && (flip || 1) < 0) { c.save(); c.translate(x, y); c.scale(-1, 1); if (stroke) c.strokeText(txt, 0, 0); c.fillText(txt, 0, 0); c.restore(); return; }
+      if (stroke) c.strokeText(txt, x, y);
+      c.fillText(txt, x, y);
     }
     function neckerchief() {
-      const col = L.panyoLeeg, cx = side ? .06 : 0, y = SY + .02;
+      const col = L.panyoLeeg, cx = side ? .06 : gitna, y = SY + .02;
       if (side) { c.beginPath(); c.moveTo(cx - .05, y - .03); c.lineTo(cx + .045, y - .02); c.lineTo(cx + .025, y + .07); c.closePath(); fs(c, col, LW * .8); return; }
       c.beginPath(); c.moveTo(cx - .08, y - .035); c.quadraticCurveTo(cx, y - .01, cx + .08, y - .035); c.lineTo(cx, y + .085); c.closePath(); fs(c, col, LW * .8);
       for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(cx + sx * .006, y + .012); c.lineTo(cx + sx * .042, y + .065); c.lineTo(cx + sx * .02, y + .072); c.closePath(); fs(c, shade(col, -.1), LW * .6); }
       ell(c, cx, y + .012, .019, .015); fs(c, shade(col, -.15), LW * .7);
     }
-    function pack() {                     // the backpack behind, seen from the side
-      const col = L.bag;
-      c.beginPath(); c.roundRect(-tw / 2 - .12, SY + .01, .15, HIP - SY + .02, .045); fs(c, col, LW);
-      c.beginPath(); c.roundRect(-tw / 2 - .135, SY + .14, .07, .12, .025); fs(c, shade(col, -.12), LW * .8);
+    function pack() {                     // the backpack behind, seen from the side (pahilis: peeking out behind)
+      const col = L.bag, o = diag ? .065 : 0;
+      c.beginPath(); c.roundRect(-tw / 2 - .12 + o, SY + .01, .15, HIP - SY + .02, .045); fs(c, col, LW);
+      c.beginPath(); c.roundRect(-tw / 2 - .135 + o, SY + .14, .07, .12, .025); fs(c, shade(col, -.12), LW * .8);
     }
     function bagFront() {
       const col = L.bag;
       if (back) {
-        const bk = () => { c.beginPath(); c.roundRect(-tw * .36, SY + .02, tw * .72, (HIP - SY) * .86, .045); };
-        bk(); fs(c, col); shadow(c, bk, -tw * .36, SY, tw * .72, HIP - SY, .12); bk(); fs(c, null, LW);
-        c.beginPath(); c.roundRect(-tw * .26, SY + .15, tw * .52, (HIP - SY) * .4, .03); fs(c, shade(col, -.1), LW * .8);
-        c.beginPath(); c.arc(0, SY + .02, .035, Math.PI, 0); c.lineWidth = .012; c.strokeStyle = INK; c.stroke();
+        const bk = () => { c.beginPath(); c.roundRect(gitna - tw * .36, SY + .02, tw * .72, (HIP - SY) * .86, .045); };
+        bk(); fs(c, col); shadow(c, bk, gitna - tw * .36, SY, tw * .72, HIP - SY, .12); bk(); fs(c, null, LW);
+        c.beginPath(); c.roundRect(gitna - tw * .26, SY + .15, tw * .52, (HIP - SY) * .4, .03); fs(c, shade(col, -.1), LW * .8);
+        c.beginPath(); c.arc(gitna, SY + .02, .035, Math.PI, 0); c.lineWidth = .012; c.strokeStyle = INK; c.stroke();
         return;
       }
       if (side) { c.beginPath(); c.moveTo(-.015, SY - .015); c.quadraticCurveTo(.035, SY + .13, -.07, HIP - .03); c.lineCap = 'round'; c.lineWidth = .024 + LW * 1.2; c.strokeStyle = INK; c.stroke(); c.lineWidth = .024; c.strokeStyle = shade(col, -.1); c.stroke(); return; }
-      for (const sx of [-1, 1]) { const x = sx * tw * .3; c.beginPath(); c.roundRect(x - .013, SY - .02, .026, .25, .01); fs(c, shade(col, -.1), LW * .6); c.beginPath(); c.rect(x - .016, SY + .15, .032, .018); fs(c, '#c9c9c4', LW * .4); }
+      for (const sx of [-1, 1]) { const x = saHarap(sx * tw * .3); pisil(x, () => { c.beginPath(); c.roundRect(x - .013, SY - .02, .026, .25, .01); fs(c, shade(col, -.1), LW * .6); c.beginPath(); c.rect(x - .016, SY + .15, .032, .018); fs(c, '#c9c9c4', LW * .4); }); }
     }
     // behind the body: a ghost's hair, a veil, a backpack (side view)
     function behind() {
       if (L.buhok === 'gusot') gusotMass(side ? -HR * .4 : 0, side ? .8 : 1);
       if (L.sombrero === 'belo') veilBack();
-      if (side && L.bag) pack();
+      if ((side || diag) && L.bag) pack();
     }
     // the terno's butterfly sleeves stand up over the shoulders
     function afterArms() {
@@ -724,7 +795,7 @@ export function tao(look = {}) {
     }
     // a baby wrapped in cloth, held across the chest (hawak 'sanggol' with the 'karga' pose)
     function sanggol() {
-      const cx = side ? .11 : .015, cy = SY + .2, rx = side ? .085 : .125, ry = .062, rot = side ? -.55 : -.18;
+      const cx = side ? .11 : .015 + gitna, cy = SY + .2, rx = side ? .085 : .125, ry = .062, rot = side ? -.55 : -.18;
       const cloth = L.kulaySanggol || '#bfe0f2';
       ell(c, cx, cy, rx, ry, rot); fs(c, cloth, LW);
       c.save(); ell(c, cx, cy, rx, ry, rot); c.clip(); c.strokeStyle = shade(cloth, -.18); c.lineWidth = .005;
@@ -738,13 +809,36 @@ export function tao(look = {}) {
       if (BIL) for (const sx of side ? [1] : [-1, 1]) { ell(c, hx + (side ? .018 : sx * .022), hy + .016, .009, .005); c.fillStyle = 'rgba(236,110,130,.4)'; c.fill(); }
       c.beginPath(); c.arc(hx + (side ? .016 : 0), hy + .018, .005, 0, Math.PI); c.stroke();
     }
+    // a projected walk's arm swing (a1): a cane (tungkod) in the slow walk swings with the L leg, in phase, so it lands
+    // when the L foot does; any other hand holding a prop swings less, so the prop stays in the hand
+    function walkSwing(k, a1) {
+      if (k === 'R' && state.hawak === 'tungkod' && pose.istilo === 'mabagal') return legs.L[0];
+      return (k === 'R' ? state.hawak : state.hawakKaliwa) ? a1 * WALK_HAWAK : a1;
+    }
+    // a projected limb [root, joint, end, b] turned out from the body about the forward axis, the upper part by o1 and
+    // the lower by o2 (from straight down, outward on side sd): each part's vertical run leans out, by |cos psi| as the
+    // view sees sideways. With tayo's angles a walking limb hangs where tayo's does, so a walk stops into tayo cleanly
+    function palabas([r, j, e, b], sd, o1, o2) {
+      const u = sd * Math.abs(Math.cos(psi));
+      const j2 = [j[0] + u * Math.sin(o1) * (j[1] - r[1]), r[1] + Math.cos(o1) * (j[1] - r[1])];
+      const e2 = [j2[0] + e[0] - j[0] + u * Math.sin(o2) * (e[1] - j[1]), j2[1] + Math.cos(o2) * (e[1] - j[1])];
+      return [r, j2, e2, b];
+    }
+    // a projected walk's arm: swung front to back (walkLimb, with the depth cue) and hanging out as tayo's arms do
+    // (upper arm .13 rad, forearm .03), so in the front and back the arm clears the torso. The shoulder is already
+    // where the view sees it (sx, on the narrowed torso in a diagonal), so walkLimb's sideways projection is undone
+    function walkArm(k, sd, sx, sy, a1, a2) {
+      const [o1, o2] = POSES.tayo.arms[k];
+      return palabas(walkLimb(sx / cosP, sy, walkSwing(k, a1), a2, UA, LA, psi, WALK_KALIM), sd, o1, o1 + o2);
+    }
     function drawArm(k, arms, side, dim) {
       const sd = side ? 1 : (k === 'L' ? -1 : 1);
       const sx = side ? 0 : BUT ? sd * tw * .4 : sd * (tw / 2 - .025), sy = SY + (BUT ? .065 : .03);
       const spec = arms[k] || [.13, -.1];
       const tgt = spec.ik ? (side && spec.ikGilid ? spec.ikGilid : spec.ik) : null;
       const [a1, a2] = tgt ? ik(sd, sx, sy, tgt[0], tgt[1], UA, LA, spec.bend || 1) : spec;
-      const p = limbPts(sx, sy, sd, a1, a2, UA, LA);
+      // a projected walk swings its arms front to back; an IK hand (pasan) is a point on the screen, so it keeps limbPts
+      const p = walk && !tgt ? walkArm(k, sd, sx, sy, a1, a2) : limbPts(sx, sy, sd, a1, a2, UA, LA);
       const tone = col => dim < 1 ? shade(col, -.22) : col;
       const sleeve = { tshirt: .7, polo: .7, blusa: .55, jacket: 2, barong: 2, duster: .35, bestida: 2, sando: 0, wala: 0, kamisa: 1.62, baro: 0, sotana: 2, coat: 2, uniporme: .72, terno: .45 }[L.damit] ?? .6;
       const sleeveCol = L.damit === 'coat' ? COAT : L.kulay;
@@ -826,7 +920,7 @@ export function tao(look = {}) {
         bag(); c.lineWidth = LW * .6; c.strokeStyle = INK; c.stroke();
         ell(c, 0, -.56, .1, .03); c.lineWidth = .012 + LW; c.strokeStyle = INK; c.stroke(); c.lineWidth = .012; c.strokeStyle = '#8a6a3c'; c.stroke();
       } else if (kind === 'tungkod') {    // a cane from the hand to the ground, a crook over the hand
-        const len = Math.max(.05, -y - (pose.bob || 0) - (state.bob || 0) - seat);
+        const len = Math.max(.05, -y - bob - (state.bob || 0) - seat);
         c.rotate(sd * (ha ?? 0)); c.beginPath(); c.moveTo(0, len); c.lineTo(0, -.02); c.arc(sd * .025, -.02, .025, Math.PI, Math.PI * 2, sd < 0); c.lineTo(sd * .05, .0);
         c.lineCap = 'round'; c.lineWidth = .016 + LW * 1.2; c.strokeStyle = INK; c.stroke(); c.lineWidth = .016; c.strokeStyle = '#7a5434'; c.stroke();
       } else if (kind === 'kandila') {    // a lit candle held upright
@@ -921,7 +1015,7 @@ export function tao(look = {}) {
       for (let i = 0; i < 9; i++) { const x = dx - w1 * .85 + w1 * 1.7 * i / 8; c.beginPath(); c.moveTo(x * .9, hy + HR * .5); c.quadraticCurveTo(x + (hash(i + 1) - .5) * .06, SY + .1, x * 1.02, bot - .02 - hash(i + 5) * .05); c.stroke(); }
     }
     function veilBack() {
-      const col = L.kulaySombrero || '#fbfaf6', dx = side ? -HR * .45 : 0, w0 = RH * 1.08, w1 = RH * (side ? 1.05 : 1.45), bot = HIP + .03;
+      const col = L.kulaySombrero || '#fbfaf6', dx = side ? -HR * .45 : view === 'pahilis' ? -HR * .22 : 0, w0 = RH * 1.08, w1 = RH * (side ? 1.05 : 1.45), bot = HIP + .03;
       const vb = () => { c.beginPath(); c.moveTo(dx - w0, HY); c.quadraticCurveTo(dx - w1, SY, dx - w1, bot); c.quadraticCurveTo(dx, bot + .04, dx + w1, bot); c.quadraticCurveTo(dx + w1, SY, dx + w0, HY); c.arc(dx, HY, w0, 0, Math.PI, true); c.closePath(); };
       c.save(); if (lum(col) > .6) c.globalAlpha *= .8; vb(); c.fillStyle = col; c.fill(); c.restore(); vb(); fs(c, null, LW * .8);
     }
@@ -929,18 +1023,21 @@ export function tao(look = {}) {
       const f = state.mukha || {};
       const hx = 0, hy = HY + (f.tango || 0) * .01;
       c.save(); c.translate(hx, hy); c.rotate(f.tilt || 0); c.translate(-hx, -hy);
-      const hc = hairC, back = view === 'likod';
-      // behind the head: bun, pigtails, long hair in side or back view, a ponytail, a braid, a scarf's knot
-      if (L.buhok === 'bun' || L.buhok === 'curlers') { ell(c, hx - (side ? HR * .75 : 0), hy - HR * (side ? .55 : .95), HR * .42, HR * .38); fs(c, hc, LW); gloss(() => ell(c, hx - (side ? HR * .75 : 0), hy - HR * (side ? .55 : .95), HR * .42, HR * .38), hx - (side ? HR * .75 : 0), hy - HR * (side ? .55 : .95), HR * .3); }
+      const hc = hairC;
+      // behind the head: bun, pigtails, long hair in side or back view, a ponytail, a braid, a scarf's knot. A diagonal's
+      // bun sits toward the back of the head (pahilis: well back, pahilisLikod: a little)
+      if (L.buhok === 'bun' || L.buhok === 'curlers') { const bx = hx - (side ? HR * .75 : view === 'pahilis' ? HR * .5 : view === 'pahilisLikod' ? HR * .2 : 0), by = hy - HR * (side ? .55 : view === 'pahilis' ? .78 : .95); ell(c, bx, by, HR * .42, HR * .38); fs(c, hc, LW); gloss(() => ell(c, bx, by, HR * .42, HR * .38), bx, by, HR * .3); }
       if (L.buhok === 'pigtails') for (const sdx of [-1, 1]) { ell(c, hx + sdx * HR * 1.12, hy + HR * .1, HR * .32, HR * .5, sdx * .4); fs(c, hc, LW); }
-      if (L.buhok === 'mahaba' && (side || view === 'likod')) { c.beginPath(); c.moveTo(hx - HR, hy); c.quadraticCurveTo(hx - HR * 1.15, hy + HR * 1.6, hx - HR * .2, SY + .1); c.lineTo(hx + (side ? -HR * .1 : HR * .2), SY + .1); c.quadraticCurveTo(hx + HR * 1.15, hy + HR * 1.4, hx + HR, hy); c.closePath(); fs(c, hc, LW); }
+      if (L.buhok === 'mahaba' && (side || back)) { c.beginPath(); c.moveTo(hx - HR, hy); c.quadraticCurveTo(hx - HR * 1.15, hy + HR * 1.6, hx - HR * .2, SY + .1); c.lineTo(hx + (side ? -HR * .1 : HR * .2), SY + .1); c.quadraticCurveTo(hx + HR * 1.15, hy + HR * 1.4, hx + HR, hy); c.closePath(); fs(c, hc, LW); }
       if (!back) behindHead(hx, hy);
       // ears (the old look; kinang's are smaller and tucked under the head's ink line)
       if (!BIL) {
-        const ears = side ? [-HR * .15] : view === 'likod' ? [-HR * .98, HR * .98] : [-HR * .98 + turn * HR * .25, HR * .98 + turn * HR * .25].filter((x, i) => !(turn > .6 && i === 1) && !(turn < -.6 && i === 0));
+        // pahilis hides the far ear (toward the heading); pahilisLikod shows only the near one, by the cheek
+        const ears = side ? [-HR * .15] : view === 'pahilisLikod' ? [HR * .9] : back ? [-HR * .98, HR * .98] : [-HR * .98 + turn * HR * .25, HR * .98 + turn * HR * .25].filter((x, i) => !((turn > .6 || view === 'pahilis' && turn > .3) && i === 1) && !(turn < -.6 && i === 0));
         for (const ex of ears) { ell(c, hx + ex, hy + HR * .08, HR * .2, HR * .25); fs(c, skin, LW); }
       } else if (KIN && !['mahaba', 'gusot', 'bob'].includes(L.buhok) && !['belo', 'talukbong', 'sarado', 'helmet'].includes(L.sombrero)) {   // long hair and hoods cover them
-        const ears = side ? [-HR * .12] : view === 'likod' ? [-HR * 1.0, HR * 1.0] : [-HR * 1.0 + turn * HR * .22, HR * 1.0 + turn * HR * .22].filter((x, i) => !(turn > .6 && i === 1) && !(turn < -.6 && i === 0));
+        // the diagonals as the old look: pahilis hides the far ear, pahilisLikod shows only the near one, by the cheek
+        const ears = side ? [-HR * .12] : view === 'pahilisLikod' ? [HR * .96] : view === 'likod' ? [-HR * 1.0, HR * 1.0] : [-HR * 1.0 + turn * HR * .22, HR * 1.0 + turn * HR * .22].filter((x, i) => !((turn > .6 || view === 'pahilis' && turn > .3) && i === 1) && !(turn < -.6 && i === 0));
         for (const ex of ears) { ell(c, hx + ex, hy + HR * .14, HR * .15, HR * .19); fs(c, skin, LW * .9); }
       }
       // head: bilog is a warm-white round face inside a plum ink line that is heavier at the bottom (kinang: the skin)
@@ -957,7 +1054,7 @@ export function tao(look = {}) {
       }
       if (f.pula) { c.save(); head(); c.clip(); const g = c.createLinearGradient(0, hy + HR, 0, hy - HR); g.addColorStop(0, `rgba(220,40,40,${.5 * f.pula})`); g.addColorStop(clamp(f.pula), 'rgba(220,40,40,0)'); c.fillStyle = g; c.fillRect(hx - HR * 1.1, hy - HR * 1.1, HR * 2.2, HR * 2.2); c.restore(); }
       if (!BIL) { head(); fs(c, null, LW); }
-      if (view === 'likod') { hairFront(true, 0); backHair(hx, hy); hat(0); c.restore(); return; }
+      if (back) { hairFront(true, 0); backHair(hx, hy); hat(0); c.restore(); return; }
       const fx = hx + turn * HR * .42;
       const brows = BIL ? faceB(f, fx, hy, turn, t) : face(f, fx, hy, turn, t);
       hairFront(false, turn);
@@ -987,20 +1084,21 @@ export function tao(look = {}) {
       c.lineWidth = r * .13; c.lineCap = 'round'; c.strokeStyle = shade(hairC, lum(hairC) > .55 ? .55 : .3); c.globalAlpha *= .75; c.stroke(); c.restore();
     }
     // behind the head in front and side views: a ponytail, a braid, a scarf's knot, a ghost's strands at the back
+    // (pahilis: what peeks out on one side in front peeks out behind, away from the heading: ux -1)
     function behindHead(hx, hy) {
-      const st = L.buhok, hc = hairC;
+      const st = L.buhok, hc = hairC, ux = view === 'pahilis' ? -1 : 1;
       if (st === 'nakapusod') {
         const tail = side
           ? () => { c.beginPath(); c.moveTo(hx - RH * .86, hy - HR * .38); c.quadraticCurveTo(hx - RH * 1.55, hy - HR * .2, hx - RH * 1.28, hy + HR * 1.05); c.quadraticCurveTo(hx - RH * 1.1, hy + HR * .4, hx - RH * .8, hy - HR * .1); c.closePath(); }
-          : () => { c.beginPath(); c.moveTo(hx + RH * .55, hy - HR * .75); c.quadraticCurveTo(hx + RH * 1.45, hy - HR * .45, hx + RH * 1.12, hy + HR * 1.0); c.quadraticCurveTo(hx + RH * 1.05, hy + HR * .3, hx + RH * .7, hy - HR * .2); c.closePath(); };
-        tail(); fs(c, hc, LW); gloss(tail, hx + (side ? -RH * 1.2 : RH * 1.1), hy, HR * .6);
+          : () => { c.beginPath(); c.moveTo(hx + ux * RH * .55, hy - HR * .75); c.quadraticCurveTo(hx + ux * RH * 1.45, hy - HR * .45, hx + ux * RH * 1.12, hy + HR * 1.0); c.quadraticCurveTo(hx + ux * RH * 1.05, hy + HR * .3, hx + ux * RH * .7, hy - HR * .2); c.closePath(); };
+        tail(); fs(c, hc, LW); gloss(tail, hx + (side ? -RH * 1.2 : ux * RH * 1.1), hy, HR * .6);
         if (side) { c.beginPath(); c.roundRect(hx - RH * .98, hy - HR * .5, HR * .2, HR * .26, HR * .06); fs(c, L.tali || '#e0475b', LW * .7); }
       }
       if (st === 'tirintas') {
         if (side) braid(hx - RH * .72, hy + HR * .35, hx - RH * .95, SY + .22);
-        else braid(hx + RH * .78, hy + HR * .5, hx + RH * .92, SY + .21);
+        else braid(hx + ux * RH * .78, hy + HR * .5, hx + ux * RH * .92, SY + .21);
       }
-      if (L.sombrero === 'panyo' && !side) for (const sx of [1]) { const kx = hx + sx * RH * .78, ky = hy + HR * .42; for (const [a, l] of [[.5, .2], [1.1, .17]]) { c.beginPath(); c.moveTo(kx, ky); c.lineTo(kx + sx * Math.cos(a) * HR * (l + .3), ky + Math.sin(a) * HR * (l + .32)); c.lineTo(kx + sx * Math.cos(a + .5) * HR * (l + .2), ky + Math.sin(a + .5) * HR * (l + .22)); c.closePath(); fs(c, L.kulaySombrero || '#c8322c', LW * .7); } }
+      if (L.sombrero === 'panyo' && !side) for (const sx of [ux]) { const kx = hx + sx * RH * .78, ky = hy + HR * .42; for (const [a, l] of [[.5, .2], [1.1, .17]]) { c.beginPath(); c.moveTo(kx, ky); c.lineTo(kx + sx * Math.cos(a) * HR * (l + .3), ky + Math.sin(a) * HR * (l + .32)); c.lineTo(kx + sx * Math.cos(a + .5) * HR * (l + .2), ky + Math.sin(a + .5) * HR * (l + .22)); c.closePath(); fs(c, L.kulaySombrero || '#c8322c', LW * .7); } }
     }
     function braid(x0, y0, x1, y1) {
       const n = 6, segH = (y1 - y0) / n;
@@ -1011,7 +1109,8 @@ export function tao(look = {}) {
     // the back view: the braid, ponytail or ghost's hair over the back, a veil, a scarf's knot
     function backHair(hx, hy) {
       const st = L.buhok;
-      if (st === 'gusot') gusotMass(0, 1.02);
+      if (st === 'gusot') gusotMass(0, 1.02);         // the ghost's mass hangs over the whole head, turned or not
+      if (view === 'pahilisLikod') hx -= HR * .22;   // the back of the head turns a little away from the heading
       if (st === 'tirintas') braid(hx, hy + HR * .55, hx, SY + .24);
       if (st === 'nakapusod') { const tl = () => { c.beginPath(); c.moveTo(hx - HR * .14, hy - HR * .2); c.quadraticCurveTo(hx - HR * .3, hy + HR * .7, hx, hy + HR * 1.3); c.quadraticCurveTo(hx + HR * .3, hy + HR * .7, hx + HR * .14, hy - HR * .2); c.closePath(); }; tl(); fs(c, hairC, LW); c.beginPath(); c.roundRect(hx - HR * .15, hy - HR * .3, HR * .3, HR * .16, HR * .05); fs(c, L.tali || '#e0475b', LW * .7); }
       if (L.sombrero === 'belo') veilBack();
@@ -1021,12 +1120,16 @@ export function tao(look = {}) {
       const hc = hairC, hx = 0, hy = BIL ? HY + (state.mukha?.tango || 0) * .01 : HY;
       const st = L.buhok;
       if (st === 'wala') return;
-      if (st === 'kalbo') { for (const sx of side ? [-1] : [-1, 1]) { ell(c, hx + sx * HR * .9, hy - HR * .05, HR * .2, HR * .32, sx * .3); fs(c, hc, LW); } return; }
+      // kalbo: a tuft over each ear; the side view and the diagonals keep the one by the ear they show
+      if (st === 'kalbo') { for (const sx of side || view === 'pahilis' ? [-1] : view === 'pahilisLikod' ? [1] : [-1, 1]) { ell(c, hx + sx * HR * .9, hy - HR * .05, HR * .2, HR * .32, sx * .3); fs(c, hc, LW); } return; }
       if (back) {
         const clip = BIL ? () => headPath(hx, hy, 0, 0) : () => ell(c, hx, hy, HR, HR);
         c.save(); clip(); c.clip(); c.fillStyle = hc;
         if (BIL) { const yb = hy + HR * (st === 'maikli' || st === 'spiky' || st === 'hawi' ? .4 : 1.1); c.beginPath(); c.moveTo(hx - HR * 1.2, hy - HR * 1.2); c.lineTo(hx + HR * 1.2, hy - HR * 1.2); c.lineTo(hx + HR * 1.2, yb - HR * .14); c.quadraticCurveTo(hx, yb + HR * .3, hx - HR * 1.2, yb - HR * .14); c.closePath(); c.fill(); }
         else c.fillRect(hx - HR * 1.1, hy - HR * 1.15, HR * 2.2, HR * (st === 'maikli' || st === 'spiky' || st === 'hawi' ? 1.6 : 2.25));
+        // pahilisLikod: a sliver of cheek shows at the edge toward the heading, from the temple to the jaw
+        // (in the head's clip: the hair's edge curves from the temple to the jaw, everything beyond it is cheek)
+        if (view === 'pahilisLikod' && st !== 'gusot') { const w = DIAG_SILIP; c.beginPath(); c.moveTo(hx + HR * .86, hy - HR * .52); c.quadraticCurveTo(hx + HR * (1.02 - w * 1.6), hy + HR * .2, hx + HR * .56, hy + HR * .86); c.lineTo(hx + HR * 2, hy + HR * 2); c.lineTo(hx + HR * 2, hy - HR * .52); c.closePath(); c.fillStyle = BIL ? FACEC : skin; c.fill(); }
         c.restore();
         gloss(clip);
         if (!BIL) { ell(c, hx, hy, HR, HR); fs(c, null, LW); }
@@ -1060,7 +1163,7 @@ export function tao(look = {}) {
         cap(fr); fs(c, hc, LW); gloss(() => cap(fr));
         if (st === 'bob' && !side) for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(hx + sx * HR * .98, hy - HR * .2); c.quadraticCurveTo(hx + sx * HR * 1.12, hy + HR * .5, hx + sx * HR * .85, hy + HR * .75); c.lineTo(hx + sx * HR * .7, hy + HR * .1); c.closePath(); fs(c, hc, LW); }
         if (st === 'mahaba' && !side) for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(hx + sx * HR * .98, hy - HR * .1); c.quadraticCurveTo(hx + sx * HR * 1.1, hy + HR * .9, hx + sx * HR * .9, hy + HR * 1.5); c.lineTo(hx + sx * HR * .72, hy + HR * .3); c.closePath(); fs(c, hc, LW); }
-        if (st === 'nakapusod' && !side) { c.beginPath(); c.roundRect(hx + RH * .55, hy - HR * .86, HR * .2, HR * .2, HR * .05); fs(c, L.tali || '#e0475b', LW * .6); }
+        if (st === 'nakapusod' && !side) { c.beginPath(); c.roundRect(hx + (view === 'pahilis' ? -RH * .55 - HR * .2 : RH * .55), hy - HR * .86, HR * .2, HR * .2, HR * .05); fs(c, L.tali || '#e0475b', LW * .6); }
         if (st === 'curlers') {
           const cols = ['#f08bb3', '#7cc6f2', '#f6d35b', '#f08bb3', '#9ee08f'];
           for (let i = 0; i < 5; i++) {
@@ -1114,10 +1217,10 @@ export function tao(look = {}) {
       if (L.pudong) {          // a headband round the forehead, tied at the side
         const hx = 0, hy = HY;
         c.save(); ell(c, hx, hy, HR + .01, HR + .01); c.clip(); c.beginPath(); c.rect(hx - HR * 1.2, hy - HR * .5, HR * 2.4, HR * .2); fs(c, L.pudong, LW * .8); c.restore();
-        const kx = side ? hx - HR * .9 : hx + HR * .95; c.beginPath(); c.moveTo(kx, hy - HR * .4); c.lineTo(kx + (side ? -1 : 1) * HR * .35, hy - HR * .1); c.lineTo(kx + (side ? -1 : 1) * HR * .2, hy - HR * .05); c.closePath(); fs(c, L.pudong, LW * .7);
+        const pl = side || view === 'pahilis', kx = pl ? hx - HR * .9 : hx + HR * .95; c.beginPath(); c.moveTo(kx, hy - HR * .4); c.lineTo(kx + (pl ? -1 : 1) * HR * .35, hy - HR * .1); c.lineTo(kx + (pl ? -1 : 1) * HR * .2, hy - HR * .05); c.closePath(); fs(c, L.pudong, LW * .7);
       }
       const k = L.sombrero; if (!k) return;
-      const hx = 0, hy = HY, col = L.kulaySombrero || '#c33b32', back = view === 'likod';
+      const hx = 0, hy = HY, col = L.kulaySombrero || '#c33b32';
       // 2026-12-17 (the first Santa Claus reel): a cloak's hood, a bishop's mitre, a Santa hat
       if (k === 'talukbong') {           // a hood: the face shows in its opening (back: the whole head covered)
         const hc = L.kulaySombrero || '#4a3b52', R = HR * 1.24, cy = hy - HR * .02, fx = side ? HR * .34 : turn * HR * .2;
@@ -1155,7 +1258,7 @@ export function tao(look = {}) {
       }
       if (k === 'santa') {               // a Santa hat: a red cone flopping to one side, a white fur band, a pompom
         const red = L.kulaySombrero || '#c8202c', bx = side ? HR * .05 : turn * HR * .12, by = hy - HR * .55;
-        c.save(); c.translate(hx + bx, by); if (side) c.scale(-1, 1);
+        c.save(); c.translate(hx + bx, by); if (side || diag) c.scale(-1, 1);   // the tip flops back, away from the heading
         const cone = () => { c.beginPath(); c.moveTo(-HR * 1.0, 0); c.bezierCurveTo(-HR * .95, -HR * 1.05, HR * .1, -HR * 1.5, HR * .72, -HR * 1.22);
           c.quadraticCurveTo(HR * 1.12, -HR * .98, HR * 1.28, -HR * .42); c.quadraticCurveTo(HR * .98, -HR * .72, HR * .72, -HR * .74); c.quadraticCurveTo(HR * .96, -HR * .38, HR * 1.0, 0); c.closePath(); };
         cone(); fs(c, red, LW);
@@ -1172,7 +1275,8 @@ export function tao(look = {}) {
         ell(c, hx + vx, hy - HR * (BIL ? .3 : .1), side ? HR * .55 : HR * .7, HR * (BIL ? .12 : .14)); fs(c, shade(col, -.2), LW);
       } else if (k === 'helmet') {
         c.beginPath(); c.arc(hx, hy, HR * 1.12, Math.PI * .92, Math.PI * 2.08); c.closePath(); fs(c, col, LW);
-        if (!side) { c.beginPath(); c.roundRect(hx - HR * .8, hy - HR * .45, HR * 1.6, HR * .5, HR * .2); fs(c, 'rgba(160,200,230,.55)', LW); }
+        if (view === 'pahilisLikod') { c.beginPath(); c.roundRect(hx + HR * .6, hy - HR * .45, HR * .5, HR * .5, HR * .2); fs(c, 'rgba(160,200,230,.55)', LW); }   // the visor's edge, round the turned-away side
+        else if (!side) { const vx = view === 'pahilis' ? turn * HR * .25 : 0; c.beginPath(); c.roundRect(hx + vx - HR * .8, hy - HR * .45, HR * 1.6, HR * .5, HR * .2); fs(c, 'rgba(160,200,230,.55)', LW); }
         else { c.beginPath(); c.roundRect(hx + HR * .2, hy - HR * .45, HR * .95, HR * .5, HR * .2); fs(c, 'rgba(160,200,230,.55)', LW); }
         ell(c, hx - HR * .3, hy - HR * .8, HR * .3, HR * .1, -.3); c.fillStyle = 'rgba(255,255,255,.3)'; c.fill();
       } else if (k === 'hardhat') {       // a construction hard hat: a dome with a centre ridge and a brim all round
@@ -1185,6 +1289,12 @@ export function tao(look = {}) {
       } else if (k === 'sarado') {       // a closed full-face helmet: the shell over the whole head, a dark visor hiding the face
         const vx = side ? HR * .35 : turn * HR * .3;
         ell(c, hx, hy + HR * .04, HR * 1.2, HR * 1.18); fs(c, col, LW);
+        if (view === 'pahilisLikod') {   // the visor's edge, round the turned-away side, inside the shell
+          c.save(); ell(c, hx, hy + HR * .04, HR * 1.2, HR * 1.18); c.clip(); c.beginPath(); c.roundRect(hx + HR * .62, hy - HR * .5, HR * .9, HR * .78, HR * .3); fs(c, '#141826', LW); c.restore();
+          ell(c, hx, hy + HR * .04, HR * 1.2, HR * 1.18); fs(c, null, LW);
+          ell(c, hx - HR * .35, hy - HR * .78, HR * .32, HR * .11, -.3); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
+          return;
+        }
         c.beginPath(); c.roundRect(hx + vx - HR * (side ? .55 : .8), hy - HR * .5, HR * (side ? 1.3 : 1.6), HR * .78, HR * .3); fs(c, '#141826', LW);
         c.save(); c.clip(); c.globalAlpha = .35; c.fillStyle = '#9fb4d8'; c.beginPath(); c.moveTo(hx + vx - HR * .6, hy - HR * .5); c.lineTo(hx + vx - HR * .3, hy - HR * .5); c.lineTo(hx + vx - HR * .75, hy + HR * .3); c.lineTo(hx + vx - HR * 1.0, hy + HR * .3); c.closePath(); c.fill(); c.restore();
         ell(c, hx - HR * .35, hy - HR * .78, HR * .32, HR * .11, -.3); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
@@ -1261,7 +1371,7 @@ export function tao(look = {}) {
         pt(); fs(c, cc); c.save(); pt(); c.clip(); c.strokeStyle = shade(cc, -.22); c.lineWidth = .006;
         for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(hx - RH * 1.1, hy - HR * (.45 + i * .2)); c.quadraticCurveTo(hx, hy - HR * (.75 + i * .2), hx + RH * 1.1, hy - HR * (.55 + i * .22)); c.stroke(); }
         c.restore(); shadow(c, pt, hx - HR, hy - HR * 1.3, HR * 2, HR, .1); pt(); fs(c, null, LW);
-        const kx = side ? hx - RH * .95 : hx + RH * .82; c.beginPath(); c.moveTo(kx, hy - HR * .5); c.quadraticCurveTo(kx + (side ? -1 : 1) * HR * .3, hy - HR * .3, kx + (side ? -1 : 1) * HR * .15, hy + HR * .05); c.lineTo(kx - (side ? -1 : 1) * HR * .05, hy - HR * .3); c.closePath(); fs(c, shade(cc, -.08), LW * .7);
+        const pl = side || view === 'pahilis', kx = side ? hx - RH * .95 : pl ? hx - RH * .82 : hx + RH * .82; c.beginPath(); c.moveTo(kx, hy - HR * .5); c.quadraticCurveTo(kx + (pl ? -1 : 1) * HR * .3, hy - HR * .3, kx + (pl ? -1 : 1) * HR * .15, hy + HR * .05); c.lineTo(kx - (pl ? -1 : 1) * HR * .05, hy - HR * .3); c.closePath(); fs(c, shade(cc, -.08), LW * .7);
       }
     }
     // the old look's face
@@ -1474,14 +1584,29 @@ export function tao(look = {}) {
     }
   }
 
-  // set: pose (a name in POSES, a pose object or a function of t), view ('harap' | 'gilid' | 'likod'), flip (1 faces
-  // its right, -1 its left), mukha (face), hawak (a prop in the right hand), hawakKaliwa (the left), hawakAng (turns the
-  // new long props), alpha, lean, bob, t (for blinks and waves)
-  P.set = (o = {}) => { state = { ...state, ...o, mukha: o.mukha ?? state.mukha }; draw(); return P; };
-  // where a point in body units lands in the card's local space (for props that follow a hand)
-  P.punto = (x, y) => new THREE.Vector3(x * L.taas * (state.flip || 1), -y * L.taas, 0);
+  // set: pose (a name in POSES, a pose object or a function of t), view ('harap' | 'pahilis' | 'gilid' | 'pahilisLikod'
+  // | 'likod'; a pose's views, when it has them, lists the ones it draws well in), flip (1 faces its right, -1 its left),
+  // mukha (face), hawak (a prop in the right hand), hawakKaliwa (the left), hawakAng (turns the new long props), alpha,
+  // lean, bob, t (for blinks and waves), papunta (the heading in the root's parent space, 0 = +Z, PI/2 = +X: turns on
+  // the automatic view, which harap(camera) picks from the heading and the camera among the pose's views; a view in the
+  // same call wins, and a view alone or papunta: null turns it off). P.anyo is the { view, flip } of the last drawing.
+  // With papunta, a set() draws with the last camera's pick: place the camera, then call root.userData.harap(camera)
+  // before reading ilawPunto / kamay / punto / anyo in update (docs/tauhan.md)
+  P.set = (o = {}) => {
+    state = { ...state, ...o, mukha: o.mukha ?? state.mukha };
+    if (o.view !== undefined) state.papunta = null;
+    draw(); return P;
+  };
+  // where a point in body units lands in the card's local space (for props that follow a hand), in the drawn flip
+  P.punto = (x, y) => new THREE.Vector3(x * L.taas * P.anyo.flip, -y * L.taas, 0);
   // seated ('upo', 'sakay'), the hips are this many metres above root: root.y = seat height - upoTaas
   P.upoTaas = (Math.abs(HIP) - .2) * L.taas;
+  // the leg's length in metres, hip to foot (lakadSa fits the stride to it)
+  P.binti = (TH - (BUT ? .03 : 0) + SH) * L.taas;
+  // for lakadSa's cap on a walk's bob: the thigh in metres, and the body's own lean in radians (an old person stoops .05
+  // in every pose)
+  P.hita = (TH - (BUT ? .03 : 0)) * L.taas;
+  P.hilig = old ? .05 : 0;
   // the head's centre as a fraction of the card's height from its top (siwang.js ulo(): pass cy: P.uloCy)
   P.uloCy = (FOOT + HY * PXH) / CH;
   P.set({});
