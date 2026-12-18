@@ -16,7 +16,7 @@
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
-import { limbPts, walkLimb, PSI, ISTILO, piliView } from './lakad.js';
+import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -24,7 +24,6 @@ const IRIS = ['#4a230f', '#a5602a'];   // the 'kinang' eyes: brown, darker at th
 const TAU = Math.PI * 2;
 const WALK_SWAY = .012;            // a walk's sideways sway at mid-stance, front and back views (body units)
 const WALK_HAWAK = .4;             // a hand holding a prop swings this much of the walk's arm swing
-const WALK_KALIM = .3;             // a walk's depth cue in the front and back views (walkLimb's kalim)
 // the three-quarter views (pahilis, pahilisLikod): the front or back drawing, turned
 const DIAG_LAPAD = .5;             // how far the torso and hips narrow from their front widths toward their side widths
 const DIAG_LINGON = .55;           // pahilis: the face turns this far toward the heading unless mukha.lingon says
@@ -293,7 +292,8 @@ export function tao(look = {}) {
     c.translate(CW / 2, FOOT); c.scale(PXH * (flip || 1), PXH);
     if (s.alpha != null) c.globalAlpha = s.alpha;
     const seat = pose.upo ? .2 : 0;                // a seated body drops by about a thigh
-    c.translate(0, (pose.bob || 0) + (s.bob || 0) + seat);
+    const bob = pose.bobSa?.[view] ?? (pose.bob || 0);   // a lakadSa walk caps its bob per view (lakad.js bobSagad)
+    c.translate(0, bob + (s.bob || 0) + seat);
     const poseLean = walk ? (pose.lean || 0) * Math.sin(psi) : (pose.lean || 0);
     c.rotate(poseLean + (s.lean || 0) + (old ? .05 : 0));
     const BT = c.getTransform();                   // the body's transform, for the shadow's eyes below
@@ -314,9 +314,9 @@ export function tao(look = {}) {
     // draws fn squeezed sideways about x when x lies on pahilis's far half; anywhere else just draws it
     const pisil = (x, fn) => { if (view !== 'pahilis' || x <= gitna) { fn(); return; } c.save(); c.translate(x, 0); c.scale(DIAG_PISIL, 1); c.translate(-x, 0); fn(); c.restore(); };
     const dress = L.damit === 'duster' || L.damit === 'bestida' || LONG;
-    // the legs as points first: a long skirt ends just above the feet. The diagonals draw the far leg (R) first, dimmed,
-    // and the far arm (L) behind the torso, as the side view does
-    const legOrder = side || diag ? [['R', .6], ['L', 1]] : [['L', 1], ['R', 1]];
+    // the legs as points first: a long skirt ends just above the feet. The diagonals draw the far leg first, dimmed, as
+    // the side view does: R in pahilis (the near side is L, -x), L in pahilisLikod (the near side is R, +x)
+    const legOrder = view === 'pahilisLikod' ? [['L', .6], ['R', 1]] : side || diag ? [['R', .6], ['L', 1]] : [['L', 1], ['R', 1]];
     const hipX = k => side ? 0 : (k === 'L' ? -1 : 1) * (BUT ? .05 : .065) * wide;
     const legPts = legOrder.map(([k, dim]) => {
       const sd = side ? 1 : (k === 'L' ? -1 : 1);
@@ -920,7 +920,7 @@ export function tao(look = {}) {
         bag(); c.lineWidth = LW * .6; c.strokeStyle = INK; c.stroke();
         ell(c, 0, -.56, .1, .03); c.lineWidth = .012 + LW; c.strokeStyle = INK; c.stroke(); c.lineWidth = .012; c.strokeStyle = '#8a6a3c'; c.stroke();
       } else if (kind === 'tungkod') {    // a cane from the hand to the ground, a crook over the hand
-        const len = Math.max(.05, -y - (pose.bob || 0) - (state.bob || 0) - seat);
+        const len = Math.max(.05, -y - bob - (state.bob || 0) - seat);
         c.rotate(sd * (ha ?? 0)); c.beginPath(); c.moveTo(0, len); c.lineTo(0, -.02); c.arc(sd * .025, -.02, .025, Math.PI, Math.PI * 2, sd < 0); c.lineTo(sd * .05, .0);
         c.lineCap = 'round'; c.lineWidth = .016 + LW * 1.2; c.strokeStyle = INK; c.stroke(); c.lineWidth = .016; c.strokeStyle = '#7a5434'; c.stroke();
       } else if (kind === 'kandila') {    // a lit candle held upright
@@ -1036,7 +1036,8 @@ export function tao(look = {}) {
         const ears = side ? [-HR * .15] : view === 'pahilisLikod' ? [HR * .9] : back ? [-HR * .98, HR * .98] : [-HR * .98 + turn * HR * .25, HR * .98 + turn * HR * .25].filter((x, i) => !((turn > .6 || view === 'pahilis' && turn > .3) && i === 1) && !(turn < -.6 && i === 0));
         for (const ex of ears) { ell(c, hx + ex, hy + HR * .08, HR * .2, HR * .25); fs(c, skin, LW); }
       } else if (KIN && !['mahaba', 'gusot', 'bob'].includes(L.buhok) && !['belo', 'talukbong', 'sarado', 'helmet'].includes(L.sombrero)) {   // long hair and hoods cover them
-        const ears = side ? [-HR * .12] : view === 'likod' ? [-HR * 1.0, HR * 1.0] : [-HR * 1.0 + turn * HR * .22, HR * 1.0 + turn * HR * .22].filter((x, i) => !(turn > .6 && i === 1) && !(turn < -.6 && i === 0));
+        // the diagonals as the old look: pahilis hides the far ear, pahilisLikod shows only the near one, by the cheek
+        const ears = side ? [-HR * .12] : view === 'pahilisLikod' ? [HR * .96] : view === 'likod' ? [-HR * 1.0, HR * 1.0] : [-HR * 1.0 + turn * HR * .22, HR * 1.0 + turn * HR * .22].filter((x, i) => !((turn > .6 || view === 'pahilis' && turn > .3) && i === 1) && !(turn < -.6 && i === 0));
         for (const ex of ears) { ell(c, hx + ex, hy + HR * .14, HR * .15, HR * .19); fs(c, skin, LW * .9); }
       }
       // head: bilog is a warm-white round face inside a plum ink line that is heavier at the bottom (kinang: the skin)
@@ -1602,6 +1603,10 @@ export function tao(look = {}) {
   P.upoTaas = (Math.abs(HIP) - .2) * L.taas;
   // the leg's length in metres, hip to foot (lakadSa fits the stride to it)
   P.binti = (TH - (BUT ? .03 : 0) + SH) * L.taas;
+  // for lakadSa's cap on a walk's bob: the thigh in metres, and the body's own lean in radians (an old person stoops .05
+  // in every pose)
+  P.hita = (TH - (BUT ? .03 : 0)) * L.taas;
+  P.hilig = old ? .05 : 0;
   // the head's centre as a fraction of the card's height from its top (siwang.js ulo(): pass cy: P.uloCy)
   P.uloCy = (FOOT + HY * PXH) / CH;
   P.set({});

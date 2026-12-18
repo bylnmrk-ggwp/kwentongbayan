@@ -24,6 +24,7 @@ export const ISTILO = {
   takbo: { haba: .72, tuhod: 1.5, yuko: .2, braso: .85, siko: 1.3, bobK: .3, bobC: .02, lean: .12, bilis: 3 },
 };
 
+const kopya = arm => Object.fromEntries(Object.entries(arm).map(([key, v]) => [key, Array.isArray(v) ? [...v] : v]));
 export function lakad(p, k = 1, istilo = 'karaniwan') {
   const st = ISTILO[istilo];
   if (!st) throw new Error(`lakad: unknown istilo '${istilo}'`);
@@ -31,7 +32,9 @@ export function lakad(p, k = 1, istilo = 'karaniwan') {
   const leg = (s, c) => [st.haba * s * k, -st.tuhod * Math.max(0, c) * k - st.yuko];
   return {
     legs: { L: leg(s, c), R: leg(-s, -c) },
-    arms: st.arms || { L: [-st.braso * s * k, st.siko], R: [st.braso * s * k, st.siko] },
+    // pasan's fixed arms are a copy: a caller that changes them does not change the table
+    arms: st.arms ? { L: kopya(st.arms.L), R: kopya(st.arms.R) }
+      : { L: [-st.braso * s * k, st.siko], R: [st.braso * s * k, st.siko] },
     bob: (1 - Math.cos(st.haba * k * Math.abs(s))) * st.bobK - st.bobC * Math.abs(c),
     lean: st.lean * k, lakad: true, istilo,
   };
@@ -59,6 +62,48 @@ export function paaHarap(pose, leg, binti) {
   const [a1, a2] = pose.legs[leg];
   return (Math.sin(a1) * TH + Math.sin(a1 + a2) * SH) / (TH + SH) * binti;
 }
+// the depth cue tauhan.js draws a walk's limbs with in the front and back views (walkLimb's kalim)
+export const WALK_KALIM = .3;
+
+// for each view, the largest bob (body units, + is down) at which no foot of the pose is drawn below the same person
+// standing (tayo, legs [.05, 0]): { harap, pahilis, gilid, pahilisLikod, likod }. Over the height: binti the leg
+// (P.binti / P.taas; .35 an adult's), hita its thigh (P.hita / P.taas; by default the adult's share); hilig the body's
+// own lean, which tayo has too (P.hilig: an old person's .05).
+// As tauhan.js draws it: the legs hang from the hip just above the ground point (at -(binti + .005)); the body turns
+// by its lean, times sin(psi) of the view, about the ground point, so a leaning body's forward foot goes down by its
+// forward offset times that; the sole (TOE ahead of the ankle, by sin(psi)) turns with it. Seen from front or back,
+// each leg also hangs from a hip HIPX out (R on +x; the widest body's R, the narrowest L), turned out .05 as tayo's,
+// its vertical run by cos .05 and the depth cue only lifting a foot
+const TAYO = .05, TOE = .035, HIPX = { L: .04, R: .077 };
+export function bobSagad(pose, { binti: legLen = TH + SH, hita = legLen * TH / (TH + SH), hilig = 0 } = {}) {
+  const th = hita, sh = legLen - hita, hip = -(legLen + .005), lean = pose.lean || 0;
+  // the lowest of the points [x, y below the hip], turned by a about the ground point
+  const baba = (pts, a) => Math.max(...pts.map(([x, y]) => x * Math.sin(a) + (hip + y) * Math.cos(a)));
+  const legs = ['L', 'R'].map(k => {
+    const [a1, a2] = pose.legs[k];
+    const f = Math.sin(a1) * th + Math.sin(a1 + a2) * sh, y = Math.cos(a1) * th + Math.cos(a1 + a2) * sh;
+    return { k, sd: k === 'R' ? 1 : -1, f, y };
+  });
+  const tx = legLen * Math.sin(TAYO), ty = legLen * Math.cos(TAYO), sagad = {};
+  for (const v of VIEWS) {
+    const sn = Math.sin(PSI[v]), cs = Math.abs(Math.cos(PSI[v])), d = Math.cos(PSI[v]) * WALK_KALIM;
+    if (v === 'gilid') {   // limbPts as before: no hips apart, no turn-out, no cue
+      const paa = legs.flatMap(({ f, y }) => [[f, y], [f + TOE, y]]);
+      sagad.gilid = baba([[tx, ty], [tx + TOE, ty]], hilig) - baba(paa, lean + hilig);
+      continue;
+    }
+    const tayo = baba(legs.flatMap(({ k, sd }) => {
+      const x = cs * sd * HIPX[k] + sd * tx;
+      return [[x, ty], [x + sn * TOE, ty]];
+    }), hilig);
+    sagad[v] = tayo - baba(legs.flatMap(({ k, sd, f, y }) => {
+      const x = cs * (sd * HIPX[k] + sd * Math.sin(TAYO) * y) + sn * f, yv = Math.cos(TAYO) * (y + Math.min(0, f * d));
+      return [[x, yv], [x + sn * TOE, yv]];
+    }), sn * lean + hilig);
+  }
+  return sagad;
+}
+
 // metres per stride (one full 2 PI cycle): the foot travels the swing from front to back, twice
 export function hakbangHaba(istilo, k, binti) {
   return 2 * (paaHarap(lakad(Math.PI / 2, k, istilo), 'L', binti) - paaHarap(lakad(3 * Math.PI / 2, k, istilo), 'L', binti));
@@ -124,14 +169,17 @@ export const daanSa = (daan, s, kanto = .15 * ISTILO.karaniwan.bilis) => sa(suka
 
 // ---- walking a person along a path ----
 
-// p: a person (p.root.position, p.set, p.binti the leg length in metres). Sets p for time t and returns the walk:
-// { tapos, layo, papunta, at(time) -> { x, z, papunta }, p }. Pure in t: nothing is kept between calls.
+// p: a person (p.root.position, p.set, p.binti the leg length in metres; p.taas the height, p.hita the thigh in metres
+// and p.hilig the body's own lean for the bob's cap). Sets p for time t and returns the walk: { tapos, layo, papunta,
+// at(time) -> { x, z, papunta }, p }. Pure in t: nothing is kept between calls. k in (0, 1]: k <= 0 (or not a number)
+// is no walk, standing at the start as bilis 0 does (a zero swing would need one stride the whole path long). The
+// root's y is kept: on a sidewalk set it yourself
 export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, pose = 'tayo', k = 1 } = {}) {
   const st = ISTILO[istilo];
   if (!st) throw new Error(`lakadSa: unknown istilo '${istilo}'`);
   if (bilis === undefined) bilis = st.bilis;
   const daanan = sukatin(daan), layo = daanan.layo, kanto = .15 * bilis;
-  const lumalakad = bilis > 0 && layo > 0;
+  const lumalakad = bilis > 0 && layo > 0 && k > 0;
   const tapos = lumalakad ? simula + layo / bilis : simula;
 
   let kalagayan; // time -> { x, z, papunta, pose }
@@ -141,6 +189,9 @@ export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, p
   } else {
     const binti = p.binti;
     if (!(binti > 0)) throw new Error('lakadSa: p.binti (the leg length in metres) is missing');
+    // the leg over the height, for the bob's cap (a person without taas: an adult's)
+    const sukat = !(p.taas > 0) ? {}
+      : { binti: binti / p.taas, hita: p.hita > 0 ? p.hita / p.taas : undefined, hilig: p.hilig || 0 };
     // a whole number n of half strides, rounded up so a step is never longer than the style's own
     const H = hakbangHaba(istilo, k, binti);
     const n = H > 0 ? Math.max(1, Math.ceil(2 * layo / H)) : 1, stride = 2 * layo / n;
@@ -167,7 +218,12 @@ export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, p
       const e = smooth(phase / (Math.PI / 2)) * smooth((dulo - phase) / (Math.PI / 2));
       const [a1, a2] = lakadPose.legs[hakbang];
       const legs = { ...lakadPose.legs, [hakbang]: [a1, -st.yuko + (a2 + st.yuko) * e] };
-      return { ...sa(daanan, r, kanto), pose: { ...lakadPose, legs } };
+      // the bob capped so the lower foot stays on the road (lakad's bob alone lets it sink 2-9 cm at mid-stride): per
+      // view in bobSa, which tauhan.js draws (a lean lowers the forward foot only as far as the view is side-on), and
+      // in bob the lowest of them, for readers that do not know the view
+      const sagad = bobSagad({ legs, lean: lakadPose.lean }, sukat);
+      const bobSa = Object.fromEntries(VIEWS.map(v => [v, Math.min(lakadPose.bob, sagad[v])]));
+      return { ...sa(daanan, r, kanto), pose: { ...lakadPose, legs, bob: Math.min(...Object.values(bobSa)), bobSa } };
     };
   }
 

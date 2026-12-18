@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  limbPts, lakad, takbo, walkLimb, ISTILO, PSI, hakbangHaba, paaHarap, VIEWS, piliView, daanSa, lakadSa,
+  limbPts, lakad, takbo, walkLimb, ISTILO, PSI, hakbangHaba, paaHarap, VIEWS, piliView, daanSa, lakadSa, bobSagad,
+  WALK_KALIM,
 } from '../src/lakad.js';
 
 // oracle: the old tauhan.js bodies
@@ -204,13 +205,18 @@ test('lakadSa: short walks keep the feet planted and never go past the style at 
         const arms = ['L', 'R'].flatMap(side => [0, 1].map(q => [side, q]));
         if (!Array.isArray(pose.arms.L)) assert.deepEqual(pose.arms, tuktok.arms, `${m} arms`); // pasan's fixed arms
         else for (const [side, q] of arms) over(pose.arms[side][q], tuktok.arms[side][q], `${m} ${side} arm`);
-        assert.ok(pose.bob <= tuktok.bob + 1e-9 && pose.bob >= una.bob - 1e-9, `${m} bob ${pose.bob}`);
+        assert.ok(pose.bob <= tuktok.bob + 1e-9, `${m} bob ${pose.bob}`);
         over(pose.lean, una.lean, `${m} lean`);
-        // only the swing is fitted: knees (but for the eased swing knee), arms, bob and lean are the caller's k
+        // only the swing is fitted: knees (but for the eased swing knee), arms and lean are the caller's k; the bob is
+        // the caller's k's, capped in each view by bobSagad (this person has no taas: an adult's leg), and pose.bob is
+        // the lowest of those
         const ref = lakad(phase, k, istilo), stance = Math.cos(phase) > 0 ? 'R' : 'L';
         near(pose.legs[stance][1], ref.legs[stance][1], 1e-9, `${m} stance knee`);
         assert.deepEqual([pose.arms, pose.lean], [ref.arms, ref.lean], `${m} arms and lean`);
-        near(pose.bob, ref.bob, 1e-9, `${m} bob`);
+        const sagad = bobSagad(pose);
+        assert.deepEqual(Object.keys(pose.bobSa), VIEWS, `${m} bobSa views`);
+        for (const v of VIEWS) near(pose.bobSa[v], Math.min(ref.bob, sagad[v]), 1e-12, `${m} bob in ${v}`);
+        near(pose.bob, Math.min(...VIEWS.map(v => pose.bobSa[v])), 1e-12, `${m} bob`);
       });
       assert.ok(worst < .01, `${m}: a stance foot moved ${worst} m`);
     }
@@ -281,6 +287,85 @@ test('lakadSa: degenerate paths stand at the point', () => {
       assert.ok(Number.isFinite(v), JSON.stringify(o));
     }
   }
+});
+test('lakadSa: k <= 0 (or not a number) is no walk: standing at the start, as bilis 0', () => {
+  for (const k of [0, -.5, NaN]) for (const t of [0, 1, 5]) {
+    const p = fake(), w = lakadSa(p, t, { daan: [[2, 3], [8, 3]], simula: 1, pose: 'kaway', k });
+    assert.equal(w.tapos, 1, `k ${k}`); assert.equal(w.layo, 6);
+    assert.equal(p.last.pose, 'kaway', `k ${k} t ${t}`);
+    assert.equal(p.root.position.x, 2); assert.equal(p.root.position.z, 3);
+    near(p.last.papunta, Math.PI / 2, 1e-12, 'faces along the path');
+  }
+  // a small k still walks, in many short steps
+  const p = fake(); lakadSa(p, 2, { daan: [[0, 0], [6, 0]], k: .05 });
+  assert.equal(typeof p.last.pose, 'object'); assert.ok(p.root.position.x > 0);
+});
+test("lakad('pasan') hands out a copy of its fixed arms", () => {
+  const before = JSON.stringify(ISTILO.pasan.arms), a = lakad(1, 1, 'pasan');
+  assert.deepEqual(a.arms, ISTILO.pasan.arms);
+  a.arms.L.ik[0] = 9; a.arms.R.ikGilid = [0, 0]; a.arms.L = [0, 0];
+  assert.equal(JSON.stringify(ISTILO.pasan.arms), before, 'the table is unchanged');
+  assert.deepEqual(lakad(2, 1, 'pasan').arms, ISTILO.pasan.arms, 'the next call too');
+  assert.notEqual(lakad(1, 1, 'pasan').arms.L.ik, lakad(1, 1, 'pasan').arms.L.ik, 'a new array each call');
+});
+
+// the feet as tauhan.js draws a walk, independently of bobSagad: gilid with limbPts and the whole lean about the
+// ground point; harap and likod with walkLimb's depth cue (only lifting, as the legs take it) and each vertical run by
+// cos .05. Points: the ankle, and in gilid the sole .035 ahead of it. Returns the lowest point's y (body units, + down)
+const HIP = -.355, TH = .18, SH = .17;
+function paaY(pose, view, bob) {
+  let lo = -Infinity;
+  for (const k of ['L', 'R']) {
+    const [a1, a2] = pose.legs[k];
+    if (view === 'gilid') {
+      const [x, y] = limbPts(0, HIP, 1, a1, a2, TH, SH)[2], l = pose.lean || 0;
+      for (const px of [x, x + .035]) lo = Math.max(lo, bob + px * Math.sin(l) + y * Math.cos(l));
+    } else {
+      const flat = walkLimb(0, HIP, a1, a2, TH, SH, PSI[view])[2];
+      const cue = walkLimb(0, HIP, a1, a2, TH, SH, PSI[view], WALK_KALIM)[2];
+      lo = Math.max(lo, bob + HIP + Math.cos(.05) * (Math.min(flat[1], cue[1]) - HIP));
+    }
+  }
+  return lo;
+}
+const TAYO_Y = { L: [.05, 0], R: [.05, 0] };
+test('bobSagad: a lakadSa walk never puts a foot below tayo\'s, in gilid, harap or likod, and lands on it', () => {
+  // tayo is not a walk: every view draws its legs with limbPts, the ankle at HIP + .35 cos .05
+  const tayo = paaY({ legs: TAYO_Y }, 'gilid', 0);
+  near(tayo, HIP + .35 * Math.cos(.05), 1e-12, 'tayo\'s ankle');
+  for (const istilo of Object.keys(ISTILO)) for (const view of ['gilid', 'harap', 'likod']) {
+    const p = { ...fake(), taas: 1.62, binti: .35 * 1.62, hita: .18 * 1.62 }, o = { daan: [[0, 0], [6, 0]], istilo };
+    const { tapos } = lakadSa(p, 0, o);
+    let lowest = -Infinity;
+    for (let t = 0; t < tapos; t += 1 / 120) {
+      lakadSa(p, t, o); const pose = p.last.pose; if (typeof pose !== 'object') continue;
+      const y = paaY(pose, view, pose.bobSa[view]) - tayo;
+      assert.ok(y <= 1e-9, `${istilo} ${view} t ${t.toFixed(3)}: a foot ${(y * 162).toFixed(2)} cm into the road`);
+      lowest = Math.max(lowest, y);
+    }
+    // where the cap acts the lowest foot lands on tayo's: karaniwan, masaya and takbo bounce enough to reach it in
+    // every view (likod too: there the depth cue lifts the forward foot, and the cap allows for it rather than float)
+    if (['karaniwan', 'masaya', 'takbo'].includes(istilo)) near(lowest, 0, 1e-9, `${istilo} ${view} lands`);
+  }
+  // the check sees a dip: lakad's own bob sinks masaya's foot (the gilid sole and the harap ankle) over 1.5 cm
+  for (const view of ['gilid', 'harap']) {
+    let raw = -Infinity;
+    for (const ph of phases) { const w = lakad(ph, 1, 'masaya'); raw = Math.max(raw, paaY(w, view, w.bob) - tayo); }
+    assert.ok(raw * 162 > 1.5, `masaya ${view}: lakad's bob sank the foot only ${(raw * 162).toFixed(2)} cm`);
+  }
+});
+test('bobSagad: the lean lowers the cap only as far as the view is side-on; an old body\'s own lean counts', () => {
+  const pose = lakad(1.2, 1, 'takbo'), noLean = { ...pose, lean: 0 }, a = bobSagad(pose), b = bobSagad(noLean);
+  assert.ok(a.gilid < b.gilid - .01, `gilid ${a.gilid} vs ${b.gilid}`);
+  assert.ok(a.pahilis < b.pahilis && b.pahilis - a.pahilis < b.gilid - a.gilid, 'pahilis less than gilid');
+  close(a.harap, b.harap, 'harap: no lean'); close(a.likod, b.likod, 'likod: no lean');
+  const lolo = bobSagad(pose, { hilig: .05 });
+  assert.ok(lolo.gilid < a.gilid, 'an old person\'s stoop lowers the gilid cap');
+  // a bean body's shorter thigh (P.hita) changes where a bent knee puts the foot
+  const bean = bobSagad(pose, { binti: .32, hita: .15 }), sameShare = bobSagad(pose, { binti: .32 });
+  assert.notEqual(bean.gilid, sameShare.gilid);
+  // lakad() itself carries no per-view bob: old callers draw as before
+  assert.equal(lakad(1.3).bobSa, undefined); assert.equal(takbo(2).bobSa, undefined);
 });
 test('lakadSa: an unknown style or an empty path throws', () => {
   assert.throws(() => lakadSa(fake(), 0, { daan: [[0, 0], [1, 0]], istilo: 'sayaw' }), /istilo/);
