@@ -1,0 +1,287 @@
+// A person's moves as one smooth sequence each, driven by t: walk to a seat and sit down, stand up and walk away, walk
+// to a bed and lie down, get up from it. Pure in t: every call works the whole sequence out from its options and sets
+// the person for that moment, keeping nothing between calls, so a render can start anywhere. Call it in update(t)
+// before the camera; each returns { tapos (when it ends), at(time) -> { x, y, z, papunta, upo, higa, ulo, lean }, papunta,
+// p }: where the root is, how seated or lying and bent forward, for a camera that frames the face (kamera.js:
+// frame({ p, ...s.at(t) }) at the same t, as the person is set).
+//
+//   umupo(p, t, { daan, upuan: [x, y, z], harap })      walk daan to the seat, turn round, sit: upuan is where the hips
+//                                                       go on the seat's top (a seat seen from the front hides a card
+//                                                       at its middle: give its front edge, a little past it, as reels
+//                                                       seat people), harap the way the seated person faces (as
+//                                                       papunta: 0 = +Z)
+//   tumayo(p, t, { upuan, harap, daan })                 lean forward, stand up, turn to daan and walk it (optional)
+//   humiga(p, t, { daan, higaan: [x, y, z], ulo })       walk to a bed, sit on its edge, swing the legs up along it, lie
+//                                                       back: higaan is the bed's userData.higaan (in the world), ulo
+//                                                       the head's heading (an engine bed with its head at its -z:
+//                                                       bed.rotation.y + PI)
+//   bumangon(p, t, { higaan, ulo, daan, wakas })         the reverse: sit up, legs down to the edge, then stand and walk
+//                                                       daan (wakas 'tayo', the default) or stay seated ('upo')
+//
+// Common options: simula (when it starts, s; before it the person is in the start state, after tapos in the end one),
+// istilo (the walk style: also the steps, the sitting lean and a load), bilis (1: every move's length is divided by it,
+// and the walk goes at the style's speed times it), sahig (the floor's height, 0).
+// The contract with tauhan.js (keep it): a seated person's root is at root.y = the seat's (or the bed's) surface -
+// p.upoTaas, the hips on the surface; part way down root.y = lakad.js upoY(p.binti, k, sahig, seat, p.upoTaas, p), and
+// lying keeps the seated root while the card turns about the hips. Each frame sets pose, papunta, higa, panig, ulo,
+// unan and hihiga, so nothing from an earlier call stays.
+import { lakadSa, lakad, daanSa, upoTayo, upoY, paaHarap, ISTILO, UPO_VIEWS } from './lakad.js';
+
+const PIHIT = .5;            // a turn in place: seconds per half turn
+const PIHIT_MIN = .2;        // a turn next to a walk lasts at least this: the arms and legs settle between the two
+const PIHIT_K = .35;         // the small steps of a turn (lakad's k), for a quarter turn or more
+const PIHIT_W = 10;          // nobody turns round faster than this at the turn's middle (rad/s): a high bilis stops here
+const UPO = .9;              // sitting down (s)
+const HILIG = .25;           // standing up: the forward lean before rising (s)
+const HILIG_K = .2;          // how far it leans then (rad), over the sit move's own lean
+const TAYO = 1;              // rising (s)
+const BALING = .5;           // on a bed's edge: turning along it with the legs up (s)
+const HIGA = 1.1;            // lying back (s)
+const PAA = [Math.PI / 2, 0];    // the legs straight out along the bed
+const GILID = .12;           // on a bed's edge, the hips this far in from it (m)
+// lying, the head's centre goes UNAN_LAYO from higaan along ulo (the engine beds' pillows: papag's .77 m, kama's .7) and
+// its top no further than ABOT (papag's rail is ~.97 m away: the beds were made for smaller heads), so a tall person's
+// hips go toward the foot end and a child's toward the head end (usog); the beds' anchors stay as they are
+const ABOT = .93, UNAN_LAYO = .74;
+const UNAN = .12;            // the pillow's height (m): papag's and kama's; 0 for a banig or papag({ unan: false })
+
+const clamp01 = x => Math.min(1, Math.max(0, x));
+// how far through a move from t0 lasting haba: 0 before it, exactly 1 from its end on (as gawin() moves on to the next)
+const bahagi = (time, t0, haba) => (time >= t0 + haba ? 1 : clamp01((time - t0) / haba));
+const smooth = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+// zero speed at both ends (and no jerk): the sit move's k, whose side-view thigh rises like the square root of k near 0
+const smoother = x => { x = clamp01(x); return x * x * x * (x * (6 * x - 15) + 10); };
+const wrap = a => a - 2 * Math.PI * Math.ceil((a - Math.PI) / (2 * Math.PI));
+const dir = a => [Math.sin(a), Math.cos(a)];
+const lerp = (a, b, s) => a + (b - a) * s;
+const lerp2 = (a, b, s) => [lerp(a[0], b[0], s), lerp(a[1], b[1], s)];
+const bothLegs = l => ({ L: [...l], R: [...l] });
+
+function suriin(p, sino, istilo) {
+  if (!(p?.binti > 0)) throw new Error(`${sino}: p.binti (the leg length in metres) is missing`);
+  if (!Number.isFinite(p.upoTaas)) throw new Error(`${sino}: p.upoTaas (the seated hips over the root, m) is missing`);
+  if (!ISTILO[istilo]) throw new Error(`${sino}: unknown istilo '${istilo}'`);
+}
+const punto = (v, sino, ano) => {
+  if (!Array.isArray(v) || v.length < 3 || !v.slice(0, 3).every(Number.isFinite)) throw new Error(`${sino}: ${ano} is a point [x, y, z]`);
+  return v;
+};
+const anggulo = (a, sino, ano) => { if (!Number.isFinite(a)) throw new Error(`${sino}: ${ano} is a heading in radians (as papunta)`); return a; };
+const bilisNg = b => (b > 0 ? b : 1);
+
+// the feet's forward offset from the root at sit move k (the root is under the hips)
+const fwd = (p, k) => paaHarap(upoTayo(k), 'L', p.binti);
+// where a person stands to sit on a seat point facing harap: in front of it by as far as the feet go forward when seated
+// (the feet stay put while the root goes back onto the seat)
+function tayuan(p, upuan, harap) {
+  const d0 = fwd(p, 1) - fwd(p, 0), [hx, hz] = dir(harap);
+  return [upuan[0] + hx * d0, upuan[2] + hz * d0];
+}
+// a path that ends (dulo) or starts at a point: the point added, or put in place of a path's end within 1 cm of it
+function hanggang(daan, pt, dulo) {
+  if (!daan?.length) return null;
+  const q = dulo ? daan.at(-1) : daan[0], malapit = Math.hypot(q[0] - pt[0], q[1] - pt[1]) <= .01;
+  if (dulo) return malapit ? [...daan.slice(0, -1), pt] : [...daan, pt];
+  return malapit ? [pt, ...daan.slice(1)] : [pt, ...daan];
+}
+
+// a walk as lakadSa walks it (at the style's speed times b), on a stand-in so the times and at() never touch p:
+// sa(time) -> the state at time (before simula standing at the start, after tapos at the end, both in tayo)
+function lakaran(p, daan, simula, istilo, b, sahig) {
+  const multo = { root: { position: { y: 0, set() {} } }, set(o) { this.huli = o; }, binti: p.binti, taas: p.taas, hita: p.hita, hilig: p.hilig };
+  const o = { daan, istilo, simula, bilis: ISTILO[istilo].bilis * b };
+  const { tapos } = lakadSa(multo, simula, o);
+  const sa = time => {
+    const a = lakadSa(multo, time, o).at(time);
+    return { x: a.x, y: sahig, z: a.z, papunta: a.papunta, pose: multo.huli.pose, upo: 0 };
+  };
+  return { tapos, sa, lumakad: tapos > simula };
+}
+
+// a pose's angles and body, for blending: { legs, arms, lean, bob, bobSa }
+const katawan = pose => ({ legs: pose.legs, arms: pose.arms, lean: pose.lean || 0, bob: pose.bob || 0, bobSa: pose.bobSa });
+const TAYO_KATAWAN = (() => { const t = upoTayo(0); return { legs: t.legs, arms: t.arms, lean: 0, bob: 0 }; })();
+
+// a turn in place from heading mula to mula + wrap(hanggang - mula), about PIHIT a half turn (at least minimo), with
+// small steps (lakad at k up to PIHIT_K, its phase from the angle turned: a stride a half turn); the legs and arms go
+// from A's to B's (the rest of a walk to tayo's, or back), so it joins both. papasok: into a seat, the diagonals narrow
+// away as it turns (pahilis 1 to 0: a seated pose never takes one); otherwise they come back
+function pihit({ t0, x, y, z, mula, hanggang, A, B, istilo, b, papasok, minimo = 0 }) {
+  const d = wrap(hanggang - mula), haba = Math.max(minimo / b, PIHIT * Math.abs(d) / Math.PI / b, 1.5 * Math.abs(d) / PIHIT_W);
+  const sa = time => {
+    const q = bahagi(time, t0, haba), s = smooth(q);
+    const kS = PIHIT_K * Math.sin(Math.PI * q) * Math.min(1, Math.abs(d) / (Math.PI / 4)), ph = 2 * Math.abs(d) * s;
+    const S = lakad(ph, kS, istilo), R = lakad(ph, 0, istilo);
+    const halo = (s0, r, a, bb) => [0, 1].map(i => s0[i] + (a[i] - r[i]) * (1 - s) + (bb[i] - r[i]) * s);
+    const legs = { L: halo(S.legs.L, R.legs.L, A.legs.L, B.legs.L), R: halo(S.legs.R, R.legs.R, A.legs.R, B.legs.R) };
+    const arms = [S.arms, A.arms, B.arms].every(a => Array.isArray(a.L))
+      ? { L: halo(S.arms.L, R.arms.L, A.arms.L, B.arms.L), R: halo(S.arms.R, R.arms.R, A.arms.R, B.arms.R) }
+      : (s < .5 ? A : B).arms;
+    const bobSa = A.bobSa || B.bobSa ? Object.fromEntries(Object.keys(A.bobSa || B.bobSa).map(v => [v, lerp(A.bobSa?.[v] ?? A.bob, B.bobSa?.[v] ?? B.bob, s)])) : null;
+    const pose = { legs, arms, lean: lerp(A.lean, B.lean, s), bob: lerp(A.bob, B.bob, s), ...(bobSa ? { bobSa } : {}), lakad: true, istilo, pahilis: papasok ? 1 - s : s };
+    return { x, y, z, papunta: mula + d * s, pose, upo: 0 };
+  };
+  return { t0, t1: t0 + haba, sa, wakas: mula + d };
+}
+
+// a sit move's pose at k: upoTayo, seen only in harap, gilid and likod (at k 0 too, so its start joins the turn)
+const upoPose = (k, istilo, lean = 0) => { const u = upoTayo(k, { istilo }); return { ...u, lean: u.lean + lean, views: [...UPO_VIEWS] }; };
+// the root at sit move k: back from the spot by as far as the feet have gone forward (they stay where they stand), its
+// height from upoY with the person passed (a child's, a bean's or an old person's own legs)
+function upoUgat(p, k, spot, harap, sahig, upuanY) {
+  const g = fwd(p, k) - fwd(p, 0), [hx, hz] = dir(harap);
+  return { x: spot[0] - hx * g, y: upoY(p.binti, k, sahig, upuanY, p.upoTaas, p), z: spot[1] - hz * g };
+}
+
+// walk daan to the spot in front of a seat, turn round, sit: the moves from simula, and the heading it ends facing
+function paupo(p, simula, { daan, upuan, harap, istilo, b, sahig }) {
+  const spot = tayuan(p, upuan, harap), moves = [];
+  let t0 = simula, H = harap;
+  const ruta = hanggang(daan, spot, true), w = ruta && lakaran(p, ruta, t0, istilo, b, sahig);
+  if (w?.lumakad) {
+    moves.push({ t0, t1: w.tapos, sa: w.sa });
+    const A = katawan(w.sa(w.tapos - 1e-9).pose), mula = w.sa(w.tapos).papunta;
+    const turn = pihit({ t0: w.tapos, x: spot[0], y: sahig, z: spot[1], mula, hanggang: harap, A, B: TAYO_KATAWAN, istilo, b, papasok: true, minimo: PIHIT_MIN });
+    moves.push(turn); t0 = turn.t1; H = turn.wakas;
+  }
+  const D = UPO / b, t1 = t0 + D, start = t0;
+  moves.push({ t0, t1, sa: time => {
+    const k = smoother(bahagi(time, start, D));
+    return { ...upoUgat(p, k, spot, harap, sahig, upuan[1]), papunta: H, pose: upoPose(k, istilo), upo: k };
+  } });
+  return { moves, tapos: t1, H };
+}
+
+// from seated on a seat facing harap (the heading H, the same way): lean forward, stand up on the spot in front, then
+// turn to daan's first heading and walk it (daan starts at the spot: it is added). The moves from simula
+function patayo(p, simula, { upuan, harap, H = harap, daan, istilo, b, sahig }) {
+  const spot = tayuan(p, upuan, harap), seat = upoUgat(p, 1, spot, harap, sahig, upuan[1]), moves = [];
+  const L = HILIG / b, D = TAYO / b, t1 = simula + L, t2 = t1 + D;
+  moves.push({ t0: simula, t1, sa: time => ({ ...seat, papunta: H, pose: upoPose(1, istilo, HILIG_K * smooth(bahagi(time, simula, L))), upo: 1 }) });
+  moves.push({ t0: t1, t1: t2, sa: time => {
+    // the lean before rising stays until the rise is under way, then gives way to the sit move's own
+    const x = bahagi(time, t1, D), k = 1 - smoother(x);
+    return { ...upoUgat(p, k, spot, harap, sahig, upuan[1]), papunta: H, pose: upoPose(k, istilo, HILIG_K * (1 - smooth((x - .2) / .4))), upo: k };
+  } });
+  const ruta = hanggang(daan, spot, false);
+  if (ruta && ruta.length > 1) {
+    const hanggangH = daanSa(ruta, 0).papunta;
+    // the turn's length comes from the headings, so the walk's start (and its first pose, the turn's end) is known
+    const draft = pihit({ t0: t2, x: spot[0], y: sahig, z: spot[1], mula: H, hanggang: hanggangH, A: TAYO_KATAWAN, B: TAYO_KATAWAN, istilo, b, papasok: false, minimo: PIHIT_MIN });
+    const w = lakaran(p, ruta, draft.t1, istilo, b, sahig);
+    if (w.lumakad) {
+      const turn = pihit({ t0: t2, x: spot[0], y: sahig, z: spot[1], mula: H, hanggang: hanggangH, A: TAYO_KATAWAN, B: katawan(w.sa(draft.t1).pose), istilo, b, papasok: false, minimo: PIHIT_MIN });
+      moves.push(turn, { t0: turn.t1, t1: w.tapos, sa: w.sa });
+      return { moves, tapos: w.tapos };
+    }
+  }
+  return { moves, tapos: t2 };
+}
+
+// a bed: the hips' point (higaan moved usog toward the foot end), the edge on side dako (1: the bed's own +x side, for an
+// engine bed with its head at its -z) and the heading of someone seated there facing out
+function kamaNg(p, { higaan, ulo, usog, lapad = 1.2 }) {
+  const [ax, az] = dir(ulo), nx = -Math.cos(ulo), nz = Math.sin(ulo);
+  const taas = p.taas > 0 ? p.taas : p.binti / .35;
+  // the lying head as kamera.js face() has it: its centre L from the hips (the face's height seated, less the hips'), R
+  // its radius
+  const H0 = p.look?.edad === 'bata' ? .804 : .836, L = (H0 - .2) * taas - p.upoTaas, R = (1.004 - H0) * taas;
+  const u = usog ?? Math.max(L - UNAN_LAYO, L + R - ABOT);
+  const hips = [higaan[0] - ax * u, higaan[2] - az * u], e = Math.max(0, lapad / 2 - GILID);
+  return {
+    hips,
+    gilid: s => [hips[0] + s * nx * e, hips[1] + s * nz * e],
+    harap: s => Math.atan2(s * nx, s * nz),
+    dakoNg: pt => Math.sign(nx * (pt[0] - hips[0]) + nz * (pt[1] - hips[1])) || 1,
+  };
+}
+const PANIG = ['tihaya', 'tagilid'];
+function higaOpts(o, sino) {
+  punto(o.higaan, sino, 'higaan'); anggulo(o.ulo, sino, 'ulo');
+  const panig = o.panig ?? 'tihaya';
+  if (!PANIG.includes(panig)) throw new Error(`${sino}: unknown panig '${panig}' (tihaya, tagilid)`);
+  return { panig, unan: o.unan ?? UNAN };
+}
+// on a bed's edge at E facing out (H0), to lying along it at the hips' point, or back (pabalik): the turn along the bed
+// with the legs swinging up, the hips moving in from the edge over the first SAKA of it (the last, getting up). Once
+// they are in, the view is lying's start view (hihiga), picked from where it will lie: a camera near the edge of the
+// lying forms (lakad.js higaAnyo) does not see the pick change as the hips move in
+const SAKA = .6;
+function baling({ t0, b, E, hips, y, H0, H1, istilo, higa, pabalik }) {
+  const haba = BALING / b;
+  return { t0, t1: t0 + haba, sa: time => {
+    const q = bahagi(time, t0, haba), s = smooth(q), w = pabalik ? 1 - s : s, qq = pabalik ? 1 - q : q;
+    const r = smooth(qq / SAKA), pose = { ...upoPose(1, istilo), legs: bothLegs(lerp2(upoTayo(1).legs.L, PAA, w)) };
+    return { x: lerp(E[0], hips[0], r), y, z: lerp(E[1], hips[1], r), papunta: lerp(H0, H1, s), pose, upo: 1, higa: 0, hihiga: qq >= SAKA, ...higa };
+  } };
+}
+
+// runs the moves (each { t0, t1, sa(time) }, back to back): sets p for t and returns the sequence
+function gawin(p, t, moves) {
+  const kalagayan = time => {
+    if (time < moves[0].t0) return moves[0].sa(time);
+    for (const m of moves) if (time < m.t1) return m.sa(time);
+    return moves.at(-1).sa(time);
+  };
+  const k = kalagayan(t);
+  p.root.position.set(k.x, k.y, k.z);
+  p.set({ t, pose: k.pose, papunta: k.papunta, higa: k.higa ?? 0, panig: k.panig, ulo: k.ulo, unan: k.unan, hihiga: !!k.hihiga });
+  const at = time => {
+    const s = kalagayan(time);
+    return { x: s.x, y: s.y, z: s.z, papunta: s.papunta, upo: s.upo, higa: s.higa ?? 0, ulo: s.ulo, lean: s.pose.lean || 0 };
+  };
+  return { tapos: moves.at(-1).t1, at, papunta: k.papunta, p };
+}
+
+// walk daan (optional) to the spot in front of upuan, turn round to harap, sit down (~.9 s) onto it. daan ends at the
+// spot (about .26 m in front of the seat for an adult, where the feet stay while the root goes back): if its last point
+// is elsewhere the walk goes on to it. Without daan the person stands at the spot facing harap
+export function umupo(p, t, o = {}) {
+  const { daan, upuan, harap, simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
+  suriin(p, 'umupo', istilo); punto(upuan, 'umupo', 'upuan'); anggulo(harap, 'umupo', 'harap');
+  return gawin(p, t, paupo(p, simula, { daan, upuan, harap, istilo, b: bilisNg(bilis), sahig }).moves);
+}
+
+// from seated on upuan facing harap: lean forward (.25 s), rise (~1 s) onto the spot in front, turn to daan's first
+// heading and walk daan from the spot (optional; it is added as daan's first point)
+export function tumayo(p, t, o = {}) {
+  const { upuan, harap, daan, simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
+  suriin(p, 'tumayo', istilo); punto(upuan, 'tumayo', 'upuan'); anggulo(harap, 'tumayo', 'harap');
+  return gawin(p, t, patayo(p, simula, { upuan, harap, daan, istilo, b: bilisNg(bilis), sahig }).moves);
+}
+
+// walk daan (optional) to a bed, sit on its edge (as umupo), turn along it with the legs up (~.5 s), lie back (~1.1 s)
+// to higa 1, the head toward ulo. Options: panig ('tihaya' on the back, 'tagilid' on the side), unan (the pillow's height
+// for tauhan.js: .12, 0 for a banig or papag({ unan: false })), lapad (the bed's width, 1.2: the edge sat on is .12 m in
+// from it), usog (how far the hips lie toward the foot end from higaan, - toward the head; by default the head's centre
+// lies .74 m from higaan, on an engine bed's pillow, its top no further than .93 m), dako (1 or -1: which side to sit
+// on, 1 the bed's own +x; by default the side daan ends on, else 1)
+export function humiga(p, t, o = {}) {
+  const { daan, higaan, ulo, simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
+  suriin(p, 'humiga', istilo);
+  const { panig, unan } = higaOpts(o, 'humiga'), b = bilisNg(bilis), K = kamaNg(p, o);
+  const s = o.dako ?? (daan?.length ? K.dakoNg(daan.at(-1)) : 1), E = K.gilid(s), y = higaan[1] - p.upoTaas;
+  const { moves, tapos, H } = paupo(p, simula, { daan, upuan: [E[0], higaan[1], E[1]], harap: K.harap(s), istilo, b, sahig });
+  const higa = { panig, ulo, unan }, H1 = H + wrap(ulo + Math.PI - H);
+  const turn = baling({ t0: tapos, b, E, hips: K.hips, y, H0: H, H1, istilo, higa });
+  const D = HIGA / b, t0 = turn.t1;
+  const lie = { t0, t1: t0 + D, sa: time => ({ x: K.hips[0], y, z: K.hips[1], papunta: H1, pose: { ...upoPose(1, istilo), legs: bothLegs(PAA) }, upo: 1, higa: smoother(bahagi(time, t0, D)), hihiga: true, ...higa }) };
+  return gawin(p, t, [...moves, turn, lie]);
+}
+
+// lying on a bed (higa 1, the head toward ulo, as humiga leaves a person): sit up (~1.1 s), turn to the edge with the
+// legs down (~.5 s), then wakas 'tayo' (the default) stand up and walk daan as tumayo, or 'upo' stay seated on the edge.
+// The side: dako, or the one daan starts on, else 1. Options as humiga's
+export function bumangon(p, t, o = {}) {
+  const { higaan, ulo, daan, wakas = 'tayo', simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
+  suriin(p, 'bumangon', istilo);
+  if (wakas !== 'tayo' && wakas !== 'upo') throw new Error(`bumangon: unknown wakas '${wakas}' ('tayo', 'upo')`);
+  const { panig, unan } = higaOpts(o, 'bumangon'), b = bilisNg(bilis), K = kamaNg(p, o);
+  const s = o.dako ?? (daan?.length ? K.dakoNg(daan[0]) : 1), E = K.gilid(s), y = higaan[1] - p.upoTaas, harap = K.harap(s);
+  const higa = { panig, ulo, unan }, H0 = ulo + Math.PI, D = HIGA / b, t1 = simula + D;
+  const up = { t0: simula, t1, sa: time => ({ x: K.hips[0], y, z: K.hips[1], papunta: H0, pose: { ...upoPose(1, istilo), legs: bothLegs(PAA) }, upo: 1, higa: 1 - smoother(bahagi(time, simula, D)), hihiga: true, ...higa }) };
+  const H1 = H0 + wrap(harap - H0);
+  const turn = baling({ t0: t1, b, E, hips: K.hips, y, H0, H1, istilo, higa, pabalik: true });
+  if (wakas === 'upo') return gawin(p, t, [up, turn]);
+  return gawin(p, t, [up, turn, ...patayo(p, turn.t1, { upuan: [E[0], higaan[1], E[1]], harap, H: H1, daan, istilo, b, sahig }).moves]);
+}
