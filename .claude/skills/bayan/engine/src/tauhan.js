@@ -180,6 +180,9 @@ export const LOOKS = {
   bidaButil: { balat: 'kayumanggi', hugis: 'butil', mataHugis: 'tuldok', kamay: 'tuldok', buhok: 'hawi', kulayBuhok: 'kape', damit: 'tshirt', kulay: '#f08a24', tsapa: { text: 'K', kulay: '#fff8ec' }, ibaba: 'pantalon', kulayIbaba: '#33415e', sapatos: true, pisngi: false, taas: 1.66 },
   nanayButil: { balat: 'kayumanggi', hugis: 'butil', mataHugis: 'tuldok', kamay: 'tuldok', buhok: 'bun', damit: 'bestida', kulay: '#7a2333', pisngi: false, taas: 1.56 },
   tatayButil: { balat: 'moreno', hugis: 'butil', mataHugis: 'tuldok', kamay: 'tuldok', buhok: 'maikli', damit: 'tshirt', kulay: '#8a5a3a', ibaba: 'pantalon', kulayIbaba: '#2f3340', bigote: true, pisngi: false, sapatos: true, taas: 1.7, mukha: { mata: 'duda', bibig: 'ngisi', kilay: -.15, kislap: true } },
+  // 2026-12-18: the house help and the security guard (a light-blue shirt, dark cap and trousers: not the police navy)
+  yaya: { balat: 'morena', buhok: 'nakapusod', tali: '#e0475b', damit: 'duster', kulay: '#f6efe6', disenyo: 'bulaklak', apron: '#8fc7d9', tsinelas: '#d9577a', taas: 1.54 },
+  gwardya: { balat: 'moreno', buhok: 'maikli', damit: 'uniporme', kulay: '#9cc3e6', tsapa: true, ibaba: 'pantalon', kulayIbaba: '#3a3f4a', sombrero: 'cap', kulaySombrero: '#2e3646', sapatos: true, katawan: 'mataba', taas: 1.7 },
   trabahador: { balat: 'moreno', hugis: 'butil', mataHugis: 'tuldok', kamay: 'tuldok', buhok: 'maikli', damit: 'tshirt', kulay: '#f07a1f', disenyo: 'banda', ibaba: 'pantalon', kulayIbaba: '#3a4a6b', sombrero: 'hardhat', sapatos: true, pisngi: false, taas: 1.7 },
 };
 
