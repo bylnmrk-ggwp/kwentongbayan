@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Download, Folder as FolderIcon, PenLine, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, statusLabel, type Folder, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -34,20 +34,6 @@ export default function ReelPage({ params }: PageProps<'/reels/[id]'>) {
   );
 }
 
-const WAITING: Partial<Record<Reel['status'], string>> = {
-  queued: 'Your PC will start writing the script as soon as it is on.',
-  scripting: 'Claude is choosing or checking the story and writing the script. This takes 2 to 5 minutes, a minute or two more when it first listens to a video link.',
-  revise: 'Claude is rewriting the script with your notes. This takes 2 to 5 minutes.',
-  approved: 'Your PC will start making the video as soon as it is free.',
-};
-// The owner's own script: no script is written and nothing waits for approval.
-const OWN_WAITING: Partial<Record<Reel['status'], string>> = {
-  queued: 'Gagawin ng PC mo ang video mula sa script mo pagbukas nito. Hindi na ito magsusulat ng bagong script.',
-  scripting: 'Inihahanda ng PC ang script mo: pinapangalanan ang kwento at pinipili ang istilo kung ipinaubaya mo. Walang salitang binabago. Mga 2 hanggang 5 minuto ito, tapos gagawin na ang video.',
-  revise: 'Inihahanda ulit ng PC ang script mo ayon sa feedback mo, tapos gagawin na ang video.',
-  approved: 'Ginagawa na ang video mula sa script mo. Magsisimula ito pag libre na ang PC mo.',
-};
-
 async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
@@ -68,6 +54,19 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const own = !!reel.own_script && Array.isArray(reel.script);
   // An owner's script is as long as its words take to read, whatever length the PC plans its time by.
   const length = own ? `mga ${readSeconds(reel.script!, reel.language)} segundo` : lengthOf(reel.length).label;
+  // Every step of the reel, numbered, with the one it is at (lib/reel.ts pipeline): at the top while it is being made,
+  // waits for the owner or has failed; under the video once it is done.
+  const steps = (
+    <RenderProgress reel={reel}>
+      {working && (
+        <>
+          <PcStatus />
+          <p className="text-xs text-cream/55">This page updates by itself.</p>
+          <AutoRefresh every={reel.status === 'rendering' ? 5_000 : 10_000} />
+        </>
+      )}
+    </RenderProgress>
+  );
 
   return (
     <article className="space-y-6">
@@ -94,24 +93,11 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           </nav>
         )}
         {headline(reel).prompt && !own && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
-        <p className="text-sm font-semibold">{statusLabel(reel)}</p>
         {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center gap-1.5 text-sm text-cream/60 hover:text-gold touch:min-h-11"><FolderIcon aria-hidden="true" className="icon" /><span className="min-w-0 truncate">{inFolder.label}</span></Link>}
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
 
-      {working && (
-        <div className="card space-y-3">
-          {reel.status === 'rendering' ? <RenderProgress step={reel.step} times={reel.step_times} length={reel.length} /> : (
-            <p className="flex items-center gap-3">
-              <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent" />
-              {(own && OWN_WAITING[reel.status]) || WAITING[reel.status]}
-            </p>
-          )}
-          <PcStatus />
-          <p className="text-xs text-cream/45">This page updates by itself.</p>
-          <AutoRefresh every={reel.status === 'rendering' ? 5_000 : 10_000} />
-        </div>
-      )}
+      {reel.status !== 'done' && steps}
 
       {reel.status === 'script_ready' && reel.hooks && reel.script && (
         <ScriptEditor id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} engine={reel.engine}
@@ -121,6 +107,8 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
       {reel.status === 'done' && <Done reel={reel} />}
 
       {reel.episode && canContinue(reel) && latest && <NextEpisode id={reel.id} episode={reel.episode} />}
+
+      {reel.status === 'done' && steps}
 
       {reel.status === 'failed' && (
         <div className="card space-y-3 border-banig/60">
