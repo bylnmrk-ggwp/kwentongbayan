@@ -50,6 +50,21 @@ test('walkLimb at harap: x stays, forward swing shortens the limb', () => {
   assert.ok(f[1] < down[2][1], 'foot higher');
   assert.ok(f[1] - h[1] < .35, 'shorter');
 });
+test('walkLimb kalim: 0 gives the old points, gilid ignores it, harap lowers forward points and likod raises them', () => {
+  for (let a1 = -1.5; a1 <= 1.5; a1 += .25) for (let a2 = -2; a2 <= 1; a2 += .25) for (const psi of Object.values(PSI)) {
+    assert.deepEqual(walkLimb(.05, -.355, a1, a2, .18, .17, psi, 0), walkLimb(.05, -.355, a1, a2, .18, .17, psi));
+    if (psi !== PSI.gilid) continue;
+    const n = walkLimb(0, -.355, a1, a2, .18, .17, psi, .22), o = limbPts(0, -.355, 1, a1, a2, .18, .17);
+    for (let i = 0; i < 3; i++) pair(n[i], o[i], 'gilid pt'); close(n[3], o[3], 'b');
+  }
+  // a forward thigh (f .18 sin .5) and a foot further forward: down by f cos(psi) kalim
+  const f1 = .18 * Math.sin(.5), f2 = f1 + .17 * Math.sin(.3);
+  const flat = walkLimb(.05, -.355, .5, -.2, .18, .17, PSI.harap);
+  const front = walkLimb(.05, -.355, .5, -.2, .18, .17, PSI.harap, .22), back = walkLimb(.05, -.355, .5, -.2, .18, .17, PSI.likod, .22);
+  close(front[0][1], flat[0][1], 'hip stays'); close(front[1][1] - flat[1][1], f1 * .22, 'harap knee lower');
+  close(front[2][1] - flat[2][1], f2 * .22, 'harap foot lower'); close(back[2][1] - flat[2][1], -f2 * .22, 'likod foot higher');
+  for (let i = 0; i < 3; i++) close(front[i][0], flat[i][0], 'x unchanged');
+});
 test('every style is finite', () => {
   const fin = v => typeof v === 'object' ? Object.values(v).every(fin) : Number.isFinite(v);
   for (const name of Object.keys(ISTILO)) for (const p of phases) {

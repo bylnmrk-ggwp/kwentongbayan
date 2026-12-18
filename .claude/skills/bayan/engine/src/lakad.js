@@ -39,12 +39,15 @@ export function lakad(p, k = 1, istilo = 'karaniwan') {
 export const takbo = (p, k = 1) => lakad(p, k, 'takbo');
 
 // a limb seen from any direction: psi is the angle between the view and the walk, 0 front (harap), PI/2 side, PI back.
-// u sideways (L -, R +, as harap and likod draw them), f forward, y down; the shoulder or hip at (ox, oy)
-export function walkLimb(ox, oy, a1, a2, l1, l2, psi) {
+// u sideways (L -, R +, as harap and likod draw them), f forward, y down; the shoulder or hip at (ox, oy).
+// kalim (0 = off) is a depth cue, as perspective from a camera a little above shows it: each point moves down the screen
+// by its forward distance f times cos(psi) times kalim, so in harap a forward foot or hand sits lower and a back one
+// higher, in likod the opposite, and in gilid nothing moves
+export function walkLimb(ox, oy, a1, a2, l1, l2, psi, kalim = 0) {
   const f1 = Math.sin(a1) * l1, y1 = oy + Math.cos(a1) * l1, b = a1 + a2;
   const f2 = f1 + Math.sin(b) * l2, y2 = y1 + Math.cos(b) * l2;
-  const X = f => ox * Math.abs(Math.cos(psi)) + f * Math.sin(psi);
-  return [[X(0), oy], [X(f1), y1], [X(f2), y2], b];
+  const X = f => ox * Math.abs(Math.cos(psi)) + f * Math.sin(psi), d = Math.cos(psi) * kalim;
+  return [[X(0), oy], [X(f1), y1 + f1 * d], [X(f2), y2 + f2 * d], b];
 }
 
 export const PSI = { harap: 0, pahilis: Math.PI / 4, gilid: Math.PI / 2, pahilisLikod: 3 * Math.PI / 4, likod: Math.PI };

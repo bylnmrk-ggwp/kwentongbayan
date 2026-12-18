@@ -24,6 +24,7 @@ const IRIS = ['#4a230f', '#a5602a'];   // the 'kinang' eyes: brown, darker at th
 const TAU = Math.PI * 2;
 const WALK_SWAY = .012;            // a walk's sideways sway at mid-stance, front and back views (body units)
 const WALK_HAWAK = .4;             // a hand holding a prop swings this much of the walk's arm swing
+const WALK_KALIM = .3;             // a walk's depth cue in the front and back views (walkLimb's kalim)
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 // Blinks as measured on viral cartoon shorts: every 0.5 to 2.3 s, 4 frames (half, shut, shut, half), each person on a
 // rhythm of their own (seed). Depends only on t, so a render can start mid-shot. Returns 0 open, .5 half, 1 shut.
@@ -275,8 +276,12 @@ export function tao(look = {}) {
       if (pose.upo && !side) { a1 = .12; a2 = 0; }        // seen from the front, the thighs come toward us: short
       const th = TH - (BUT ? .03 : 0);                     // a bean's legs start a little lower, inside its round bottom
       const l1 = pose.upo && !side ? th * .35 : th;
-      if (walk) {                                          // the hip swayed, the foot not: the leg leans a little
-        const [h, n, f, b] = walkLimb(hipX(k), HIP + (BUT ? .03 : 0), a1, a2, l1, SH, psi);
+      if (walk) {                                          // splayed as tayo stands; the hip swayed, the foot not
+        // the road hides anything drawn below the card's ground line (a forward foot pushed down vanishes into it), so
+        // in the legs the depth cue only ever lifts a point: the far foot rises, the near one keeps to the ground
+        const hy = HIP + (BUT ? .03 : 0), flat = walkLimb(hipX(k), hy, a1, a2, l1, SH, psi);
+        const cue = walkLimb(hipX(k), hy, a1, a2, l1, SH, psi, WALK_KALIM), [o1, o2] = POSES.tayo.legs[k];
+        const [h, n, f, b] = palabas([0, 1, 2].map(i => [flat[i][0], Math.min(flat[i][1], cue[i][1])]).concat(flat[3]), sd, o1, o1 + o2);
         return [[[h[0] + sway, h[1]], [n[0] + sway * SH / (l1 + SH), n[1]], f, b], sd, dim, k];
       }
       return [limbPts(hipX(k), HIP + (BUT ? .03 : 0), sd, a1, a2, l1, SH), sd, dim, k];
@@ -738,14 +743,20 @@ export function tao(look = {}) {
       if (k === 'R' && state.hawak === 'tungkod' && pose.istilo === 'mabagal') return legs.L[0];
       return (k === 'R' ? state.hawak : state.hawakKaliwa) ? a1 * WALK_HAWAK : a1;
     }
-    // a projected walk's arm: swung front to back (walkLimb), and hanging out from the body at tayo's angles (upper arm
-    // .13 rad, forearm .03) turned about the forward axis, so in the front and back the arm clears the torso as tayo's does
+    // a projected limb [root, joint, end, b] turned out from the body about the forward axis, the upper part by o1 and
+    // the lower by o2 (from straight down, outward on side sd): each part's vertical run leans out, by |cos psi| as the
+    // view sees sideways. With tayo's angles a walking limb hangs where tayo's does, so a walk stops into tayo cleanly
+    function palabas([r, j, e, b], sd, o1, o2) {
+      const u = sd * Math.abs(Math.cos(psi));
+      const j2 = [j[0] + u * Math.sin(o1) * (j[1] - r[1]), r[1] + Math.cos(o1) * (j[1] - r[1])];
+      const e2 = [j2[0] + e[0] - j[0] + u * Math.sin(o2) * (e[1] - j[1]), j2[1] + Math.cos(o2) * (e[1] - j[1])];
+      return [r, j2, e2, b];
+    }
+    // a projected walk's arm: swung front to back (walkLimb, with the depth cue) and hanging out as tayo's arms do
+    // (upper arm .13 rad, forearm .03), so in the front and back the arm clears the torso
     function walkArm(k, sd, sx, sy, a1, a2) {
-      const [s0, e, h, b] = walkLimb(sx, sy, walkSwing(k, a1), a2, UA, LA, psi);
-      const [o1, o2] = POSES.tayo.arms.L, u = sd * Math.abs(Math.cos(psi));
-      const e2 = [e[0] + u * Math.sin(o1) * (e[1] - s0[1]), s0[1] + Math.cos(o1) * (e[1] - s0[1])];
-      const h2 = [e2[0] + h[0] - e[0] + u * Math.sin(o1 + o2) * (h[1] - e[1]), e2[1] + Math.cos(o1 + o2) * (h[1] - e[1])];
-      return [s0, e2, h2, b];
+      const [o1, o2] = POSES.tayo.arms[k];
+      return palabas(walkLimb(sx, sy, walkSwing(k, a1), a2, UA, LA, psi, WALK_KALIM), sd, o1, o1 + o2);
     }
     function drawArm(k, arms, side, dim) {
       const sd = side ? 1 : (k === 'L' ? -1 : 1);
