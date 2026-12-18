@@ -202,6 +202,49 @@ class Pauses(unittest.TestCase):
             self.assertEqual(p, vt.pause_before('Bakit?…', 'Kasi wala na siya.', i, True))
 
 
+class QuickPauses(unittest.TestCase):
+    """--hinto mabilis: 0.18-0.32 s between sentences; the default (kuwento) is today's pauses, unchanged."""
+
+    def test_default_is_unchanged(self):
+        cases = [('Hook ito.', 'Si Efren ay bata pa.', 1, False, .46),('Umuwi siya.', 'Kumain siya.', 5, False, .4),
+                 ('Umuwi siya.', 'Pero walang tao.', 5, False, .56)]
+        for prev, nxt, i, nv, base in cases:
+            expect = round(min(max(base, .42 if nv else 0), .7) + ((i * 37) % 9 - 4) / 100, 3)
+            self.assertEqual(vt.pause_before(prev, nxt, i, nv), vt.pause_before(prev, nxt, i, nv, hinto='kuwento'))
+            self.assertAlmostEqual(vt.pause_before(prev, nxt, i, nv), expect, places=3)
+        self.assertEqual(vt.line_rest('Bakit?', 'Kasi wala.', 4), vt.line_rest('Bakit?', 'Kasi wala.', 4, hinto='kuwento'))
+        self.assertAlmostEqual(vt.line_rest('Umuwi siya.', 'Kumain siya.', 5), .4 + ((5 * 53) % 7 - 3) / 100, places=3)
+
+    def test_mabilis_stays_in_range(self):
+        ends = ['Umuwi siya.', 'Bakit?', 'Grabe!', 'Hindi ko alam…', 'Hindi ko alam...']
+        nxts = ['Kumain siya.', 'Pero walang tao.', 'Kasi wala na.']
+        for i in range(1, 60):
+            for e in ends:
+                for n in nxts:
+                    for nv in (False, True):
+                        p = vt.pause_before(e, n, i, nv, hinto='mabilis')
+                        self.assertTrue(.18 <= p <= .32, (e, n, i, p))
+                    r = vt.line_rest(e, n, i, hinto='mabilis')
+                    self.assertTrue(.18 <= r <= .32, (e, n, i, r))
+
+    def test_mabilis_question_and_turn_sit_higher_and_it_is_not_flat(self):
+        for i in range(1, 60):
+            plain = vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis')
+            self.assertGreater(vt.pause_before('Bakit?', 'Kumain siya.', i, False, hinto='mabilis'), plain)
+            self.assertGreater(vt.pause_before('Umuwi siya.', 'Pero wala.', i, False, hinto='mabilis'), plain)
+            self.assertGreater(vt.pause_before('Hindi ko alam…', 'Kumain siya.', i, False, hinto='mabilis'), plain)
+            self.assertGreater(vt.line_rest('Umuwi siya.', 'Pero wala.', i, hinto='mabilis'),
+                               vt.line_rest('Umuwi siya.', 'Kumain siya.', i, hinto='mabilis'))
+        self.assertGreater(len({vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis')
+                                for i in range(1, 30)}), 3)
+
+    def test_mabilis_is_quicker_than_kuwento_and_repeatable(self):
+        for i in range(1, 30):
+            a = vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis')
+            self.assertLess(a, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False))
+            self.assertEqual(a, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis'))
+
+
 class Edges(unittest.TestCase):
     def test_the_breath_before_the_first_word_stays_in(self):
         take = join(sound(.3, 0), sound(.2, .004, 2), sound(.5, .3, 3), sound(.3, 0))

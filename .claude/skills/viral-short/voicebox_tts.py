@@ -17,7 +17,7 @@ A line that starts with a voice tag, such as "[lola] Sino ’yan?", is read by t
 one of the Tagalog voices in voice/voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each).
 Tags work when the narrator is a voxcpm:* voice; with another narrator, the narrator reads those lines too.
 
-    python voicebox_tts.py <voice> [--speed 1.1] [--model tts-1] [--instructions "fast, punchy, curious"]
+    python voicebox_tts.py <voice> [--speed 1.1] [--hinto kuwento|mabilis] [--model tts-1] [--instructions "fast, punchy, curious"]
     python voicebox_tts.py --list            # every voice Voicebox accepts
 
 <voice> is the narrator: a Voicebox profile name or id (your cloned voice), or a preset such as kokoro:am_michael.
@@ -125,10 +125,27 @@ def takes(items):
     return out
 
 
-def pause_before(prev, nxt, i, new_voice):
+HINTO = ('kuwento', 'mabilis')
+
+
+def pause_before(prev, nxt, i, new_voice, hinto='kuwento'):
     """seconds of air before line i (the first line of a take), after line i - 1 (prev). A storyteller lets every
     sentence land: the horror narrators the owner studied (2026-12-16) rest about 0.4 s between sentences (median),
-    up to 0.6 s, longer where the story turns."""
+    up to 0.6 s, longer where the story turns. hinto='mabilis' is the quicker, tighter delivery for everyday
+    stories (0.18-0.32 s, measured 2026-12-18 in another studio's samples)."""
+    if hinto == 'mabilis':
+        p = .24 if i == 1 else .22
+        end = prev.rstrip().rstrip('"”’\'')
+        if end.endswith(('?', '!')):
+            p += .04
+        if end.endswith(('…', '...')):
+            p += .05
+        if new_voice:
+            p = max(p, .24)
+        if TURN.match(nxt):
+            p = max(p, .30)
+        p += ((i * 37) % 9 - 4) / 200        # a little uneven (+-0.02 s), the same every run
+        return round(min(max(p, .18), .32), 3)
     p = .46 if i == 1 else .40
     end = prev.rstrip().rstrip('"”’\'')
     if end.endswith(('?', '!')):
@@ -143,8 +160,19 @@ def pause_before(prev, nxt, i, new_voice):
     return round(min(p, .7), 3)
 
 
-def line_rest(prev, nxt, i):
+def line_rest(prev, nxt, i, hinto='kuwento'):
     """the least quiet, in seconds, between line i - 1 (prev) and line i when one take reads both"""
+    if hinto == 'mabilis':
+        p = .21
+        end = prev.rstrip().rstrip('"”’\'')
+        if end.endswith(('?', '!')):
+            p += .04
+        if end.endswith(('…', '...')):
+            p += .05
+        if TURN.match(nxt):
+            p = max(p, .29)
+        p += ((i * 53) % 7 - 3) / 200
+        return round(min(max(p, .18), .32), 3)
     p = .40
     end = prev.rstrip().rstrip('"”’\'')
     if end.endswith(('?', '!')):
@@ -157,7 +185,7 @@ def line_rest(prev, nxt, i):
     return round(min(p, .7), 3)
 
 
-def breathe(samples, rate, spans, texts, first):
+def breathe(samples, rate, spans, texts, first, hinto='kuwento'):
     """A take that reads several lines, with at least line_rest() of quiet between them: the model runs sentences
     together, a storyteller doesn't. Silence goes into the middle of each pause that is too short (a pause is never
     shortened), with a 5 ms fade either side so nothing clicks; the spans move to match. first is the take's first
@@ -168,7 +196,7 @@ def breathe(samples, rate, spans, texts, first):
     out, new, done, shift = array.array('h'), [], 0, 0
     for k, (st, en) in enumerate(spans):
         if k:
-            add = int(max(0.0, line_rest(texts[k - 1], texts[k], first + k) - (st - spans[k - 1][1])) * rate)
+            add = int(max(0.0, line_rest(texts[k - 1], texts[k], first + k, hinto) - (st - spans[k - 1][1])) * rate)
             if add:
                 mid = int((spans[k - 1][1] + st) / 2 * rate)
                 out.extend(samples[done:mid - fade])
@@ -281,6 +309,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('voice', nargs='?', help='the narrator: a Voicebox profile name or id, or a preset like kokoro:am_michael')
     ap.add_argument('--speed', type=float, default=1.1, help='pitch-preserving speed-up, 0.25 to 4 (default 1.1)')
+    ap.add_argument('--hinto', choices=HINTO, default='kuwento',
+                    help='pauses between sentences: kuwento (default, 0.4-0.7 s, for scary stories) or mabilis '
+                         '(0.18-0.32 s, quicker and tighter, for everyday stories)')
     ap.add_argument('--model', default='tts-1', help="Voicebox engine or model id; tts-1 means the profile's own engine")
     ap.add_argument('--instructions', help='delivery direction for engines that take it (Qwen)')
     ap.add_argument('--list', action='store_true', help='list the voices Voicebox accepts and exit')
@@ -327,11 +358,12 @@ def main():
     for k, (group, samples, spans) in enumerate(parts):
         if k:
             prev = group[0] - 1
-            gap = pause_before(items[prev][1], items[group[0]][1], group[0], items[prev][0] != items[group[0]][0])
+            gap = pause_before(items[prev][1], items[group[0]][1], group[0], items[prev][0] != items[group[0]][0],
+                           a.hinto)
             out.extend(array.array('h', bytes(2 * int(gap * rate))))
             t += gap
         gain = min(10 ** (3 / 20), max(10 ** (-3 / 20), target / level(samples)))
-        samples, spans = breathe(samples, rate, spans, [items[i][1] for i in group], group[0])
+        samples, spans = breathe(samples, rate, spans, [items[i][1] for i in group], group[0], a.hinto)
         out.extend(finish(samples, rate, gain))
         for i, (st, en) in zip(group, spans):
             meta.append({'i': i, 'text': items[i][1], 'start': round(t + st, 3), 'dur': round(en - st, 3),
