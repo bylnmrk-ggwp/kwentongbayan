@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { InkPass, OverlayPass } from './ink.js';
-import { dofFix } from './kamera.js';
+import { dofFix, headOf, CAP_TOP } from './kamera.js';
 import { SHOTS, CAPTIONS, DURATION, FADES } from './shots.js';
 
 const W = 720, H = 1280;
@@ -88,9 +88,11 @@ function getShot(i) {
 const pop = k => 1 + 0.14 * Math.max(0, 1 - k / 0.12) ** 2;
 
 window.DURATION = DURATION;
-window.renderAt = (t) => {
-  let idx = SHOTS.findIndex(s => t >= s.start && t < s.end);
-  if (idx < 0) idx = SHOTS.length - 1;
+const shotAt = t => { const i = SHOTS.findIndex(s => t >= s.start && t < s.end); return i < 0 ? SHOTS.length - 1 : i; };
+// the shot at reel time t, posed: its update run, the camera set, the sky on the camera, the cards turned to it.
+// renderAt draws it; window.suri (below) checks it without drawing.
+function pose(t) {
+  const idx = shotAt(t);
   const def = SHOTS[idx];
   const shot = getShot(idx);
   const lt = t - def.start;
@@ -102,6 +104,10 @@ window.renderAt = (t) => {
   // paper people turn to face this camera
   sc.updateMatrixWorld(true);
   sc.traverse(o => { if (o.userData.harap && o.visible) o.userData.harap(cam); });
+  return { idx, r, cam, sc };
+}
+window.renderAt = (t) => {
+  const { idx, r, cam, sc } = pose(t);
   renderPass.scene = bokeh.scene = ink.scene = overlay.scene = sc;
   renderPass.camera = bokeh.camera = ink.camera = overlay.camera = cam;
   const inkK = r.ink ?? sc.userData.ink ?? 1;   // a shot's update may return { ink: 0..1 } (0 = no outlines)
@@ -142,6 +148,153 @@ window.renderAt = (t) => {
   fadeEl.style.opacity = f;
   hud.textContent = `t=${t.toFixed(2)} shot ${idx}`;
   return idx;
+};
+
+// ---------- the check before the render: node render.mjs suri (the rules, the ranges and the report: suri.js) ----------
+// window.suri(t) poses the shot at t like renderAt, draws nothing, and looks at every person (tauhan.js marks each root
+// with userData.tao) who is shown (it and every parent visible, drawn at alpha >= .5) and on screen (its card's box in
+// the frame): where the face lands, what stands between it and the lens, what is under the feet, who stands inside whom.
+// → { t, shot (counted from 1: SH's first entry is shot 1), findings: [{ check, who, value, mali }], tao (how many people
+// it checked; render.mjs stops with an error when no moment checked anyone) } (window.suri(t, { debug: true }) adds
+// people: where each face and foot was measured). A shot switches every check off for one person with
+// p.root.userData.suri = false (say why in a comment beside it).
+const ray = new THREE.Raycaster(), frustum = new THREE.Frustum(), _m4 = new THREE.Matrix4(), _box = new THREE.Box3();
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DOWN = V3(0, -1, 0), FOOT_R = .12, FLOAT_MALI = .15;
+const finite = (...xs) => xs.every(x => (x.elements ?? x.toArray()).every(Number.isFinite));
+const errText = e => String(e?.stack?.split('\n').slice(0, 2).map(l => l.trim()).join(' ') || e?.message || e).replace(/https?:\/\/127\.0\.0\.1:\d+\//g, '');
+// a mesh hit hides what is behind it: it is drawn opaque (not a person's card, not see-through, not a cut-out)
+function opaqueHit(h, skip) {
+  const o = h.object;
+  if (!o.isMesh || skip.has(o)) return false;
+  const m = Array.isArray(o.material) ? o.material[h.face?.materialIndex ?? 0] : o.material;
+  return !!m && m.visible !== false && m.colorWrite !== false && !m.transparent && !(m.alphaTest > 0);
+}
+const isAncestor = (a, b) => { for (let o = b.parent; o; o = o.parent) if (o === a) return true; return false; };
+// the first opaque hit along a ray from `near` to `far` (not on `own`'s props), or null. A ray from the lens starts at
+// its near plane: what is nearer is never drawn, so it hides nothing.
+const firstHit = (from, dir, far, list, skip, own, near = 0) => {
+  ray.set(from, dir); ray.near = near; ray.far = far;
+  return ray.intersectObjects(list, false).find(h => opaqueHit(h, skip) && !(own && isAncestor(own, h.object))) ?? null;
+};
+window.suri = (t, o = {}) => {
+  const idx = shotAt(t), out = { t, shot: idx + 1, findings: [] }, F = out.findings, dbg = o.debug ? (out.people = []) : null;
+  let posed;
+  try { posed = pose(t); }
+  catch (e) { F.push({ check: 'error', who: built.has(idx) ? 'update' : 'build', value: errText(e), mali: true }); return out; }
+  const { cam, sc } = posed;
+  sc.updateMatrixWorld(true); cam.updateMatrixWorld();          // the cards just turned
+  if (!finite(cam.position)) { F.push({ check: 'nan', who: 'camera', value: 'position', mali: true }); return out; }
+  if (!finite(cam.matrixWorld)) { F.push({ check: 'nan', who: 'camera', value: 'aim', mali: true }); return out; }
+  if (!finite(cam.projectionMatrix)) { F.push({ check: 'nan', who: 'camera', value: 'fov', mali: true }); return out; }
+  frustum.setFromProjectionMatrix(_m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  ray.layers.mask = cam.layers.mask;
+  // the people (named by pangalan; a repeated name gets #2, #3 in the scene's order) and what can block a view
+  const people = [], seen = new Map(), cards = new Set(), list = [], sky = sc.userData.sky;
+  sc.traverse(o => {
+    const P = o.userData.tao;
+    if (!P) return;
+    const n = (seen.get(o.name) ?? 0) + 1; seen.set(o.name, n);
+    cards.add(P.card); for (const c of o.children) if (c !== P.card && c.isMesh && c.material?.transparent) cards.add(c);   // its shadow blob
+    people.push({ P, who: n > 1 ? `${o.name}#${n}` : o.name });
+  });
+  sc.traverseVisible(o => { if (o.isMesh && !cards.has(o)) list.push(o); });
+  const skip = new Set(cards);
+  if (sky) sky.traverse(o => skip.add(o));
+  const camPos = cam.getWorldPosition(V3()), camQ = cam.getWorldQuaternion(new THREE.Quaternion());
+  const camUp = V3(0, 1, 0).applyQuaternion(camQ), camRight = V3(1, 0, 0).applyQuaternion(camQ);
+  const px = v => { const q = v.clone().project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; };
+  // a point the camera sees: in front of the lens, in the frame, and nothing opaque on the way (but the last `m` metres)
+  const sees = (p, m, own) => {
+    const [sx, sy] = px(p), d = p.distanceTo(camPos);
+    return p.clone().applyMatrix4(cam.matrixWorldInverse).z < -cam.near && sx >= 0 && sx <= W && sy >= 0 && sy <= H &&
+      !firstHit(camPos, p.clone().sub(camPos).normalize(), Math.max(0, d - m), list, skip, own, cam.near);
+  };
+  const checked = [];
+  let tao = 0;
+  for (const { P, who } of people) {
+    const root = P.root;
+    try {
+      if (root.userData.suri === false || (P.alpha ?? 1) < .5) continue;
+      let shown = true; for (let o = root; o; o = o.parent) if (!o.visible) { shown = false; break; }
+      if (!shown || !P.card.visible) continue;
+      const wp = root.getWorldPosition(V3());
+      if (!finite(wp)) { F.push({ check: 'nan', who, value: 'position', mali: true }); continue; }
+      if (!frustum.intersectsBox(_box.setFromObject(P.card))) continue;   // not on screen
+      tao++;
+      const po = P.pose || {}, upo = !!po.upo, laid = !root.userData.harap;
+      // on the ground: straight in the scene, standing or seated (not riding, carried, lying, flying, flat on a wall)
+      const ground = root.parent === sc && !laid && !po.sakay && !po.higa && !po.lipad;
+      if (ground) checked.push({ P, who, wp, po });
+      // the camera through the card: nearer to its rectangle than the lens's near plane (+ 5 cm)
+      const g = P.card.geometry; if (!g.boundingBox) g.computeBoundingBox();
+      const lc = P.card.worldToLocal(camPos.clone()), bb = g.boundingBox;
+      const near = P.card.localToWorld(V3(Math.min(bb.max.x, Math.max(bb.min.x, lc.x)), Math.min(bb.max.y, Math.max(bb.min.y, lc.y)), 0)).distanceTo(camPos);
+      if (near < cam.near + .05) F.push({ check: 'camera', who, value: near, mali: true });
+      // the face: the head's centre where the card draws it (tauhan.js's P.uloCy, lowered by a seat and a kneel's bob;
+      // kamera.js's headOf is the same point on a standing card turned to the camera, at the older looks' head height),
+      // on the card as it stands, leans or lies; its drawn radius from its height (tauhan.js: HY = -(1 - HR) - .004)
+      const top = bb.max.y, tall = bb.max.y - bb.min.y, T = P.taas;
+      const drop = (upo ? .2 : 0) + (po.bob || 0);
+      const hl = (P.uloCy != null ? top - P.uloCy * tall : (P.look?.edad === 'bata' ? .804 : .836) * T) - drop * T;
+      const Rl = Math.min(.3, Math.max(.12, 1.004 - (hl / T + drop))) * T;
+      const head = P.card.localToWorld(V3(0, hl, 0)), R = head.distanceTo(P.card.localToWorld(V3(Rl, hl, 0)));
+      const D = dbg && { who, near: +near.toFixed(3), view: P.view }; if (D) dbg.push(D);
+      // a face seen from behind (tauhan.js's P.likod: the back views) is the back of a head: no face to cut or cover
+      if (!P.likod && head.clone().applyMatrix4(cam.matrixWorldInverse).z < -cam.near) {   // in front of the lens
+        const [x, y] = px(head), [xr, yr] = px(P.card.localToWorld(V3(Rl, hl, 0))), r = Math.hypot(x - xr, y - yr), big = 2 * r >= 30;
+        if (D) Object.assign(D, { x: Math.round(x), y: Math.round(y), headPx: Math.round(2 * r), headOf: px(headOf({ p: P, upo }, cam.position)).map(Math.round) });
+        // some of the head is in the frame (and its centre within a frame of it: a head beside the lens projects wild)
+        const near1 = x > -W && x < 2 * W && y > -H && y < 2 * H;
+        const inX = near1 && x > -r && x < W + r, inY = near1 && y > -r && y < H + r;
+        if (inX && y > CAP_TOP && y <= H) F.push({ check: 'captions', who, value: Math.round(y), mali: big });
+        if (inX && inY && y < 50) F.push({ check: 'top', who, value: Math.round(y), mali: big });
+        if (inY && inX && (x < 40 || x > W - 40)) F.push({ check: 'side', who, value: Math.round(x), mali: false });
+        if (x >= 0 && x <= W && y >= 0 && y <= H) {
+          let hid = 0;
+          for (const [a, b] of [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]]) {
+            const p = head.clone().addScaledVector(camRight, a * R).addScaledVector(camUp, b * R), d = p.distanceTo(camPos);
+            if (d > .15 && firstHit(camPos, p.clone().sub(camPos).normalize(), d - .15, list, skip, null, cam.near)) hid++;
+          }
+          // a face behind something is wrong when the rest of the person shows (their chest, just under the head); a
+          // person wholly behind a door or a wall is staging (someone who has left the room): BABALA
+          const chest = hid >= 4 && sees(P.card.localToWorld(V3(0, hl - 1.5 * Rl, 0)), .15);
+          if (D) Object.assign(D, { blocked: hid, chest });
+          if (hid >= 4) F.push({ check: 'hidden', who, value: hid, mali: big && chest });
+        }
+      }
+      // the feet (a seated pose: the hips, on the seat): the first surface straight below, from 0.3 m above them (not
+      // the person's own props). Floating only when nothing holds them up within FOOT_R round that point either (drawn
+      // feet are wider than a point, and a card sits on the front edge of its seat); sinking from the point itself.
+      if (ground) {
+        const foot = wp.clone(); if (upo) foot.y += P.upoTaas ?? 0;
+        const gap = (dx, dz) => {
+          const h = firstHit(foot.clone().add(V3(dx, .3, dz)), DOWN, 1e4, list, skip, root);
+          if (D && !dx && !dz) D.under = h && [h.object.name || h.object.type, h.object.material?.type, +h.point.y.toFixed(3), +foot.y.toFixed(3)];
+          return h ? foot.y - h.point.y : null;
+        };
+        const g0 = gap(0, 0), around = [g0, gap(FOOT_R, 0), gap(-FOOT_R, 0), gap(0, FOOT_R), gap(0, -FOOT_R)].filter(g => g != null);
+        const g = around.length ? Math.min(...around) : null;
+        // MALI only past FLOAT_MALI (a contact shadow under the feet hides a smaller gap), where the feet are in the frame
+        // and nothing in front hides them (a pew back, a counter); seated, never: the hips' height is upoTaas's estimate
+        // and the drawn legs hide the seat from the front (a child raised over a pew back reads as seated)
+        const fp = foot.clone().add(V3(0, .02, 0)), feetSeen = sees(fp, .1, root);
+        if (D) Object.assign(D, { feetSeen, foot: px(fp).map(Math.round) });
+        if (D) Object.assign(D, { gap: g0 == null ? null : +g0.toFixed(3), gapAround: g == null ? null : +g.toFixed(3) });
+        if (g == null) F.push({ check: 'floating', who, value: null, mali: false });
+        else if (g > .08) F.push({ check: 'floating', who, value: g, mali: g > FLOAT_MALI && feetSeen && !upo });
+        else if (g0 != null && -g0 > .05) F.push({ check: 'sinking', who, value: -g0, mali: false });
+      }
+    } catch (e) { F.push({ check: 'suri', who, value: `the check failed here: ${errText(e)}`, mali: false }); }
+  }
+  // two people on the ground inside each other: their feet closer than 0.30 m, on the same level
+  for (let i = 0; i < checked.length; i++) for (let j = i + 1; j < checked.length; j++) {
+    const a = checked[i], b = checked[j];
+    if (a.po.yakap || b.po.yakap || isAncestor(a.P.root, b.P.root) || isAncestor(b.P.root, a.P.root)) continue;
+    const d = Math.hypot(a.wp.x - b.wp.x, a.wp.z - b.wp.z);
+    if (d < .3 && Math.abs(a.wp.y - b.wp.y) < .5) F.push({ check: 'overlap', who: [a.who, b.who].sort().join(' + '), value: d, mali: true });
+  }
+  out.tao = tao;
+  return out;
 };
 
 // interactive preview: ?t=12.3 for a still, otherwise realtime playback

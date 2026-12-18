@@ -9,6 +9,8 @@ claude-animation-skills/
 # your videos
 /reels/
 /Kwentong Bayan Videos/
+# the check before a bayan render, when it is run on the engine's own template
+.claude/skills/bayan/engine/suri.json
 
 __pycache__/
 .env

@@ -418,12 +418,13 @@ test('script stage: if the earlier episodes cannot be read, the reel fails inste
 test('render stage: a longer reel gets more time to make, and every reel keeps the full picture quality', async () => {
   for (const [length, minutes] of [[undefined, 60], ['long', 240], ['3600s', 5760]]) {
     const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, length })]);
-    const opts = [];
-    const claude = async (prompt, o) => { opts.push(o); writeRender()(); return { code: 0, output: '' }; };
+    const opts = [], prompts = [];
+    const claude = async (prompt, o) => { opts.push(o); prompts.push(prompt); writeRender()(); return { code: 0, output: '' }; };
     const media = fakeMedia({ seconds: 150 });
     await runRenderStage(store.rows[0], { store, claude, media, root });
     assert.equal(store.rows[0].status, 'done', store.rows[0].error);
     assert.equal(opts[0].timeoutMs, minutes * 60_000, length ?? 'short');
+    assert.match(prompts[0], new RegExp(`\\nTime: you have about ${minutes} minutes for the whole job`), `the prompt carries the same time (${length ?? 'short'})`);
     assert.deepEqual(media.calls.find(c => c[0] === 'compress').slice(3), [], 'no length to squeeze the video to');
   }
 });
@@ -431,12 +432,35 @@ test('render stage: a longer reel gets more time to make, and every reel keeps t
 test('render stage: a painted reel (pinta) gets three times as long, since its pictures are painted and brought to life on the PC', async () => {
   for (const [length, minutes] of [[undefined, 180], ['long', 720]]) {
     const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, length, engine: 'pinta' })]);
-    const opts = [];
-    const claude = async (prompt, o) => { opts.push(o); writeRender()(); return { code: 0, output: '' }; };
+    const opts = [], prompts = [];
+    const claude = async (prompt, o) => { opts.push(o); prompts.push(prompt); writeRender()(); return { code: 0, output: '' }; };
     await runRenderStage(store.rows[0], { store, claude, media: fakeMedia({ seconds: 150 }), root });
     assert.equal(store.rows[0].status, 'done', store.rows[0].error);
     assert.equal(opts[0].timeoutMs, minutes * 60_000, length ?? 'short');
+    assert.match(prompts[0], new RegExp(`\\nTime: you have about ${minutes} minutes for the whole job`), `the prompt carries the same time (${length ?? 'short'})`);
   }
+});
+
+test('render stage: a time past the longest timer Node keeps (2^31 - 1 ms) is capped there, and the prompt says the capped minutes', async () => {
+  const MAX = 2_147_483_647;
+  // 22350 s (scale 596): just under the cap; 30000 s (scale 800) and a painted 8010 s (scale 213.6, x3): over it
+  for (const [length, engine, ms] of [['22350s', 'bayan', 596 * 3_600_000], ['30000s', 'bayan', MAX], ['8010s', 'pinta', MAX]]) {
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, length, engine })]);
+    const opts = [], prompts = [];
+    const claude = async (prompt, o) => { opts.push(o); prompts.push(prompt); writeRender()(); return { code: 0, output: '' }; };
+    await runRenderStage(store.rows[0], { store, claude, media: fakeMedia({ seconds: 150 }), root });
+    assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+    assert.equal(opts[0].timeoutMs, ms, `${engine} ${length}`);
+    assert.match(prompts[0], new RegExp(`\\nTime: you have about ${Math.floor(ms / 60_000)} minutes for the whole job`), `${engine} ${length}`);
+  }
+});
+
+test('script stage: a script time past the longest timer Node keeps is capped there too', async () => {
+  const store = memoryStore([reelRow({ length: '999990s' })]);    // scale 26666.4: 12 billion ms uncapped
+  const opts = [];
+  const claude = async (prompt, o) => { opts.push(o); return { code: 1, output: '' }; };
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.equal(opts[0].timeoutMs, 2_147_483_647);
 });
 
 test('script stage: a script for a reel past 5 minutes gets more time to be written, in proportion', async () => {

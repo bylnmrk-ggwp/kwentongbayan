@@ -73,6 +73,14 @@ test('renderPrompt carries every approved line verbatim and the blocker file', (
     'Voice: Me', 'thumbnail_text', 'cover_time']) assert.ok(p.includes(s), s);
 });
 
+test('renderPrompt carries the minutes the job has, so the check-and-fix rounds stop in time', () => {
+  const base = { id: ID, slug: 's', engine: 'bayan', voice: '', notes: '', script: ['Isa.'] };
+  const p = renderPrompt(base, 'reels/s', { minutes: 144 });
+  assert.match(p, /\nTime: you have about 144 minutes for the whole job, counted from now/);
+  assert.match(p, /stop when the next fix would leave fewer than about 15 minutes \(a re-render takes about as long as the first render did\): list what is still wrong under "Hindi naayos" in post\.md and deliver the reel/);
+  assert.doesNotMatch(renderPrompt(base, 'reels/s'), /\nTime:/, 'no minutes given, no time line');
+});
+
 test("renderPrompt passes the owner's notes on to the render, and says when there are none", () => {
   const base = { id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Line one.'] };
   assert.ok(renderPrompt({ ...base, notes: 'Use the stand-in voice this time.' }, 'reels/s').includes("Owner's notes: Use the stand-in voice this time."));

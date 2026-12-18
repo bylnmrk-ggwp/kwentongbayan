@@ -11,12 +11,15 @@ import { exportNew } from './pcfolder.mjs';
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 // How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale). A painted
 // reel (pinta) gets three times as long: its pictures are painted, and its people brought to life, on the PC first.
+// A timer longer than MAX_TIMER_MS (about 24.8 days) fires at once in Node, which would stop Claude as it starts: a
+// typed length past about 6.2 hours would reach it, so every time is capped there.
+const MAX_TIMER_MS = 2_147_483_647;
 const RENDER_MS = 3_600_000;
-const renderMs = reel => RENDER_MS * lengthOf(reel).scale * (reel.engine === 'pinta' ? 3 : 1);
+const renderMs = reel => Math.min(MAX_TIMER_MS, RENDER_MS * lengthOf(reel).scale * (reel.engine === 'pinta' ? 3 : 1));
 // How long Claude may take to write a script: an hour, plenty for one up to 5 minutes (scale 8); a longer reel's script
 // gets more in proportion, so a long one isn't cut off halfway.
 const SCRIPT_MS = 3_600_000;
-const scriptMs = reel => SCRIPT_MS * Math.max(1, lengthOf(reel).scale / 8);
+const scriptMs = reel => Math.min(MAX_TIMER_MS, SCRIPT_MS * Math.max(1, lengthOf(reel).scale / 8));
 
 // A result is saved again after a short wait if the network drops: a reel must never stay "in progress" because
 // the one write that ends it was lost. Tests pass retryMs: [0, 0, 0]. An upload (`upload`) the cloud refused for
@@ -166,7 +169,9 @@ export async function runRenderStage(reel, deps) {
     const watch = setInterval(() => steps.reach(renderStep(dir, reel.slug)), deps.progressMs ?? 10_000);
     let res;
     try {
-      res = await claude(renderPrompt(reel, rel), { stage: 'render', timeoutMs: renderMs(reel) });
+      // the prompt says how long the job has, so the check-and-fix rounds stop in time for the reel to ship
+      const ms = renderMs(reel);
+      res = await claude(renderPrompt(reel, rel, { minutes: Math.floor(ms / 60_000) }), { stage: 'render', timeoutMs: ms });
     } finally {
       clearInterval(watch);
     }
