@@ -7,9 +7,13 @@ It reads like a person telling a story, not lines pasted end to end:
 - Lines in a row in the same voice are read in one take (up to 3 lines and 40 words), so the voice carries from one
   sentence to the next with its own pauses and breaths. The hook is a take of its own. Where a take can't be split
   back into its lines (no pause where a line should end), its lines are read one by one instead.
-- Between sentences: about 0.4 s, as the storytellers the owner studied rest (inside a take too: silence is added
-  where the model ran two sentences together), a beat after the hook, more after a question or a trailing "…", and
-  up to 0.7 s where the story turns ("Pero…", "Kasi…", "Kinabukasan…"), a little uneven as a person speaks.
+- Between sentences, two pause styles (--hinto), a little uneven as a person speaks, the same every run:
+  kuwento (the default, for scary stories told for dread): about 0.4 s, as the horror storytellers the owner studied
+  rest (inside a take too: silence is added where the model ran two sentences together), a beat after the hook, more
+  after a question or a trailing "…", and up to 0.7 s where the story turns ("Pero…", "Kasi…", "Kinabukasan…").
+  mabilis (everyday stories, quicker and tighter): 0.18 to 0.32 s, a question, "!", "…" or a turn word at the top of
+  that range. Inside a take it also cuts a too-long pause down (never the breath leading into a word, never a pause
+  inside a line), and between takes the quiet kept at the take edges counts toward the pause.
 - The quiet breath before a take's first word is kept; only plain silence is cut.
 - Every take is brought to the same loudness (at most 3 dB either way) and eased in and out, so nothing clicks.
 
@@ -17,7 +21,7 @@ A line that starts with a voice tag, such as "[lola] Sino ’yan?", is read by t
 one of the Tagalog voices in voice/voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each).
 Tags work when the narrator is a voxcpm:* voice; with another narrator, the narrator reads those lines too.
 
-    python voicebox_tts.py <voice> [--speed 1.1] [--model tts-1] [--instructions "fast, punchy, curious"]
+    python voicebox_tts.py <voice> [--speed 1.1] [--hinto kuwento|mabilis] [--model tts-1] [--instructions "fast, punchy, curious"]
     python voicebox_tts.py --list            # every voice Voicebox accepts
 
 <voice> is the narrator: a Voicebox profile name or id (your cloned voice), or a preset such as kokoro:am_michael.
@@ -125,10 +129,25 @@ def takes(items):
     return out
 
 
-def pause_before(prev, nxt, i, new_voice):
+HINTO = ('kuwento', 'mabilis')
+
+
+def pause_before(prev, nxt, i, new_voice, hinto='kuwento'):
     """seconds of air before line i (the first line of a take), after line i - 1 (prev). A storyteller lets every
     sentence land: the horror narrators the owner studied (2026-12-16) rest about 0.4 s between sentences (median),
-    up to 0.6 s, longer where the story turns."""
+    up to 0.6 s, longer where the story turns. hinto='mabilis' is the quicker, tighter delivery for everyday
+    stories (0.18-0.32 s, measured 2026-12-18 in another studio's samples)."""
+    if hinto == 'mabilis':
+        p = .24 if i == 1 else .22
+        end = prev.rstrip().rstrip('"”’\'')
+        if end.endswith(('?', '!', '…', '...')):
+            p = max(p, .30)                  # a question, an exclamation or a trailing "…" lands at the top
+        if new_voice:
+            p = max(p, .24)
+        if TURN.match(nxt):
+            p = max(p, .30)
+        p += ((i * 37) % 9 - 4) / 200        # a little uneven (+-0.02 s), the same every run
+        return round(min(p, .32), 3)         # never below .20 (.22 - .02), so the .18 floor needs no clamp
     p = .46 if i == 1 else .40
     end = prev.rstrip().rstrip('"”’\'')
     if end.endswith(('?', '!')):
@@ -143,8 +162,15 @@ def pause_before(prev, nxt, i, new_voice):
     return round(min(p, .7), 3)
 
 
-def line_rest(prev, nxt, i):
+def line_rest(prev, nxt, i, hinto='kuwento'):
     """the least quiet, in seconds, between line i - 1 (prev) and line i when one take reads both"""
+    if hinto == 'mabilis':
+        p = .21
+        end = prev.rstrip().rstrip('"”’\'')
+        if end.endswith(('?', '!', '…', '...')) or TURN.match(nxt):
+            p = max(p, .29)                  # the top of the range, as for a turn word
+        p += ((i * 53) % 7 - 3) / 200        # +-0.015 s: never below .195
+        return round(min(p, .32), 3)
     p = .40
     end = prev.rstrip().rstrip('"”’\'')
     if end.endswith(('?', '!')):
@@ -157,18 +183,37 @@ def line_rest(prev, nxt, i):
     return round(min(p, .7), 3)
 
 
-def breathe(samples, rate, spans, texts, first):
+def breath_start(samples, rate, at, floor, ms=10):
+    """sample where the breath that leads into the word at sample `at` begins (not before `floor`)"""
+    n, loud = max(1, int(rate * ms / 1000)), BREATH * 32767
+    while at - n >= floor and max(map(abs, samples[at - n:at])) > loud:
+        at -= n
+    return at
+
+
+def gap_padding(want, trail, lead, hinto='kuwento'):
+    """the silence to put between two takes. Under 'kuwento' that is pause_before() as it always was; under 'mabilis'
+    the quiet already kept at the take edges (trail after the last word before, lead before the first word after, in
+    seconds) counts toward it, so the audible gap is want, or the edges' own quiet when that is longer (a breath is
+    never cut)."""
+    return want if hinto != 'mabilis' else max(0.0, round(want - trail - lead, 3))
+
+
+def breathe(samples, rate, spans, texts, first, hinto='kuwento'):
     """A take that reads several lines, with at least line_rest() of quiet between them: the model runs sentences
-    together, a storyteller doesn't. Silence goes into the middle of each pause that is too short (a pause is never
-    shortened), with a 5 ms fade either side so nothing clicks; the spans move to match. first is the take's first
-    line number."""
+    together, a storyteller doesn't. Silence goes into the middle of each pause that is too short, with a 5 ms fade
+    either side so nothing clicks; the spans move to match. A pause is never shortened, except under
+    hinto='mabilis', which also cuts a too-long pause down from its middle, never the breath that leads into the next
+    word and never a pause inside a line. first is the take's first line number."""
     if len(spans) < 2:
         return samples, spans
     fade = max(1, int(.005 * rate))
     out, new, done, shift = array.array('h'), [], 0, 0
     for k, (st, en) in enumerate(spans):
         if k:
-            add = int(max(0.0, line_rest(texts[k - 1], texts[k], first + k) - (st - spans[k - 1][1])) * rate)
+            have = st - spans[k - 1][1]
+            want = line_rest(texts[k - 1], texts[k], first + k, hinto)
+            add = int(max(0.0, want - have) * rate)
             if add:
                 mid = int((spans[k - 1][1] + st) / 2 * rate)
                 out.extend(samples[done:mid - fade])
@@ -176,6 +221,18 @@ def breathe(samples, rate, spans, texts, first):
                 out.extend(array.array('h', bytes(2 * add)))
                 out.extend(int(samples[j] * (j - mid) / fade) for j in range(mid, mid + fade))
                 done, shift = mid + fade, shift + add
+            elif hinto == 'mabilis' and have > want:
+                # the quick style also shortens: cut from the middle of the plain quiet, never the breath before the word
+                lo = int(spans[k - 1][1] * rate) + fade
+                hi = breath_start(samples, rate, int(st * rate), lo) - fade
+                cut = min(int((have - want) * rate), hi - lo)
+                if cut > 0:
+                    c0 = (lo + hi - cut) // 2
+                    c1 = c0 + cut
+                    out.extend(samples[done:c0 - fade])
+                    out.extend(int(samples[j] * (c0 - j) / fade) for j in range(c0 - fade, c0))
+                    out.extend(int(samples[j] * (j - c1) / fade) for j in range(c1, c1 + fade))
+                    done, shift = c1 + fade, shift - cut
         new.append((round(st + shift / rate, 3), round(en + shift / rate, 3)))
     out.extend(samples[done:])
     return out, new
@@ -281,6 +338,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('voice', nargs='?', help='the narrator: a Voicebox profile name or id, or a preset like kokoro:am_michael')
     ap.add_argument('--speed', type=float, default=1.1, help='pitch-preserving speed-up, 0.25 to 4 (default 1.1)')
+    ap.add_argument('--hinto', choices=HINTO, default='kuwento',
+                    help='pauses between sentences: kuwento (default, 0.4-0.7 s, for scary stories) or mabilis '
+                         '(0.18-0.32 s, quicker and tighter, for everyday stories)')
     ap.add_argument('--model', default='tts-1', help="Voicebox engine or model id; tts-1 means the profile's own engine")
     ap.add_argument('--instructions', help='delivery direction for engines that take it (Qwen)')
     ap.add_argument('--list', action='store_true', help='list the voices Voicebox accepts and exit')
@@ -324,14 +384,19 @@ def main():
 
     target = statistics.median(level(p[1]) for p in parts)
     out, meta, t = array.array('h'), [], 0.0
+    trail = 0.0                       # the quiet after the last word of the take before
     for k, (group, samples, spans) in enumerate(parts):
         if k:
             prev = group[0] - 1
-            gap = pause_before(items[prev][1], items[group[0]][1], group[0], items[prev][0] != items[group[0]][0])
+            gap = pause_before(items[prev][1], items[group[0]][1], group[0], items[prev][0] != items[group[0]][0],
+                               a.hinto)
+        gain = min(10 ** (3 / 20), max(10 ** (-3 / 20), target / level(samples)))
+        samples, spans = breathe(samples, rate, spans, [items[i][1] for i in group], group[0], a.hinto)
+        if k:
+            gap = gap_padding(gap, trail, spans[0][0], a.hinto)
             out.extend(array.array('h', bytes(2 * int(gap * rate))))
             t += gap
-        gain = min(10 ** (3 / 20), max(10 ** (-3 / 20), target / level(samples)))
-        samples, spans = breathe(samples, rate, spans, [items[i][1] for i in group], group[0])
+        trail = len(samples) / rate - spans[-1][1]
         out.extend(finish(samples, rate, gain))
         for i, (st, en) in zip(group, spans):
             meta.append({'i': i, 'text': items[i][1], 'start': round(t + st, 3), 'dur': round(en - st, 3),

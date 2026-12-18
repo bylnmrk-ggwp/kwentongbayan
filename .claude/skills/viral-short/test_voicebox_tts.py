@@ -85,6 +85,20 @@ class VoiceboxTTS(unittest.TestCase):
         env = dict(os.environ, VOICEBOX_URL=url or self.url)
         return subprocess.run([sys.executable, TOOL, *args], cwd=self.dir, env=env, capture_output=True, text=True, timeout=60)
 
+    def audible_gap(self, *args):
+        r = self.run_tool('Me', *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        m = json.load(open(os.path.join(self.dir, 'audio', 'lines.json')))
+        return m[1]['start'] - (m[0]['start'] + m[0]['dur'])
+
+    def test_the_gap_after_the_hook_counts_the_quiet_kept_at_the_take_edges(self):
+        want = vt.pause_before(self.lines[0], self.lines[1], 1, False, hinto='mabilis')
+        quick = self.audible_gap('--hinto', 'mabilis')
+        self.assertTrue(.18 <= quick <= .32, quick)                   # was .07 s over the injected pause
+        self.assertAlmostEqual(quick, want, delta=.012)
+        # kuwento keeps adding the whole pause on top of the edges, as it always did
+        self.assertAlmostEqual(self.audible_gap(), vt.pause_before(self.lines[0], self.lines[1], 1, False) + .07, delta=.012)
+
     def test_reads_the_lines_in_takes_and_assembles_one_voiceover(self):
         r = self.run_tool('Me', '--speed', '1.2', '--instructions', 'punchy')
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -202,6 +216,55 @@ class Pauses(unittest.TestCase):
             self.assertEqual(p, vt.pause_before('Bakit?…', 'Kasi wala na siya.', i, True))
 
 
+class QuickPauses(unittest.TestCase):
+    """--hinto mabilis: 0.18-0.32 s between sentences; the default (kuwento) is today's pauses, unchanged."""
+
+    def test_default_is_unchanged(self):
+        cases = [('Hook ito.', 'Si Efren ay bata pa.', 1, False, .46),('Umuwi siya.', 'Kumain siya.', 5, False, .4),
+                 ('Umuwi siya.', 'Pero walang tao.', 5, False, .56)]
+        for prev, nxt, i, nv, base in cases:
+            expect = round(min(max(base, .42 if nv else 0), .7) + ((i * 37) % 9 - 4) / 100, 3)
+            self.assertEqual(vt.pause_before(prev, nxt, i, nv), vt.pause_before(prev, nxt, i, nv, hinto='kuwento'))
+            self.assertAlmostEqual(vt.pause_before(prev, nxt, i, nv), expect, places=3)
+        self.assertEqual(vt.line_rest('Bakit?', 'Kasi wala.', 4), vt.line_rest('Bakit?', 'Kasi wala.', 4, hinto='kuwento'))
+        self.assertAlmostEqual(vt.line_rest('Umuwi siya.', 'Kumain siya.', 5), .4 + ((5 * 53) % 7 - 3) / 100, places=3)
+
+    def test_mabilis_stays_in_range(self):
+        ends = ['Umuwi siya.', 'Bakit?', 'Grabe!', 'Hindi ko alam…', 'Hindi ko alam...']
+        nxts = ['Kumain siya.', 'Pero walang tao.', 'Kasi wala na.']
+        for i in range(1, 60):
+            for e in ends:
+                for n in nxts:
+                    for nv in (False, True):
+                        p = vt.pause_before(e, n, i, nv, hinto='mabilis')
+                        self.assertTrue(.18 <= p <= .32, (e, n, i, p))
+                    r = vt.line_rest(e, n, i, hinto='mabilis')
+                    self.assertTrue(.18 <= r <= .32, (e, n, i, r))
+
+    def test_mabilis_question_and_turn_sit_higher_and_it_is_not_flat(self):
+        for i in range(1, 60):
+            plain = vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis')
+            self.assertGreater(vt.pause_before('Bakit?', 'Kumain siya.', i, False, hinto='mabilis'), plain)
+            self.assertGreater(vt.pause_before('Umuwi siya.', 'Pero wala.', i, False, hinto='mabilis'), plain)
+            self.assertGreater(vt.pause_before('Hindi ko alam…', 'Kumain siya.', i, False, hinto='mabilis'), plain)
+            self.assertGreater(vt.line_rest('Umuwi siya.', 'Pero wala.', i, hinto='mabilis'),
+                               vt.line_rest('Umuwi siya.', 'Kumain siya.', i, hinto='mabilis'))
+            for end in ('Bakit?', 'Grabe!', 'Hindi ko alam…', 'Hindi ko alam...'):    # the top of the range, like a turn
+                self.assertEqual(vt.pause_before(end, 'Kumain siya.', i, False, hinto='mabilis'),
+                                 vt.pause_before('Umuwi siya.', 'Pero wala.', i, False, hinto='mabilis'))
+                self.assertEqual(vt.line_rest(end, 'Kumain siya.', i, hinto='mabilis'),
+                                 vt.line_rest('Umuwi siya.', 'Pero wala.', i, hinto='mabilis'))
+                self.assertGreaterEqual(vt.pause_before(end, 'Kumain siya.', i, False, hinto='mabilis'), .28)
+        self.assertGreater(len({vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis')
+                                for i in range(1, 30)}), 3)
+
+    def test_mabilis_is_quicker_than_kuwento_and_repeatable(self):
+        for i in range(1, 30):
+            a = vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis')
+            self.assertLess(a, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False))
+            self.assertEqual(a, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis'))
+
+
 class Edges(unittest.TestCase):
     def test_the_breath_before_the_first_word_stays_in(self):
         take = join(sound(.3, 0), sound(.2, .004, 2), sound(.5, .3, 3), sound(.3, 0))
@@ -258,6 +321,83 @@ class Breathe(unittest.TestCase):
         self.assertGreater(vt.line_rest('Umuwi siya.', 'Pero walang tao.', 5), vt.line_rest('Umuwi siya.', 'Kumain siya.', 5))
         take = array.array('h', join(sound(.5, .3, 4)))
         self.assertEqual(vt.breathe(take, RATE, [(0.0, .5)], ['Isa lang.'], 0), (take, [(0.0, .5)]))
+
+def legacy_breathe(samples, rate, spans, texts, first):
+    """breathe() as it was before --hinto: only ever adds silence"""
+    fade = max(1, int(.005 * rate))
+    out, new, done, shift = array.array('h'), [], 0, 0
+    for k, (st, en) in enumerate(spans):
+        if k:
+            add = int(max(0.0, vt.line_rest(texts[k - 1], texts[k], first + k) - (st - spans[k - 1][1])) * rate)
+            if add:
+                mid = int((spans[k - 1][1] + st) / 2 * rate)
+                out.extend(samples[done:mid - fade])
+                out.extend(int(samples[j] * (mid - j) / fade) for j in range(mid - fade, mid))
+                out.extend(array.array('h', bytes(2 * add)))
+                out.extend(int(samples[j] * (j - mid) / fade) for j in range(mid, mid + fade))
+                done, shift = mid + fade, shift + add
+        new.append((round(st + shift / rate, 3), round(en + shift / rate, 3)))
+    out.extend(samples[done:])
+    return out, new
+
+
+class GapPadding(unittest.TestCase):
+    def test_kuwento_pads_the_whole_pause_as_always(self):
+        for want in (.4, .56, .7):
+            self.assertEqual(vt.gap_padding(want, .15, .2), want)
+            self.assertEqual(vt.gap_padding(want, .15, .2, 'kuwento'), want)
+
+    def test_mabilis_counts_the_quiet_kept_at_the_take_edges(self):
+        for want in (.2, .26, .3, .32):
+            for trail, lead in ((0, 0), (.08, 0), (.05, .12), (.2, .2), (0, .4)):
+                pad = vt.gap_padding(want, trail, lead, 'mabilis')
+                self.assertGreaterEqual(pad, 0)
+                self.assertAlmostEqual(trail + lead + pad, max(want, trail + lead), places=3)   # never below the want
+                if trail + lead <= want:
+                    self.assertAlmostEqual(trail + lead + pad, want, places=3)
+
+
+class QuickBreathe(unittest.TestCase):
+    texts = ['Hapon pa nang mawala siya.', 'Gabi na, wala pa rin siya.', 'Bakit kaya?']
+
+    def test_mabilis_shortens_long_gaps_into_range(self):
+        take = join(sound(1.0, .3, 4), sound(.5, 0), sound(1.0, .3, 5), sound(.5, 0), sound(.8, .3, 6))
+        spans = vt.split_take(take, RATE, self.texts)
+        out, moved = vt.breathe(array.array('h', take), RATE, spans, self.texts, 3, hinto='mabilis')
+        for k in (1, 2):
+            gap = moved[k][0] - moved[k - 1][1]
+            self.assertTrue(.18 <= gap <= .32, gap)
+            self.assertAlmostEqual(gap, vt.line_rest(self.texts[k - 1], self.texts[k], 3 + k, 'mabilis'), delta=.02)
+        self.assertAlmostEqual(moved[2][1] - moved[2][0], spans[2][1] - spans[2][0], delta=.001)
+        self.assertAlmostEqual(len(out) / RATE, moved[2][1] + (len(take) / RATE - spans[2][1]), delta=.002)
+
+    def test_kuwento_is_byte_identical_to_before(self):
+        for gap in (.5, .15):
+            take = join(sound(1.0, .3, 4), sound(gap, 0), sound(1.0, .3, 5), sound(gap, 0), sound(.8, .3, 6))
+            spans = vt.split_take(take, RATE, self.texts)
+            now = vt.breathe(array.array('h', take), RATE, spans, self.texts, 3)
+            self.assertEqual(now, legacy_breathe(array.array('h', take), RATE, spans, self.texts, 3))
+            self.assertEqual(now, vt.breathe(array.array('h', take), RATE, spans, self.texts, 3, hinto='kuwento'))
+        take = join(sound(1.0, .3, 4), sound(.5, 0), sound(1.0, .3, 5), sound(.5, 0), sound(.8, .3, 6))
+        spans = vt.split_take(take, RATE, self.texts)
+        self.assertEqual(vt.breathe(array.array('h', take), RATE, spans, self.texts, 3)[0], take)
+
+    def test_mabilis_keeps_the_breath_before_a_word_and_still_tops_up_a_too_short_gap(self):
+        breath = sound(.15, .004, 9)
+        take = join(sound(1.0, .3, 4), sound(.5, 0), breath, sound(1.0, .3, 5))
+        texts = self.texts[:2]
+        spans = vt.split_take(take, RATE, texts)
+        out, moved = vt.breathe(array.array('h', take), RATE, spans, texts, 3, hinto='mabilis')
+        whole = int(.15 * RATE)
+        at = out.tobytes().find(breath[:whole].tobytes())                         # the whole breath survives...
+        self.assertGreaterEqual(at, 0)
+        self.assertEqual(at % 2, 0)
+        gap = int(moved[1][0] * RATE) - (at // 2 + whole)                         # ...and sits right before line 2
+        self.assertTrue(-int(.001 * RATE) <= gap <= int(.01 * RATE), gap)      # spans are rounded to 1 ms
+        self.assertLess(len(out), len(take))
+        short = join(sound(1.0, .3, 4), sound(.13, 0), sound(1.0, .3, 5))
+        sp = vt.split_take(short, RATE, texts)
+        self.assertGreater(len(vt.breathe(array.array('h', short), RATE, sp, texts, 3, hinto='mabilis')[0]), len(short))
 
 
 if __name__ == '__main__':

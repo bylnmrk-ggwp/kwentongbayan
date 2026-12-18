@@ -241,15 +241,27 @@ export const VOICES = ['lolo', 'lola', 'batang-lalaki', 'batang-babae', 'babae',
 const VOICE_NAMES = new Set<string>(VOICES.flatMap(v => [v, `${v}-2`]));
 export const isVoice = (name: string) => VOICE_NAMES.has(name);
 const words = (lines: string[]) => lines.map(l => l.replace(VOICE_TAG, '')).join(' ').split(/\s+/).filter(Boolean).length;
-export const estimateSeconds = (lines: string[]) => Math.round(words(lines) / 2.75);
+// About how many seconds a draft takes to read aloud, for the approval screen's "too long / too short" mark: the
+// fastest the narrator plausibly goes (the quick pace: Tagalog 3.3 words a second, the same as the worker's word
+// tables in worker/lib/reel.mjs LENGTHS; English 2.75), and the slowest (a scary Tagalog story at the slow pauses,
+// about 2.9), so a draft of the right size for either pace is never marked wrong.
+const ESTIMATE_WPS: Record<Language, { fast: number; slow: number }> = { tagalog: { fast: 3.3, slow: 2.9 }, english: { fast: 2.75, slow: 2.75 } };
+export const estimateSeconds = (lines: string[], language: Language) => Math.round(words(lines) / ESTIMATE_WPS[language].fast);
+export const estimateSlowSeconds = (lines: string[], language: Language) => Math.round(words(lines) / ESTIMATE_WPS[language].slow);
 export const wordCount = words;
 
-// How fast the channel's voices read an owner's script, in words a second: the Tagalog narrator about 2.8 (since
-// 2026-12-18 the lively voxcpm:kuwentista: a 102-word test ran 2.94 with its pauses; the old one ran 2.34), the English
-// voice about 2.6. The voice also rests about 0.4 s between lines (voicebox_tts.py), the margin an owner's script gets
-// on top when its length is worked out.
-export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 2.8, english: 2.6 };
-export const PAUSE_SECONDS = 0.4;
+// How fast the channel's voices read an owner's script, in words a second, not counting the rests between lines: the
+// Tagalog narrator about 3.3 (since 2026-12-18 the lively voxcpm:kuwentista with the quick pauses, --hinto mabilis:
+// a 43-word test ran 3.42 with its pauses, about 3.7 without; with the slow pauses a 102-word test ran 2.94 with
+// them; the old voxcpm:lalaki ran 2.34), the English voice about 2.6. The voice also rests between lines
+// (voicebox_tts.py: 0.18 to 0.32 s quick, 0.4 s slow for a scary story), so each line adds 0.3 s on top when an
+// owner's script's length is worked out. Using 3.3 with that rest is a deliberately conservative estimate: the
+// measured pace is 3.42 words a second with the rests included. An owner's script therefore gets a shorter length
+// (and a shorter render timeout, but makingMinutes and the timeout scale still follow the half-minute length: a
+// 400-word script is 150 s, 4 x the short reel's hour) than with the old 2.8 and 0.4 s; a scary story runs a little
+// longer than this, and the length rounds up to the next half minute.
+export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 3.3, english: 2.6 };
+export const PAUSE_SECONDS = 0.3;
 // About how many seconds the lines take to read aloud: the form's "Mga N segundo".
 export const readSeconds = (lines: string[], language: Language) => Math.round(words(lines) / WORDS_PER_SECOND[language]);
 // The length an owner's script gets: its words read aloud plus a pause after each line, rounded up to the next half

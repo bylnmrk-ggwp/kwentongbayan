@@ -115,7 +115,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
 
       {reel.status === 'script_ready' && reel.hooks && reel.script && (
         <ScriptEditor id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} engine={reel.engine}
-          length={reel.length} />
+          length={reel.length} language={reel.language} />
       )}
 
       {reel.status === 'done' && <Done reel={reel} />}

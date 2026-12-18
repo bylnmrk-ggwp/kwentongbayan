@@ -29,29 +29,36 @@ const styleOf = engine => {
 
 // How long a reel runs, as the owner picked it on the website (web/lib/reel.ts LENGTHS has the same values). Reels
 // from before the choice have none and are short. Since 2026-12-18 the Tagalog narrator (voxcpm:kuwentista) talks
-// like the lively first-person storytellers the owner likes, about 2.9 words a second with its pauses (the old one,
-// voxcpm:lalaki, 2.35; English about 2.75), so more Tagalog words fill the same time. scale is how much longer than a
-// short reel the video takes to make.
+// like the lively first-person storytellers the owner likes, and an everyday story is read with the quick pauses
+// (--hinto mabilis --speed 1.15): about 3.3 words a second (a 43-word test ran 3.42; the same voice with the slow
+// pauses ran 3.23, and 2.94 over 102 words; the older voxcpm:lalaki 2.35; English about 2.75), so more Tagalog words
+// fill the same time. The words are for that 3.3, and their tops stay within 95% of the seconds' window (90s: at most
+// 313 words): short is 100 to 125 words, 30 to 38 s. A scary story keeps the slow pauses and reads about 2.9 a second,
+// so it has words of its own ("scary", also within 95% of the window; the script prompt asks for them instead) and
+// the render prompt moves a scary story that still runs past the window to the quick pace. scale is how much longer
+// than a short reel the video takes to make.
 export const LENGTHS = {
-  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '90 to 110', english: '85 to 110' }, scale: 1 },
-  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '160 to 200', english: '150 to 180' }, scale: 1.6 },
-  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '250 to 300', english: '225 to 265' }, scale: 2.4 },
-  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '380 to 530', english: '340 to 480' }, scale: 4 },
+  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '100 to 125', scary: '90 to 110', english: '85 to 110' }, scale: 1 },
+  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '180 to 215', scary: '160 to 190', english: '150 to 180' }, scale: 1.6 },
+  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '280 to 310', scary: '250 to 275', english: '225 to 265' }, scale: 2.4 },
+  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '400 to 560', scary: '380 to 490', english: '340 to 480' }, scale: 4 },
 };
 // Or the minutes the owner typed, kept in seconds like '60s' and '90s': 30 s or more in half minutes, with no longest
 // (a video too big for one upload goes up in pieces, lib/pieces.mjs). At most 6 digits (about 277 hours) only so the
 // database's check can never overflow its number. They aim within 10% of the time, with words for the same pace as
-// the list's lengths. The same numbers as web/lib/reel.ts.
+// the list's lengths (the tops within 95% of the window). The same numbers as web/lib/reel.ts.
 const typedSeconds = length => {
   const m = /^(\d{2,6})s$/.exec(length ?? '');
   const s = m ? Number(m[1]) : NaN;
   return s >= 30 && s % 30 === 0 ? s : null;
 };
 const tens = n => Math.round(n / 10) * 10;
+const tensDown = n => Math.floor(n / 10) * 10;
 function typedLength(s) {
   const lo = Math.round((s * 9) / 10), hi = Math.round((s * 11) / 10);
   return { seconds: [lo, hi], lines: [Math.max(6, Math.floor(lo / 8)), Math.ceil((hi * 2) / 5)],
-    words: { tagalog: `${tens((lo * 59) / 20)} to ${tens((hi * 59) / 20)}`, english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
+    words: { tagalog: `${tens((lo * 33) / 10)} to ${tensDown((hi * 95 * 33) / 1000)}`, scary: `${tens((lo * 29) / 10)} to ${tensDown((hi * 95 * 29) / 1000)}`,
+      english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
     scale: Math.max(1, Math.round((s * 10) / 37.5) / 10) };
 }
 export const lengthOf = reel => {
@@ -286,7 +293,7 @@ ${languageLine(reel)}${voicesLine(reel)}${pastLines(past)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${sourceLines(source)}${episodeLines(reel, earlier)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
-${holdFor(reel)}
+${holdFor(reel)}${scaryLine(reel)}
 Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]${extra}} with ${lengthOf(reel).lines.join(' to ')} sentences and ${wordsFor(reel)} words in total (about ${lengthOf(reel).seconds.join(' to ')} seconds read aloud).
 Stop after writing that file: do not create the reel folder, record a voiceover or render.
 ${UNATTENDED} If this topic can't become a Kwentong Bayan script, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
@@ -333,6 +340,18 @@ ${UNATTENDED} If this script can't become a Kwentong Bayan reel at all, write {"
 // The owner's own script decides how long the video is: nothing may be cut to fit a time.
 const OWN_LENGTH = "\nOwn script: the owner wrote these lines themselves, not Claude. Keep every word as it is: never cut, add, reorder or reword a line, not to fit a length and not to fit the skill's 30 to 40 s (its step that cuts words when the take runs long does not apply). The take runs as long as the owner's words need, at the voice's usual speed (never past 1.2), and the finished video ends 0.5 s after the last word, however long that makes it. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds. The owner's notes may shape the pictures, the characters and the style, never the words.";
 
+// How the Tagalog narrator is paced (voicebox_tts.py --hinto). An everyday story gets the quicker, tighter pauses; a
+// scary story told for dread keeps the slow ones the owner chose from horror narrators on 2026-12-16. There is no story
+// kind on the reel yet, so the worker's Claude judges "scary" from the story itself; a later change adds an explicit
+// kind (Uri) and this reads that instead. English keeps the skill's own pace.
+const isTagalog = reel => languageOf(reel) === LANGUAGES.tagalog;
+const paceLine = reel => (isTagalog(reel)
+  ? `\nPace: read the narrator with \`--hinto mabilis --speed 1.15\` (the quicker pauses: 0.18 to 0.32 s between sentences). The one exception is a scary story told for dread (horror, aswang, multo and the like, judged from the story): it keeps \`--hinto kuwento\` at \`--speed 1.1\`, the slow pauses, about 2.9 words a second. But if the script's words at that slow pace would run past ${lengthOf(reel).seconds[1]} s (more than about ${Math.floor(lengthOf(reel).seconds[1] * 2.9)} words), voice it at the quick pace even if it is scary. Whichever you use, the speed never goes past 1.2, including after any atempo.`
+  : '');
+const scaryLine = reel => (isTagalog(reel)
+  ? `\nIf the story is a scary one told for dread (horror, aswang, multo and the like), it is read with the slow pauses (about 2.9 words a second): write ${lengthOf(reel).words.scary} words instead of ${lengthOf(reel).words.tagalog}.`
+  : '');
+
 // A longer reel: the owner's length replaces the skill's 30 to 40 s limits.
 function lengthLines(reel) {
   if (reel.own_script) return OWN_LENGTH;
@@ -369,7 +388,7 @@ export function renderPrompt(reel, dir) {
 Engine: ${reel.engine}
 Voice: ${voice}
 ${languageLine(reel)} The captions show the script's words; the titles and caption are in the same language.
-Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${musicLine(reel)}
+Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${paceLine(reel)}${musicLine(reel)}
 Never download or use footage, sound or pictures from a linked video: the script already retells its story, the animation is drawn in code and the voice is the one above.
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
 
