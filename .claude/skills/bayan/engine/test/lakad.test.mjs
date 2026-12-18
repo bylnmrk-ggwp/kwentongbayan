@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { limbPts, lakad, takbo, walkLimb, ISTILO, PSI, hakbangHaba, paaHarap } from '../src/lakad.js';
+import {
+  limbPts, lakad, takbo, walkLimb, ISTILO, PSI, hakbangHaba, paaHarap, VIEWS, piliView, daanSa, lakadSa,
+} from '../src/lakad.js';
 
 // oracle: the old tauhan.js bodies
 function oldLakad(p, k = 1) {
@@ -61,4 +63,175 @@ test('hakbangHaba', () => {
   const b = .567, h = hakbangHaba('karaniwan', 1, b);
   close(h, 2 * (paaHarap(lakad(Math.PI / 2), 'L', b) - paaHarap(lakad(3 * Math.PI / 2), 'L', b)), 'stride');
   assert.ok(h > .8 && h < 1.1, `stride ${h}`);
+});
+
+const DEG = Math.PI / 180;
+const at = a => [Math.sin(a), Math.cos(a)];
+const angleDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) < tol, `${m}: ${a} vs ${b}`);
+
+test('piliView: the view thresholds', () => {
+  assert.deepEqual(VIEWS, ['harap', 'pahilis', 'gilid', 'pahilisLikod', 'likod']);
+  const table = [[22.4, 'harap'], [22.6, 'pahilis'], [67.4, 'pahilis'], [67.6, 'gilid'], [112.4, 'gilid'],
+    [112.6, 'pahilisLikod'], [157.4, 'pahilisLikod'], [157.6, 'likod']];
+  for (const [deg, view] of table) for (const side of [1, -1]) {
+    assert.equal(piliView(0, at(side * deg * DEG)).view, view, `${side * deg} deg`);
+  }
+});
+test('piliView: flip from the side; harap and likod keep the given flip', () => {
+  assert.deepEqual(piliView(Math.PI / 2, [0, 1]), { view: 'gilid', flip: 1 });
+  assert.deepEqual(piliView(Math.PI / 2, [0, -1]), { view: 'gilid', flip: -1 });
+  assert.deepEqual(piliView(0, at(-45 * DEG), { flip: -1 }), { view: 'pahilis', flip: 1 });
+  assert.deepEqual(piliView(0, at(135 * DEG), { flip: 1 }), { view: 'pahilisLikod', flip: -1 });
+  assert.deepEqual(piliView(0, [0, 1], { flip: -1 }), { view: 'harap', flip: -1 });
+  assert.deepEqual(piliView(0, [0, -1], { flip: -1 }), { view: 'likod', flip: -1 });
+  assert.deepEqual(piliView(0, [0, -1]), { view: 'likod', flip: 1 });
+});
+test('piliView: the angle wraps', () => {
+  assert.equal(piliView(179 * DEG, at(-179 * DEG)).view, 'harap');
+  assert.equal(piliView(-179 * DEG, at(179 * DEG)).view, 'harap');
+  assert.equal(piliView(4 * Math.PI, [0, -1]).view, 'likod');
+});
+test('piliView: overhead uses the look direction reversed', () => {
+  assert.deepEqual(piliView(0, [0, 0], { tingin: [0, -1] }), { view: 'harap', flip: 1 });
+  assert.deepEqual(piliView(0, [.01, -.02], { tingin: [0, 1] }), { view: 'likod', flip: 1 });
+  assert.deepEqual(piliView(Math.PI / 2, [0, 0], { tingin: [0, -1] }), { view: 'gilid', flip: 1 });
+  for (const tingin of [[0, 0], null]) {
+    assert.deepEqual(piliView(1, [0, 0], { tingin, flip: -1 }), { view: 'harap', flip: -1 });
+  }
+});
+test('piliView: restricted views take the nearest', () => {
+  const views = ['harap', 'gilid', 'likod'];
+  assert.equal(piliView(0, at(40 * DEG), { views }).view, 'harap');
+  assert.equal(piliView(0, at(50 * DEG), { views }).view, 'gilid');
+  assert.equal(piliView(0, at(140 * DEG), { views }).view, 'likod');
+  for (let deg = -180; deg <= 180; deg += 5) {
+    assert.equal(piliView(0, at(deg * DEG), { views: ['gilid'] }).view, 'gilid', `${deg} deg`);
+  }
+});
+
+test('daanSa: a straight path', () => {
+  const d = daanSa([[0, 0], [4, 0]], 2);
+  near(d.x, 2, 1e-12, 'x'); near(d.z, 0, 1e-12, 'z'); near(d.papunta, Math.PI / 2, 1e-12, 'papunta');
+  const a = daanSa([[0, 0], [4, 0]], -1), b = daanSa([[0, 0], [4, 0]], 9);
+  near(a.x, 0, 1e-12, 'clamped start'); near(b.x, 4, 1e-12, 'clamped end');
+});
+test('daanSa: the heading eases round a corner, the position stays on the path', () => {
+  const daan = [[0, 0], [4, 0], [4, 4]];
+  for (const kanto of [undefined, .15 * 1.2]) {
+    let prev = daanSa(daan, 3, kanto);
+    for (let s = 3.02; s <= 5; s += .02) {
+      const d = daanSa(daan, s, kanto);
+      assert.ok(angleDiff(d.papunta, prev.papunta) < .15, `jump at ${s}: ${d.papunta} vs ${prev.papunta}`);
+      if (s <= 4) { near(d.z, 0, 1e-9, 'on the first leg'); near(d.x, s, 1e-9, 'x'); }
+      else { near(d.x, 4, 1e-9, 'on the second leg'); near(d.z, s - 4, 1e-9, 'z'); }
+      prev = d;
+    }
+  }
+  near(daanSa(daan, 3.7).papunta, Math.PI / 2, 1e-12, 'before the corner');
+  near(daanSa(daan, 4.3).papunta, 0, 1e-12, 'past the corner');
+  near(daanSa(daan, 4).papunta, Math.PI / 4, 1e-12, 'halfway at the corner');
+});
+
+const BINTI = .567;
+const fake = () => ({
+  root: { position: { x: 0, y: .3, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } },
+  set(o) { this.last = o; },
+  binti: BINTI,
+});
+const stanceBend = istilo => -ISTILO[istilo].yuko;
+
+test('lakadSa: the stance foot stays planted, every style', () => {
+  const layo = 10, bilis = 1.2, daan = [[0, 0], [layo, 0]];
+  for (const istilo of Object.keys(ISTILO)) {
+    const n = Math.max(1, Math.round(2 * layo / hakbangHaba(istilo, 1, BINTI))), stride = 2 * layo / n;
+    const p = fake(), runs = [];
+    let tapos = Infinity, lastX = -Infinity;
+    for (let i = 0; i / 120 < tapos; i++) {
+      const t = i / 120;
+      ({ tapos } = lakadSa(p, t, { daan, bilis, istilo }));
+      assert.equal(p.root.position.y, .3, 'y kept');
+      near(p.root.position.z, 0, 1e-12, 'z on the path');
+      assert.ok(p.root.position.x >= lastX - 1e-12, `${istilo}: the root went back at t ${t}`);
+      lastX = p.root.position.x;
+      const phase = 2 * Math.PI * Math.min(bilis * t, layo) / stride, leg = Math.cos(phase) > 0 ? 'R' : 'L';
+      const x = p.root.position.x + paaHarap(p.last.pose, leg, BINTI) * Math.sin(p.last.papunta);
+      const run = runs.at(-1);
+      if (run?.leg === leg) { run.min = Math.min(run.min, x); run.max = Math.max(run.max, x); }
+      else runs.push({ leg, min: x, max: x });
+    }
+    const worst = Math.max(...runs.map(r => r.max - r.min));
+    assert.ok(worst < .01, `${istilo}: a stance foot moved ${worst} m`);
+    assert.equal(runs.length, n + 1, `${istilo}: stances`);
+  }
+});
+test('lakadSa: stands before and after the walk, and ends on both feet', () => {
+  const daan = [[0, 0], [3, 0], [3, 2]], simula = 1;
+  for (const istilo of Object.keys(ISTILO)) {
+    const p = fake(), o = { daan, istilo, simula };
+    const w = lakadSa(p, .5, o);
+    near(w.layo, 5, 1e-12, 'layo');
+    near(w.tapos, simula + 5 / ISTILO[istilo].bilis, 1e-12, 'tapos');
+    assert.equal(w.p, p);
+    assert.deepEqual(Object.keys(p.last).sort(), ['papunta', 'pose', 't']);
+    assert.equal(p.last.pose, 'tayo'); assert.equal(p.last.t, .5);
+    near(p.root.position.x, 0, 1e-12, 'start x'); near(p.root.position.z, 0, 1e-12, 'start z');
+    near(p.last.papunta, Math.PI / 2, 1e-12, 'first heading');
+    lakadSa(p, w.tapos + 1, o);
+    assert.equal(p.last.pose, 'tayo');
+    near(p.root.position.x, 3, 1e-12, 'end x'); near(p.root.position.z, 2, 1e-12, 'end z');
+    near(p.last.papunta, 0, 1e-12, 'last heading');
+    for (const t of [w.tapos - 1e-6, w.tapos]) {
+      lakadSa(p, t, o);
+      const gap = Math.hypot(p.root.position.x - 3, p.root.position.z - 2);
+      assert.ok(gap < .005, `${istilo}: ${gap} m from the end at ${t}, tapos ${w.tapos}`);
+    }
+    for (const t of [simula, (Math.ceil(w.tapos * 120) - 1) / 120]) {
+      lakadSa(p, t, o);
+      assert.equal(typeof p.last.pose, 'object', `${istilo}: walking at ${t}`);
+      for (const leg of ['L', 'R']) {
+        near(p.last.pose.legs[leg][1], stanceBend(istilo), .05, `${istilo} ${leg} knee at ${t}`);
+      }
+    }
+    lakadSa(p, (simula + w.tapos) / 2, o);
+    assert.equal(p.last.pose.lakad, true); assert.equal(p.last.pose.istilo, istilo);
+  }
+  const p = fake();
+  lakadSa(p, 0, { daan, simula, pose: 'kaway' });
+  assert.equal(p.last.pose, 'kaway');
+});
+test('lakadSa is pure in t, and at(time) is where it puts the root', () => {
+  const o = { daan: [[0, 0], [3, 0], [3, 2], [-1, 2]], istilo: 'masaya', simula: .4 };
+  const p = fake(), snap = () => ({ set: p.last, pos: { ...p.root.position } });
+  const a = lakadSa(p, 3, o), A = snap();
+  lakadSa(p, 1, o);
+  const b = lakadSa(p, 3, o), B = snap();
+  assert.deepEqual(B, A);
+  assert.deepEqual(b.at(2.2), a.at(2.2));
+  for (const t of [0, .4, 1, 2.5, 3.33, a.tapos - .01, a.tapos, 9]) {
+    const w = lakadSa(p, t, o);
+    assert.deepEqual(w.at(t), { x: p.root.position.x, z: p.root.position.z, papunta: p.last.papunta });
+    assert.equal(w.papunta, p.last.papunta);
+  }
+});
+test('lakadSa: degenerate paths stand at the point', () => {
+  const cases = [
+    [{ daan: [[2, 3]] }, [2, 3]],
+    [{ daan: [[0, 0], [0, 0]] }, [0, 0]],
+    [{ daan: [[2, 3], [5, 3]], bilis: 0 }, [2, 3]],
+  ];
+  for (const [o, [x, z]] of cases) for (const t of [0, 1, 5]) {
+    const p = fake(), w = lakadSa(p, t, { ...o, simula: 1, pose: 'kaway' });
+    assert.equal(w.tapos, 1);
+    assert.equal(p.last.pose, 'kaway');
+    assert.equal(p.root.position.x, x); assert.equal(p.root.position.z, z);
+    const a = w.at(t);
+    for (const v of [w.layo, w.papunta, p.last.papunta, a.x, a.z, a.papunta]) {
+      assert.ok(Number.isFinite(v), JSON.stringify(o));
+    }
+  }
+});
+test('lakadSa: an unknown style or an empty path throws', () => {
+  assert.throws(() => lakadSa(fake(), 0, { daan: [[0, 0], [1, 0]], istilo: 'sayaw' }), /istilo/);
+  assert.throws(() => lakadSa(fake(), 0, { daan: [] }), /daan/);
 });

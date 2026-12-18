@@ -60,3 +60,115 @@ export function paaHarap(pose, leg, binti) {
 export function hakbangHaba(istilo, k, binti) {
   return 2 * (paaHarap(lakad(Math.PI / 2, k, istilo), 'L', binti) - paaHarap(lakad(3 * Math.PI / 2, k, istilo), 'L', binti));
 }
+
+// ---- the view pick ----
+
+export const VIEWS = ['harap', 'pahilis', 'gilid', 'pahilisLikod', 'likod'];
+// the views that mirror by side; harap and likod keep the flip they are given
+const SA_GILID = new Set(['pahilis', 'gilid', 'pahilisLikod']);
+const wrap = a => a - 2 * Math.PI * Math.ceil((a - Math.PI) / (2 * Math.PI)); // into (-PI, PI]
+const smooth = u => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v); };
+
+// papunta: the heading (0 = +Z, PI/2 = +X); saKamera [dx, dz]: the camera minus the person on the ground;
+// tingin [fx, fz]: the camera's look on the ground, used reversed when the camera is right overhead
+export function piliView(papunta, saKamera, { views = VIEWS, flip = 1, tingin = null } = {}) {
+  let [dx, dz] = saKamera;
+  const overhead = Math.hypot(dx, dz) < .05 && tingin && Math.hypot(tingin[0], tingin[1]) > 1e-9;
+  if (overhead) [dx, dz] = [-tingin[0], -tingin[1]];
+  const walangDireksyon = Math.hypot(dx, dz) < 1e-9;
+  const a = walangDireksyon ? 0 : wrap(Math.atan2(dx, dz) - papunta), abs = Math.abs(a);
+  // the nearest allowed view; a tie goes to the later view, so exactly 22.5 deg is pahilis ('under 22.5' is harap)
+  const view = views.reduce((best, v) => (Math.abs(PSI[v] - abs) <= Math.abs(PSI[best] - abs) ? v : best));
+  return { view, flip: walangDireksyon || !SA_GILID.has(view) ? flip : a < 0 ? 1 : -1 };
+}
+
+// ---- paths: daan is a list of [x, z] ground points ----
+
+// the points without zero-length legs, the distance to each point, and each leg's heading
+function sukatin(daan) {
+  if (!daan?.length) throw new Error('daan needs at least one [x, z] point');
+  const pts = [daan[0]];
+  for (const q of daan) { const a = pts.at(-1); if (Math.hypot(q[0] - a[0], q[1] - a[1]) > 1e-9) pts.push(q); }
+  const layoSa = [0], papunta = [];
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - pts[i - 1][0], dz = pts[i][1] - pts[i - 1][1];
+    layoSa.push(layoSa[i - 1] + Math.hypot(dx, dz)); papunta.push(Math.atan2(dx, dz));
+  }
+  return { pts, layoSa, papunta, layo: layoSa.at(-1) };
+}
+
+// the point and heading at distance s; the heading eases round each corner over +-kanto metres (smoothstep),
+// kanto shrunk to half the shorter leg so the zones never overlap; the position stays on the polyline
+function sa({ pts, layoSa, papunta }, s, kanto) {
+  if (!papunta.length) return { x: pts[0][0], z: pts[0][1], papunta: 0 };
+  s = Math.min(layoSa.at(-1), Math.max(0, s || 0));
+  let i = 0; while (i < papunta.length - 1 && s > layoSa[i + 1]) i++;
+  const u = (s - layoSa[i]) / (layoSa[i + 1] - layoSa[i]);
+  const x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u, z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u;
+  let h = papunta[i];
+  for (const c of [i, i + 1]) {
+    if (c < 1 || c > papunta.length - 1) continue; // corner c is point c, between legs c - 1 and c
+    const w = Math.min(kanto, (layoSa[c] - layoSa[c - 1]) / 2, (layoSa[c + 1] - layoSa[c]) / 2);
+    if (w > 0 && Math.abs(s - layoSa[c]) < w) {
+      h = papunta[c - 1] + wrap(papunta[c] - papunta[c - 1]) * smooth((s - layoSa[c] + w) / (2 * w));
+    }
+  }
+  return { x, z, papunta: wrap(h) };
+}
+
+// the default corner zone is +-.15 s at the karaniwan speed: +-.18 m
+export const daanSa = (daan, s, kanto = .15 * ISTILO.karaniwan.bilis) => sa(sukatin(daan), s, kanto);
+
+// ---- walking a person along a path ----
+
+// p: a person (p.root.position, p.set, p.binti the leg length in metres). Sets p for time t and returns the walk:
+// { tapos, layo, papunta, at(time) -> { x, z, papunta }, p }. Pure in t: nothing is kept between calls.
+export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, pose = 'tayo', k = 1 } = {}) {
+  const st = ISTILO[istilo];
+  if (!st) throw new Error(`lakadSa: unknown istilo '${istilo}'`);
+  if (bilis === undefined) bilis = st.bilis;
+  const daanan = sukatin(daan), layo = daanan.layo, kanto = .15 * bilis;
+  const lumalakad = bilis > 0 && layo > 0;
+  const tapos = lumalakad ? simula + layo / bilis : simula;
+
+  let kalagayan; // time -> { x, z, papunta, pose }
+  if (!lumalakad) {
+    const d = sa(daanan, 0, kanto);
+    kalagayan = () => ({ ...d, pose });
+  } else {
+    const binti = p.binti;
+    if (!(binti > 0)) throw new Error('lakadSa: p.binti (the leg length in metres) is missing');
+    // a whole number n of half strides
+    const H = hakbangHaba(istilo, k, binti);
+    const n = H > 0 ? Math.max(1, Math.round(2 * layo / H)) : 1, stride = 2 * layo / n;
+    // the drawn stride is fitted to the whole-number stride, or the drawn foot would slide by (1 - scale) of each
+    // stance (2.6 cm for takbo on 10 m): hakbangHaba is Hmax sin(haba k), so the k that fits comes from asin
+    const Hmax = hakbangHaba(istilo, Math.PI / 2 / st.haba, binti);
+    const kk = Math.asin(Math.min(1, stride / Hmax)) / st.haba;
+    // the foot offset scaled so the anchors match the stride: 1 up to rounding, over 1 only past the widest swing
+    const scale = stride / hakbangHaba(istilo, kk, binti);
+    const gitna = paaHarap(lakad(0, kk, istilo), 'R', binti); // the stance foot at the middle of its stance
+    const dulo = n * Math.PI;
+    kalagayan = time => {
+      if (time < simula || time >= tapos) return { ...sa(daanan, time < simula ? 0 : layo, kanto), pose };
+      const s = Math.min(layo, Math.max(0, bilis * (time - simula))), phase = 2 * Math.PI * s / stride;
+      const lakadPose = lakad(phase, kk, istilo);
+      // stance R while cos(phase) > 0, else L; half step j's stance is centred on phase j PI
+      const tapakR = Math.cos(phase) > 0, tapak = tapakR ? 'R' : 'L', hakbang = tapakR ? 'L' : 'R';
+      const j = tapakR ? 2 * Math.round(phase / (2 * Math.PI)) : 2 * Math.floor(phase / (2 * Math.PI)) + 1;
+      // the stance foot's ground point (anchor j) stays put: r = 0 at phase 0 and layo at the end
+      const r = j * stride / 2 + scale * (gitna - paaHarap(lakadPose, tapak, binti));
+      // the swing knee eases in over the first quarter cycle and out over the last: both feet down at the ends
+      const e = smooth(phase / (Math.PI / 2)) * smooth((dulo - phase) / (Math.PI / 2));
+      const [a1, a2] = lakadPose.legs[hakbang];
+      const legs = { ...lakadPose.legs, [hakbang]: [a1, -st.yuko + (a2 + st.yuko) * e] };
+      return { ...sa(daanan, r, kanto), pose: { ...lakadPose, legs } };
+    };
+  }
+
+  const now = kalagayan(t);
+  p.root.position.set(now.x, p.root.position.y, now.z);
+  p.set({ t, pose: now.pose, papunta: now.papunta });
+  const at = time => { const { x, z, papunta } = kalagayan(time); return { x, z, papunta }; };
+  return { tapos, layo, papunta: now.papunta, at, p };
+}
