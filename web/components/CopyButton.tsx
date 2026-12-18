@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { Check } from 'lucide-react';
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -14,7 +15,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   }
   return (
     <button type="button" onClick={copy} className="btn-ghost shrink-0 px-3 py-1 text-xs touch:text-sm">
-      {state === 'copied' ? 'Copied ✓' : state === 'failed' ? 'Select and copy it' : label}
+      {state === 'copied' ? <>Copied<Check aria-hidden="true" className="icon" /></> : state === 'failed' ? 'Select and copy it' : label}
     </button>
   );
 }

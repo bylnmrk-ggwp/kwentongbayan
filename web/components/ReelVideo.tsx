@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { Download } from 'lucide-react';
 import { fetchPieces, type Pieces } from '@/lib/pieces';
 
 // Where the reel page gets its video. 'whole': one signed link to play and one to download, as every reel had before.
@@ -107,10 +108,10 @@ export function VideoPlayer({ poster }: { poster?: string }) {
 
 export function VideoDownload() {
   const v = useContext(VideoContext);
-  if (v.download || v.total === undefined) return <a href={v.download} download={v.fileName} onClick={v.saved} className="btn-gold">⬇ Download video</a>;
+  if (v.download || v.total === undefined) return <a href={v.download} download={v.fileName} onClick={v.saved} className="btn-gold"><Download aria-hidden="true" className="icon" />Download video</a>;
   return (
     <span aria-disabled="true" className="btn-gold cursor-wait opacity-50">
-      ⬇ Download video {v.failed ? '' : '(hinihintay…)'}
+      <Download aria-hidden="true" className="icon" />Download video {v.failed ? '' : '(hinihintay…)'}
     </span>
   );
 }

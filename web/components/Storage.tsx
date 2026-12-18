@@ -1,3 +1,4 @@
+import { Cloud, HardDrive, Laptop, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { cloudNote, fetchNote, keepDays, keepNote, keepValue, onPcText, pcFileText, pcLine, storageMeter, type Meter, type PcLine,
   type PcNumbers, type StoredVideo } from '@/lib/storage';
@@ -43,7 +44,7 @@ function Bar({ meter }: { meter: Meter }) {
 function LowDisk({ pc }: { pc: PcLine }) {
   return (
     <div role="alert" className="space-y-1 rounded-lg border border-gold/50 bg-gold/10 p-3 text-sm text-gold">
-      <p className="font-semibold">⚠ {pc.text}</p>
+      <p className="font-semibold"><TriangleAlert aria-hidden="true" className="icon mr-1.5" />{pc.text}</p>
       <p className="text-cream/80">{pc.hint}</p>
     </div>
   );
@@ -57,10 +58,10 @@ export async function StorageCard() {
   const pc = pcLine(numbers);
   return (
     <section id="storage" className="card scroll-mt-20 space-y-5" aria-labelledby="storage-title">
-      <h2 id="storage-title" className="font-serif text-lg font-bold text-gold"><span aria-hidden="true">💾 </span>Saan nakatago ang mga video</h2>
+      <h2 id="storage-title" className="font-serif text-lg font-bold text-gold"><HardDrive aria-hidden="true" className="icon mr-1.5" />Saan nakatago ang mga video</h2>
 
       <div className="space-y-2">
-        <h3 className="font-semibold"><span aria-hidden="true">💻 </span>Sa PC mo: dito talaga nakatago</h3>
+        <h3 className="font-semibold"><Laptop aria-hidden="true" className="icon mr-1.5" />Sa PC mo: dito talaga nakatago</h3>
         {pc ? (
           <>
             {pc.low ? <LowDisk pc={pc} /> : <p className="text-sm">{pc.text}</p>}
@@ -77,12 +78,12 @@ export async function StorageCard() {
       </div>
 
       <div className="space-y-2">
-        <h3 className="font-semibold"><span aria-hidden="true">☁️ </span>Sa cloud: pansamantala lang</h3>
+        <h3 className="font-semibold"><Cloud aria-hidden="true" className="icon mr-1.5" />Sa cloud: pansamantala lang</h3>
         {meter ? (
           <>
             <p className="text-sm">{meter.text}</p>
             <Bar meter={meter} />
-            {meter.hint && <p role="alert" className={`text-sm ${meter.level === 'full' ? 'text-[#f0a49b]' : 'text-gold'}`}>⚠ {meter.hint}</p>}
+            {meter.hint && <p role="alert" className={`text-sm ${meter.level === 'full' ? 'text-[#f0a49b]' : 'text-gold'}`}><TriangleAlert aria-hidden="true" className="icon mr-1.5" />{meter.hint}</p>}
           </>
         ) : <p className="text-sm text-cream/60">Hindi makuha ngayon kung gaano karami ang nasa cloud.</p>}
         <p className="text-sm text-cream/60">{cloudNote(numbers?.cloud_budget)}</p>
@@ -100,8 +101,8 @@ export function KeepNote({ downloadedAt, keep, pcFile, folder }: {
   const where = pcFileText(pcFile, folder);
   return (
     <div className="space-y-1 text-xs text-cream/55">
-      <p><span aria-hidden="true">☁️ </span>{keepNote(downloadedAt, keep)}</p>
-      {where && <p className="wrap-anywhere"><span aria-hidden="true">💻 </span>Nasa PC: {where}</p>}
+      <p><Cloud aria-hidden="true" className="icon mr-1.5" />{keepNote(downloadedAt, keep)}</p>
+      {where && <p className="wrap-anywhere"><Laptop aria-hidden="true" className="icon mr-1.5" />Nasa PC: {where}</p>}
     </div>
   );
 }
@@ -119,7 +120,7 @@ export function VideoOnPc({ id, video, thumb, keep, folder }: {
         {thumb ? <img src={thumb} alt="Thumbnail" className="aspect-[9/16] w-full rounded-xl object-cover" />
           : <div className="aspect-[9/16] w-full rounded-xl bg-black/40" />}
         <div className="min-w-0 space-y-2">
-          <p className="font-semibold"><span aria-hidden="true">💻 </span>Nasa PC mo ang video na ito.</p>
+          <p className="font-semibold"><Laptop aria-hidden="true" className="icon mr-1.5" />Nasa PC mo ang video na ito.</p>
           <p className="text-sm text-cream/70">{onPcText(video.downloaded_at)}</p>
           {where && <p className="text-xs text-cream/55 wrap-anywhere">{where}</p>}
         </div>

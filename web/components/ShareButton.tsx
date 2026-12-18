@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, useSyncExternalStore } from 'react';
+import { Check, Share2 } from 'lucide-react';
 import { useReelVideo } from '@/components/ReelVideo';
 import { SHARE_TEXT, canShareVideo, fetchVideo, shareVideo } from '@/lib/share';
 
@@ -78,7 +79,7 @@ export function ShareButton({ caption, fileName }: { caption: string; fileName: 
     <div className="space-y-2 sm:basis-full">
       <button type="button" onClick={tap} disabled={waiting || !!loading || phase.kind === 'busy'} aria-busy={!!loading || undefined}
         className="btn w-full bg-[#1877f2] text-white hover:bg-[#3b8cf5] sm:w-auto">
-        <span aria-hidden="true">📤</span> {label.trim()}
+        <Share2 aria-hidden="true" className="icon" />{label.trim()}
       </button>
       {loading && (
         <div role="progressbar" aria-label="Kinukuha ang video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={loading.percent ?? undefined}
@@ -87,7 +88,7 @@ export function ShareButton({ caption, fileName }: { caption: string; fileName: 
             style={loading.percent === null ? undefined : { width: `${loading.percent}%` }} />
         </div>
       )}
-      {note && <p role={note.alert ? 'alert' : 'status'} className={`text-sm ${note.alert ? 'text-[#f0a49b]' : 'text-emerald-300'}`}>{note.alert ? '' : '✓ '}{note.text}</p>}
+      {note && <p role={note.alert ? 'alert' : 'status'} className={`text-sm ${note.alert ? 'text-[#f0a49b]' : 'text-emerald-300'}`}>{!note.alert && <Check aria-hidden="true" className="icon mr-1" />}{note.text}</p>}
     </div>
   );
 }

@@ -1,12 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
+import { EllipsisVertical, Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Trash2 } from 'lucide-react';
 import { createFolder, deleteFolder, moveReel, renameFolder, type FormState } from '@/app/actions';
 import { FOLDER_NAME_MAX, type Folder } from '@/lib/reel';
 
 const errorText = 'text-sm text-[#f0a49b]';
 
-// "＋ Bagong folder": opens a small form that makes a folder inside the one the list is open at.
+// "Bagong folder": opens a small form that makes a folder inside the one the list is open at.
 export function NewFolderButton({ parent }: { parent: string | null }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(async (prev: FormState, form: FormData) => {
@@ -15,7 +16,7 @@ export function NewFolderButton({ parent }: { parent: string | null }) {
     return r;
   }, null);
   if (!open) {
-    return <button type="button" onClick={() => setOpen(true)} className="btn-ghost shrink-0 px-3 py-2">＋ Bagong folder</button>;
+    return <button type="button" onClick={() => setOpen(true)} className="btn-ghost shrink-0 px-3 py-2"><FolderPlus aria-hidden="true" className="icon" />Bagong folder</button>;
   }
   return (
     <form action={action} className="card w-full space-y-3 p-4">
@@ -32,7 +33,7 @@ export function NewFolderButton({ parent }: { parent: string | null }) {
   );
 }
 
-// One folder in the list: tap it to open it; ⋮ renames or deletes it in place.
+// One folder in the list: tap it to open it; its menu (the three dots) renames or deletes it in place.
 export function FolderCard({ folder, reels, folders }: { folder: Folder; reels: number; folders: number }) {
   const [mode, setMode] = useState<'view' | 'rename' | 'delete'>('view');
   const inside = [reels && `${reels} reel`, folders && `${folders} folder`].filter(Boolean).join(' · ') || 'Walang laman';
@@ -42,7 +43,7 @@ export function FolderCard({ folder, reels, folders }: { folder: Folder; reels: 
   return (
     <div className="card flex items-center gap-1 p-0 transition hover:border-gold/60">
       <Link href={`/?folder=${folder.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3">
-        <span aria-hidden className="text-3xl leading-none">📁</span>
+        <FolderIcon aria-hidden="true" className="size-8 shrink-0 text-gold" fill="currentColor" fillOpacity={0.2} strokeWidth={1.75} />
         <span className="min-w-0">
           <span className="block truncate font-semibold">{folder.name}</span>
           <span className="block text-xs text-cream/50">{inside}</span>
@@ -64,18 +65,18 @@ function FolderMenu({ name, onRename, onDelete }: { name: string; onRename: () =
     document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [open]);
-  const item = 'block w-full px-4 py-3 text-left text-sm hover:bg-white/10 focus:bg-white/10 focus:outline-none';
+  const item = 'flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-white/10 focus:bg-white/10 focus:outline-none';
   return (
     <div ref={box} className="relative shrink-0 pr-1">
       <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
         aria-label={`Mga opsyon para sa folder na ${name}`}
-        className="grid h-11 w-11 place-items-center rounded-full text-2xl leading-none text-cream/70 hover:bg-white/10 hover:text-gold">
-        ⋮
+        className="grid h-11 w-11 place-items-center rounded-full text-cream/70 hover:bg-white/10 hover:text-gold">
+        <EllipsisVertical aria-hidden="true" className="size-5" />
       </button>
       {open && (
         <div role="menu" className="absolute right-1 top-12 z-20 w-40 overflow-hidden rounded-xl border border-white/15 bg-night shadow-xl shadow-black/40">
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onRename(); }} className={item}>✏️ I-rename</button>
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onDelete(); }} className={`${item} text-[#f0a49b]`}>🗑️ Burahin</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onRename(); }} className={item}><Pencil aria-hidden="true" className="icon" />I-rename</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onDelete(); }} className={`${item} text-[#f0a49b]`}><Trash2 aria-hidden="true" className="icon" />Burahin</button>
         </div>
       )}
     </div>
@@ -114,7 +115,7 @@ function DeleteCard({ folder, done }: { folder: Folder; done: () => void }) {
   return (
     <div className="card space-y-3 border-banig/60 p-3" role="alertdialog" aria-label={`Burahin ang ${folder.name}?`}>
       <p className="text-sm">
-        Burahin ang <span className="font-semibold">📁 {folder.name}</span>? Hindi mabubura ang mga reel at folder sa loob:
+        Burahin ang <span className="font-semibold"><FolderIcon aria-hidden="true" className="icon mr-1" />{folder.name}</span>? Hindi mabubura ang mga reel at folder sa loob:
         ililipat sila sa labas nito.
       </p>
       {error && <p role="alert" className={errorText}>{error}</p>}
@@ -140,7 +141,7 @@ export function FolderPicker({ id, folder, options }: { id: string; folder: stri
   return (
     <div className="space-y-1">
       <label className="flex items-center gap-2 text-xs text-cream/60">
-        <span className="shrink-0">📁 Ilipat sa:</span>
+        <span className="flex shrink-0 items-center gap-1.5"><FolderInput aria-hidden="true" className="icon" />Ilipat sa:</span>
         <select value={shown} onChange={e => move(e.target.value)} disabled={pending}
           className="field min-w-0 flex-1 truncate py-1.5 text-sm touch:text-base">
           <option value="">Walang folder (Lahat)</option>

@@ -1,9 +1,11 @@
 import Link from 'next/link';
+import { Check, TriangleAlert } from 'lucide-react';
 import { byPostHour, change, comparable, fixes, gained, holdAt, perThousand, top, watchRanking, watched, HOOK_AT, MIN_PLAYS, WEAK_HOOK, WEAK_WATCH, type Point, type ReelStat } from '@/lib/dashboard';
 import type { Report } from '@/lib/reel';
 import { LineChart } from '@/components/LineChart';
 import { Retention } from '@/components/Retention';
 import { BarList } from '@/components/BarList';
+import { Weak } from '@/components/Weak';
 import { NicheSuggestion, Suggestions } from '@/components/ReportBody';
 
 // What the dashboard page reads from Supabase: the last 30 days of readings (oldest first), the newest reading with
@@ -58,7 +60,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
     <div className="space-y-5">
       <p className="text-sm text-cream/60">
         Huling basa: {when.format(new Date(latest.taken_at))}
-        {stale && <span className="block text-[#f0a49b]">⚠ Luma na: mukhang patay ang PC, kaya hindi pa ito na-update.</span>}
+        {stale && <span className="block text-[#f0a49b]"><TriangleAlert aria-hidden="true" className="icon mr-1" />Luma na: mukhang patay ang PC, kaya hindi pa ito na-update.</span>}
       </p>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -74,7 +76,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
           <ul className="space-y-3">
             {todo.map(f => (
               <li key={f.kind} className="rounded-lg border border-[#f0a49b]/40 bg-banig/15 p-3 text-sm sm:text-base">
-                <p><span aria-hidden>⚠ </span><span className="sr-only">Babala: </span>{f.text}</p>
+                <p><TriangleAlert aria-hidden="true" className="icon mr-1.5 text-[#f0a49b]" /><span className="sr-only">Babala: </span>{f.text}</p>
                 {f.reels.length > 0 && (
                   <p className="mt-1 text-xs text-cream/60 sm:text-sm">
                     {f.reels.slice(0, 3).join(' · ')}{f.reels.length > 3 && ` · at ${f.reels.length - 3} pa`}
@@ -84,7 +86,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
             ))}
           </ul>
         ) : (
-          <p className="text-cream/80"><span aria-hidden>✓ </span>Walang malaking problema sa mga numero ngayon.</p>
+          <p className="text-cream/80"><Check aria-hidden="true" className="icon mr-1.5 text-emerald-300" />Walang malaking problema sa mga numero ngayon.</p>
         )}
       </section>
 
@@ -95,7 +97,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
         </div>
         <div className="card">
           <BarList title="Gaano katagal pinanood" max={1}
-            caption={`% ng reel na napapanood bawat play: ang 8 pinakamataas at lahat ng mahina (mga reel na may ${MIN_PLAYS}+ plays). ⚠ = wala pang ${pct(WEAK_WATCH)}.`}
+            caption={<>% ng reel na napapanood bawat play: ang 8 pinakamataas at lahat ng mahina (mga reel na may {MIN_PLAYS}+ plays). <Weak /> = wala pang {pct(WEAK_WATCH)}.</>}
             bars={watchRanking(reels, 8).map(({ reel: r, value }) => ({
               key: r.id, label: r.title || 'Reel', value: Math.min(1, value), figure: pct(value), weak: value < WEAK_WATCH, href: r.link }))} />
         </div>
@@ -137,7 +139,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
       <section className="card space-y-3">
         <h2 className="font-serif text-xl font-bold text-gold">Mga reel</h2>
         <p className="text-xs text-cream/50">
-          ⚠ = mahina (wala pang {pct(WEAK_WATCH)} ang napanood, o wala pang {pct(WEAK_HOOK)} ang nanonood pa sa {HOOK_AT} segundo),
+          <Weak /> = mahina (wala pang {pct(WEAK_WATCH)} ang napanood, o wala pang {pct(WEAK_HOOK)} ang nanonood pa sa {HOOK_AT} segundo),
           kapag may {MIN_PLAYS}+ plays na.
         </p>
 
@@ -194,8 +196,8 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
                       <span className="font-semibold">{n(r.plays)}</span>
                       {plus && <span className="block text-xs text-cream/50">{plus} sa 24 oras</span>}
                     </td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right">{weak(r, w, WEAK_WATCH) && <span aria-label="mahina">⚠ </span>}{pct(w)}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right">{weak(r, h, WEAK_HOOK) && <span aria-label="mahina">⚠ </span>}{pct(h)}</td>
+                    <td className="whitespace-nowrap py-2 pr-3 text-right">{weak(r, w, WEAK_WATCH) && <Weak />}{pct(w)}</td>
+                    <td className="whitespace-nowrap py-2 pr-3 text-right">{weak(r, h, WEAK_HOOK) && <Weak />}{pct(h)}</td>
                     <td className="py-2 pr-3 text-right">{n(r.followers)}</td>
                     <td className="whitespace-nowrap py-2 pr-3 text-right">{n(r.reactions)} · {n(r.comments)} · {n(r.shares)}</td>
                     <td className="py-2"><Retention graph={r.retention} /></td>
@@ -214,7 +216,7 @@ function Stat({ label, value, note, warn }: { label: string; value: string; note
   return (
     <div className="rounded-lg bg-night/60 px-2 py-1.5">
       <dt className="text-[11px] text-cream/50">{label}</dt>
-      <dd className="font-semibold">{warn && <span aria-label="mahina">⚠ </span>}{value}</dd>
+      <dd className="font-semibold">{warn && <Weak />}{value}</dd>
       {note && <dd className="text-[11px] text-cream/50">{note}</dd>}
     </div>
   );

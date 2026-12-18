@@ -48,3 +48,6 @@ html:has(dialog:modal) { overflow: hidden; }
     focus:border-gold focus:outline-none touch:min-h-11;
 }
 @utility label { @apply mb-1 block text-sm font-medium text-cream/80; }
+/* An icon (lucide-react) beside words: the size of the text around it, sitting on its line. An icon of another size
+   gets its own classes (size-5 shrink-0 …) instead of this one. */
+@utility icon { @apply inline-block size-[1.15em] shrink-0 align-[-0.2em]; }
