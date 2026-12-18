@@ -248,7 +248,7 @@ export function tao(look = {}) {
   // lying (set({ higa })): the pick harap(camera) made for the last camera (higaPili: the form and what the view and flip
   // come from), the drawn hips in the card's space (balakang, from draw()), and whether the card was moved off the root
   // or its contact shadow hidden (so a person who never lies keeps both exactly as they were)
-  let higaPili = null, balakang = new THREE.Vector3(), inilipat = false, itinago = false, aninoDati = true;
+  let higaPili = null, balakang = new THREE.Vector3(), balakang0 = new THREE.Vector3(), inilipat = false, itinago = false, aninoDati = true;
 
   // the card turns to the camera about the feet: around Y fully, and leans back toward a camera above, up to maxTilt
   root.userData.harap = camera => {
@@ -345,9 +345,10 @@ export function tao(look = {}) {
     const want = new THREE.Quaternion().setFromEuler(new THREE.Euler(X, Y, 0, 'YXZ'));
     if (roll) want.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll));
     card.quaternion.copy(pq).multiply(want);
-    // the hips: from where the standing card has them (h 0) to over the root, plus the rise that rests the body on the
-    // surface (profile: its back side; flat: the card over the surface, its feet on it under a raised head)
-    const std = balakang.clone().applyQuaternion(pq.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-p0, yaw, 0, 'YXZ'))));
+    // the hips: from where the card sitting up has them (h 0: balakang0, not the hips drawn now, which rise as the seat
+    // drop goes) to over the root, plus the rise that rests the body on the surface (profile: its back side; flat: the
+    // card over the surface, its feet on it under a raised head)
+    const std = balakang0.clone().applyQuaternion(pq.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-p0, yaw, 0, 'YXZ'))));
     const taas = anyo === 'profile' ? higaLapad(hv.view) * L.taas * Math.sin(h * Math.PI / 2) * Math.cos(p0)
       : h * (HIGA_AGWAT + balakang.y * Math.sin(alpha));
     card.position.copy(std.lerp(new THREE.Vector3(0, hipH, 0), h)).add(new THREE.Vector3(0, taas, 0)).sub(balakang.clone().applyQuaternion(card.quaternion));
@@ -394,6 +395,7 @@ export function tao(look = {}) {
     const kilos = !higa && !!pose.lakad && typeof pose.upo === 'number';
     const seat = .2 * u;                           // a seated body drops by about a thigh
     const bob = pose.bobSa?.[view] ?? (pose.bob || 0);   // a lakadSa walk caps its bob per view (lakad.js bobSagad)
+    const T0 = higa && c.getTransform();
     c.translate(0, bob + (s.bob || 0) + seat);
     const poseLean = walk ? (pose.lean || 0) * Math.sin(psi) : (pose.lean || 0);
     const hilig = (kilos ? 0 : poseLean) + (s.lean || 0) + (old ? .05 : 0);
@@ -401,7 +403,12 @@ export function tao(look = {}) {
     const hipLean = kilos ? poseLean : 0, LT = hipLean ? c.getTransform() : null;   // LT: the legs' transform
     if (hipLean) { c.translate(0, HIP); c.rotate(hipLean); c.translate(0, -HIP); }
     const BT = c.getTransform();                   // the body's transform, for the shadow's eyes below
-    if (higa) balakang = toCard(0, HIP);           // the hips the card lies back about
+    if (higa) {
+      balakang = toCard(0, HIP);                   // the hips the card lies back about
+      // and where the card sitting up (higa 0) has them, with its whole seat drop and lean: harap(camera) moves the
+      // hips from there, so they stay on the seat as the drop goes
+      c.save(); c.setTransform(T0); c.translate(0, bob + (s.bob || 0) + .2 * u0); c.rotate(hilig); balakang0 = toCard(0, HIP); c.restore();
+    }
     // lying in profile, the big head lies on its back too: moved toward the face (up), as far as it reaches past the back
     const uloDx = higa?.anyo === 'profile' ? Math.max(0, RH + LW / 2 - higaLapad(view)) * Math.sin(h * Math.PI / 2) : 0;
     const saUlo = fn => { if (!uloDx) { fn(); return; } c.translate(uloDx, 0); fn(); c.translate(-uloDx, 0); };
