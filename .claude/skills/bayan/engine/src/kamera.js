@@ -74,6 +74,19 @@ function faceAt(p, wp, from, upo, { higa, ulo, lean: yuko, papunta } = {}) {
 const items = who => [].concat(who).map(w => w?.p?.root ? w : w?.root ? { p: w } : { pt: w });
 // (exported for the debug output of main.js's check before the render, window.suri: where the older looks put the face)
 export const headOf = (it, from) => it.p ? face(it.p, from, it.upo, it) : v3(call(it.pt));
+// the head as a card draws it, for main.js's check: its centre on the card (ulo, card space: tauhan.js's P.gitnaUlo,
+// with the seat drop, a lean, a stoop and a lying head; without it the older looks' standing head, at P.uloCy or the
+// looks' height, lowered by .2 x upo of the height and by bob), its drawn radius Rl (from the standing head's height:
+// tauhan.js HY = -(1 - HR) - .004), and in the world its centre (gitna) and the point one radius from it along the
+// card's width (gilid): the two projected give the head's size on screen wherever on the card the head is drawn
+export function uloNgKard(P, upo = 0, bob = 0) {
+  const g = P.card.geometry; if (!g.boundingBox) g.computeBoundingBox();
+  const bb = g.boundingBox, T = P.taas;
+  const hl0 = P.uloCy != null ? bb.max.y - P.uloCy * (bb.max.y - bb.min.y) : (P.look?.edad === 'bata' ? .804 : .836) * T;
+  const Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / T)) * T;
+  const ulo = P.gitnaUlo ? P.gitnaUlo.clone() : V(0, hl0 - (.2 * upo + bob) * T, 0);
+  return { ulo, Rl, gitna: P.card.localToWorld(ulo.clone()), gilid: P.card.localToWorld(ulo.clone().add(V(Rl, 0, 0))) };
+}
 // a point to focus on or aim at: a person (their face), { p, upo, higa, ulo, lean, papunta } (as frame({ p, ...s.at(t) })
 // for a kilos.js sequence s), a Vector3, [x, y, z] or an Object3D
 export const point = x => x?.root ? face(x) : x?.p?.root ? face(x.p, null, x.upo, x) : v3(x);

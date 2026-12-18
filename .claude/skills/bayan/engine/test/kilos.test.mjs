@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { umupo, tumayo, humiga, bumangon } from '../src/kilos.js';
-import { upoTayo, upoY, paaHarap, UPO_VIEWS } from '../src/lakad.js';
+import { upoTayo, upoY, paaHarap, piliView, UPO_VIEWS, VIEWS } from '../src/lakad.js';
 
 // a stand-in person as in lakad.test.mjs, seated hips .25 m over the root
 const BINTI = .567;
@@ -25,10 +25,18 @@ const CASES = {
   'umupo pasan, slow': [umupo, { daan: [[4, 4], [2.5, 2]], upuan: SEAT, harap: HARAP, istilo: 'pasan', bilis: .7 }],
   tumayo: [tumayo, { upuan: SEAT, harap: HARAP, daan: [[2.6, 1], [3, 3], [5, 3]], simula: .5 }],
   'tumayo in place': [tumayo, { upuan: SEAT, harap: HARAP, simula: 1 }],
+  'tumayo pasan': [tumayo, { upuan: SEAT, harap: HARAP, daan: [[2.4, 1.4], [1.6, 3]], istilo: 'pasan', simula: .5 }],
   humiga: [humiga, { daan: [[3, 2], [1.4, .3]], higaan: BED, ulo: ULO, simula: .5 }],
   'humiga tagilid, fast': [humiga, { daan: [[-3, -1], [-1.4, .3]], higaan: BED, ulo: ULO, panig: 'tagilid', bilis: 1.5 }],
   bumangon: [bumangon, { higaan: BED, ulo: ULO, daan: [[1.4, .3], [3, 2]], simula: .5 }],
   'bumangon upo': [bumangon, { higaan: BED, ulo: ULO, wakas: 'upo', simula: .5 }],
+};
+// the arms of a set pose: { uri: 'swing' (angles) or 'fixed' (an arm pose by hand points, as pasan's load), v: numbers }
+const braso = s => {
+  const arms = typeof s.pose === 'object' ? s.pose.arms : s.pose === 'tayo' ? { L: [.13, -.1], R: [.13, -.1] } : null;
+  if (!arms) return { uri: 'none', v: [] };
+  if (Array.isArray(arms.L)) return { uri: 'swing', v: [...arms.L, ...arms.R] };
+  return { uri: 'fixed', v: ['L', 'R'].flatMap(k => [...arms[k].ik, ...arms[k].ikGilid]) };
 };
 const snap = p => ({ set: p.last, pos: { x: p.root.position.x, y: p.root.position.y, z: p.root.position.z } });
 // every 1/120 s from 1 s before the start to 1 s past the end: what the person is set to
@@ -70,8 +78,22 @@ test('kilos: the joins are continuous (root, heading, upo, higa every 1/120 s)',
       // the legs and arms too (a pose name stands for its own angles)
       const L = s => typeof s.pose === 'object' ? s.pose.legs.L : s.pose === 'tayo' ? [.05, 0] : null;
       if (L(a.set) && L(b.set)) for (const j of [0, 1]) assert.ok(Math.abs(L(b.set)[j] - L(a.set)[j]) < .12, `${m}: leg ${L(a.set)} to ${L(b.set)}`);
+      // swinging arms stay swinging and a fixed arm pose (pasan's load) stays fixed, each moving only a little
+      const [A, B] = [braso(a.set), braso(b.set)];
+      assert.equal(B.uri, A.uri, `${m}: the arms change from ${A.uri} to ${B.uri}`);
+      for (let j = 0; j < A.v.length; j++) assert.ok(Math.abs(B.v[j] - A.v[j]) < .12, `${m}: arm ${A.v} to ${B.v}`);
     }
   }
+});
+
+test('umupo / tumayo pasan: the load stays on from before the start to after the end (the turns and the standing too)', () => {
+  for (const name of ['umupo pasan, slow', 'tumayo pasan']) {
+    const [f, o] = CASES[name], { tapos, out } = run(f, o);
+    assert.ok(out[0].t < (o.simula ?? 0) && out.at(-1).t > tapos, name);
+    for (const x of out) assert.equal(braso(x.set).uri, 'fixed', `${name} t ${x.t.toFixed(3)}: arms ${JSON.stringify(x.set.pose.arms ?? x.set.pose)}`);
+  }
+  // and a style without a load swings its arms throughout
+  for (const x of run(...CASES.umupo).out) assert.equal(braso(x.set).uri, 'swing', `umupo t ${x.t.toFixed(3)}`);
 });
 
 test('umupo: walks to the spot in front of the seat, turns, sits onto it facing harap, seated (upo 1) after', () => {
@@ -129,6 +151,43 @@ test('umupo: k eases in and out (zero speed at the ends); the move lasts about .
   }
 });
 
+// the view a camera at cam ([x, z]) picks for a set person, as tauhan.js's automatic view does (piliAnyo): a sit move
+// (upo a number) from where it stood, the pose's views, pahilis and pahilisDulo
+function tanaw(x, cam) {
+  const pose = x.set.pose, H = x.set.papunta;
+  if (typeof pose !== 'object') return piliView(H, [cam[0] - x.pos.x, cam[1] - x.pos.z]).view;
+  let d = 0;
+  if (typeof pose.upo === 'number') d = paaHarap(upoTayo(pose.upo), 'L', BINTI) - paaHarap(upoTayo(0), 'L', BINTI);
+  const sk = [cam[0] - x.pos.x - Math.sin(H) * d, cam[1] - x.pos.z - Math.cos(H) * d];
+  return piliView(H, sk, { views: pose.views, pahilis: pose.pahilis, dulo: pose.pahilisDulo }).view;
+}
+test('umupo / tumayo: from any camera the drawing changes a view at a time (through a diagonal), never two at once', () => {
+  // walks from eight sides to a seat and away to eight sides; cameras all round at 2.5 and 6 m (1.3 deg off the 5 deg
+  // steps: a camera exactly on the edge of two views is a tie that rounding settles either way)
+  const seq = [];
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4 + .2, far = [SEAT[0] + 3 * Math.sin(a), SEAT[2] + 3 * Math.cos(a)];
+    seq.push([`umupo from ${i * 45 + 11} deg`, umupo, { daan: [far], upuan: SEAT, harap: HARAP, simula: .5 }]);
+    seq.push([`tumayo to ${i * 45 + 11} deg`, tumayo, { upuan: SEAT, harap: HARAP, daan: [far], simula: .5 }]);
+    seq.push([`umupo fast from ${i * 45 + 11} deg`, umupo, { daan: [far], upuan: SEAT, harap: HARAP, bilis: 1.5 }]);
+  }
+  let jumps = 0; const seen = [];
+  for (const [name, f, o] of seq) {
+    const { out } = run(f, o), spot = [SEAT[0] + D0, SEAT[2]];
+    for (let c = 0; c < 72; c++) for (const r of [2.5, 6]) {
+      const az = (c * 5 + 1.3) * Math.PI / 180, cam = [spot[0] + r * Math.sin(az), spot[1] + r * Math.cos(az)];
+      let prev = null;
+      for (const x of out) {
+        // kilos's own moves (a turn, a sit or rise) and their joins; a walk passing close by a camera is lakadSa's
+        const v = tanaw(x, cam), kilos = typeof x.set.pose === 'object' && (x.set.pose.pahilis != null || typeof x.set.pose.upo === 'number');
+        if (prev && (kilos || prev.kilos) && Math.abs(VIEWS.indexOf(v) - VIEWS.indexOf(prev.v)) > 1) { jumps++; if (seen.length < 6) seen.push(`${name}, camera ${c * 5 + 1.3} deg ${r} m, t ${x.t.toFixed(3)}: ${prev.v} > ${v}`); }
+        prev = { v, kilos };
+      }
+    }
+  }
+  assert.equal(jumps, 0, seen.join('; '));
+});
+
 test('umupo / tumayo: a seated pose never takes a diagonal; the turn before and after narrows them away', () => {
   for (const name of ['umupo', 'tumayo']) {
     const [f, o] = CASES[name], { out } = run(f, o);
@@ -183,14 +242,25 @@ test('humiga: sits on the edge, swings the legs up along the bed, lies back: hig
     // the pillow's height goes to tauhan; 0 for a banig
     assert.equal(p.last.unan, .12);
     f(p, tapos, { ...o, unan: 0 }); assert.equal(p.last.unan, 0);
-    // seated on the edge (beside the middle line by half the width less .12) before the legs come up
+    // seated on the edge (beside the middle line by half the width and .05 more: the card in front of the bed's side)
+    // before the legs come up
     const edge = out.find(s => upoNg(s.set.pose) === 1 && !(s.set.higa > 0));
-    near(Math.abs(edge.pos.x - BED[0]), .6 - .12, 3e-3, `${name}: the edge (the first sample of the turn after it, 1/120 s in)`);
-    // just before it lies back the view is the lying one's (hihiga), and it stays so as higa starts
-    const i = out.findIndex(s => s.set.higa > 0);
-    assert.equal(out[i - 1].set.hihiga, true, `${name}: hihiga before lying`); assert.equal(out[i - 1].set.higa, 0);
-    // the legs are along the bed when it lies back
-    out[i - 1].set.pose.legs.L.forEach((a, j) => near(a, [Math.PI / 2, 0][j], 1e-3, `${name}: leg ${j}`));
+    near(Math.abs(edge.pos.x - BED[0]), .6 + .05, 1e-9, `${name}: the edge`);
+    // just before it lies back the view is the lying one's (hihiga: picked from where it will lie, the hips' point),
+    // and it stays so as higa starts
+    const i = out.findIndex(s => s.set.higa > 0), hips = [out[i].pos.x, out[i].pos.z];
+    assert.deepEqual(out[i - 1].set.hihiga, hips, `${name}: hihiga before lying`); assert.equal(out[i - 1].set.higa, 0);
+    // on the edge the legs come up first, then the hips move in (a card behind the bed's side showed the hanging legs
+    // under the bed): while the legs hang the root is on the edge, and while it moves in the legs are along the bed;
+    // hihiga is the hips' point whenever it is on
+    const E = edge.pos;
+    for (const x of out.filter(x => upoNg(x.set.pose) === 1 && !(x.set.higa > 0))) {
+      const lumipat = Math.hypot(x.pos.x - E.x, x.pos.z - E.z) > 1e-9, up = x.set.pose.legs.L[1] > -.02;
+      assert.ok(!lumipat || up, `${name} t ${x.t.toFixed(3)}: the hips move in with the legs at ${x.set.pose.legs.L}`);
+      if (x.set.hihiga) assert.deepEqual(x.set.hihiga, hips, `${name} t ${x.t.toFixed(3)}: hihiga`);
+    }
+    // the legs are along the bed when it lies back (the sample before: up to 1/120 s before the turn's end, eased)
+    out[i - 1].set.pose.legs.L.forEach((a, j) => near(a, [Math.PI / 2, 0][j], 3e-3, `${name}: leg ${j}`));
     assert.deepEqual(out[i].set.pose.legs.L, [Math.PI / 2, 0]);
     // the side it sits on: the one the walk comes from
     assert.equal(Math.sign(edge.pos.x - BED[0]), Math.sign(o.daan.at(-1)[0] - BED[0]));
@@ -220,12 +290,14 @@ test('bumangon: sits up, legs down, then stands and walks away (or stays seated 
     g(q, t, o2);
     assert.equal(q.last.higa, 0); assert.equal(q.last.hihiga, false); assert.equal(upoNg(q.last.pose), 1);
     near(q.root.position.y, BED[1] - q.upoTaas, 1e-12, 'on the bed');
-    near(Math.abs(q.root.position.x - BED[0]), .48, 1e-9, 'on the edge');
+    near(Math.abs(q.root.position.x - BED[0]), .65, 1e-9, 'on the edge, its hips just past the side');
     assert.deepEqual(q.last.pose.legs.L, upoTayo(1).legs.L, 'the legs down');
     const out = Math.sign(q.root.position.x - BED[0]);
     near(wrap(q.last.papunta - Math.atan2(out, 0)), 0, 1e-9, 'facing out');
   }
-  near(w.tapos, .5 + 1.1 + .5, 1e-9, 'lying up 1.1 s + legs down .5 s');
+  // a kama, 1.5 m wide: just past its side too
+  g(q, w.tapos + 1, { ...o2, lapad: 1.5 }); near(Math.abs(q.root.position.x - BED[0]), .75 + .05, 1e-9, 'kama: just past its side');
+  near(w.tapos, .5 + 1.1 + .35 + .5, 1e-9, 'lying up 1.1 s + to the edge .35 s + legs down .5 s');
 });
 
 test('kilos: wrong options throw', () => {

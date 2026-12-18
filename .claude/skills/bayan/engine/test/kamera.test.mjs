@@ -207,3 +207,21 @@ test('face: a lean (with the heading) bends the head forward about the hips; hea
   // no heading, no lean: upright
   at3(K.face(p, null, .5, { lean: a }), 1, .2 + (.836 - .1) * 1.7, -2, 'no heading');
 });
+const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} vs ${b}`);
+test('uloNgKard: the head\'s radius point is one drawn radius from the drawn centre along the card, wherever the head is', () => {
+  // a 1.7 m card (feet at its origin) on a root turned and moved, its head drawn off the card's middle (a lying profile
+  // head, a lean) or not given (the older looks)
+  const root = new THREE.Group(), card = new THREE.Mesh(new THREE.PlaneGeometry(.9, 1.7).translate(0, .85, 0));
+  root.add(card); root.position.set(1, .2, -2); root.rotation.y = .7; card.rotation.x = -.3; root.updateMatrixWorld(true);
+  const uloCy = .1, hl0 = 1.7 - uloCy * 1.7, Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / 1.7)) * 1.7;
+  const xAxis = new THREE.Vector3(1, 0, 0).transformDirection(card.matrixWorld);
+  for (const gitnaUlo of [new THREE.Vector3(.8, .4, 0), new THREE.Vector3(-.8, 1.2, 0), new THREE.Vector3(.1, 1.3, 0), null]) {
+    const P = { card, taas: 1.7, uloCy, gitnaUlo }, u = K.uloNgKard(P, .5, .01);
+    const want = gitnaUlo ?? new THREE.Vector3(0, hl0 - (.2 * .5 + .01) * 1.7, 0), m = `head at ${want.x}, ${want.y}`;
+    assert.ok(u.ulo.distanceTo(want) < 1e-6, `${m}: ulo ${u.ulo.toArray()}`);   // (the card's box is float32)
+    assert.ok(u.gitna.distanceTo(card.localToWorld(want.clone())) < 1e-6, `${m}: centre`);
+    near(u.Rl, Rl, 1e-6, `${m}: Rl`);
+    near(u.gilid.distanceTo(u.gitna), Rl, 1e-9, `${m}: the radius point is Rl from the centre`);
+    near(u.gilid.clone().sub(u.gitna).normalize().dot(xAxis), 1, 1e-9, `${m}: along the card's width`);
+  }
+});

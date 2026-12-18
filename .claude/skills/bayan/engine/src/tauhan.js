@@ -260,8 +260,11 @@ export function tao(look = {}) {
     if (higaNg(state) > 0) { higaHarap(camera, wp, parentQ, yaw, pitch); return; }
     if (inilipat) { card.position.set(0, 0, 0); inilipat = false; }       // up again: back on the root
     if (itinago) { blob.visible = aninoDati; itinago = false; }
-    if (state.hihiga) piliHihiga(camera, parentQ.clone(), yaw, pitch);   // a copy: parentQ.invert() below changes it
-    else if (state.papunta != null) piliAnyo(camera, wp, parentQ.clone());
+    // the automatic view (papunta set; a given view turns it off): about to lie (hihiga) the lying pick's start view
+    if (state.papunta != null) {
+      if (state.hihiga) piliHihiga(camera, parentQ.clone(), yaw, pitch);   // a copy: parentQ.invert() below changes it
+      else piliAnyo(camera, wp, parentQ.clone());
+    }
     const want = new THREE.Quaternion().setFromEuler(new THREE.Euler(-clamp(pitch, 0, P.maxTilt), yaw, 0, 'YXZ'));
     card.quaternion.copy(parentQ.invert().multiply(want));
   };
@@ -282,7 +285,7 @@ export function tao(look = {}) {
       const d = paaHarap(upoTayo(pose.upo), 'L', P.binti) - paaHarap(upoTayo(0), 'L', P.binti);
       saKamera[0] -= Math.sin(state.papunta) * d; saKamera[1] -= Math.cos(state.papunta) * d;
     }
-    pinili = piliView(state.papunta, saKamera, { views: pose.views, flip: state.flip || 1, tingin, pahilis: pose.pahilis });
+    pinili = piliView(state.papunta, saKamera, { views: pose.views, flip: state.flip || 1, tingin, pahilis: pose.pahilis, dulo: pose.pahilisDulo });
     if (pinili.view !== P.anyo.view || pinili.flip !== P.anyo.flip) draw();
   }
 
@@ -344,13 +347,16 @@ export function tao(look = {}) {
   }
   // the lying pick at higa h for a camera: the form, what the drawing's view and flip come from (k, for higaGuhit), and
   // the card's turn (X, Y, roll; alpha the pillow's incline). At h 0 it is the start view of lying down (set({ hihiga }))
-  function higaKuha(camera, parentQ, yaw, pitch, h) {
+  function higaKuha(camera, parentQ, yaw, pitch, h, ugat = null) {
     const s = state, pose = poseOf(s), ulo = uloNg(s), p0 = clamp(pitch, 0, P.maxTilt);
     const pq = parentQ.clone().invert(), pYaw = new THREE.Euler().setFromQuaternion(parentQ, 'YXZ').y, uloW = ulo + pYaw;
     const cy = Math.cos(pYaw), sy = Math.sin(pYaw), saParent = v => [v.x * cy - v.z * sy, v.x * sy + v.z * cy];
     // the root's hips: where the pose's own drawing has them (seated: P.upoTaas over the root)
     const u0 = pose.upo === true ? 1 : +pose.upo || 0, hipH = -(HIP + (pose.bob || 0) + (s.bob || 0) + .2 * u0) * L.taas;
-    const hipW = root.localToWorld(new THREE.Vector3(0, hipH, 0)), dW = camera.getWorldPosition(new THREE.Vector3()).sub(hipW);
+    // (ugat: the root's world point to read from instead of where it is, set({ hihiga: [x, z] }))
+    const hipW = root.localToWorld(new THREE.Vector3(0, hipH, 0));
+    if (ugat) hipW.sub(root.getWorldPosition(new THREE.Vector3())).add(ugat);
+    const dW = camera.getWorldPosition(new THREE.Vector3()).sub(hipW);
     const saKamera = saParent(dW), anyo = higaAnyo(ulo, saKamera, dW.y);
     let Y, X = -p0, roll = 0, k, alpha = 0;
     if (anyo === 'profile') {
@@ -378,9 +384,20 @@ export function tao(look = {}) {
   }
   // seated before lying down (or just up from it), set({ hihiga: true }): the view and flip are the lying pick's at higa
   // 0+ (lakad.js higaTanaw: the side view in profile, the front or the back in flat), so lying back never snaps the view.
-  // Read just past 0: a camera square to the body's side is a tie at 0 itself, which the card's first turn settles
+  // Read just past 0: a camera square to the body's side is a tie at 0 itself, which the card's first turn settles.
+  // hihiga [x, z] (the root's point in its parent's space where it will lie): read from there, so the pick does not
+  // change while the person moves there (kilos.js: the hips moving in from a bed's edge)
   function piliHihiga(camera, parentQ, yaw, pitch) {
-    pinili = higaGuhit(1e-6, state, higaKuha(camera, parentQ, yaw, pitch, 1e-6).k);
+    let ugat = null;
+    if (Array.isArray(state.hihiga)) {
+      const [x, z] = state.hihiga;
+      if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error(`hihiga: true or [x, z] (where the root will lie), not ${state.hihiga}`);
+      ugat = new THREE.Vector3(x, root.position.y, z);
+      if (root.parent) root.parent.localToWorld(ugat);
+      const d = camera.position.clone().sub(ugat);
+      yaw = Math.atan2(d.x, d.z); pitch = Math.atan2(d.y - L.taas * .5, Math.hypot(d.x, d.z));
+    }
+    pinili = higaGuhit(1e-6, state, higaKuha(camera, parentQ, yaw, pitch, 1e-6, ugat).k);
     if (pinili.view !== P.anyo.view || pinili.flip !== P.anyo.flip) draw();
   }
 
@@ -392,7 +409,7 @@ export function tao(look = {}) {
     // 'likod' back. The two diagonals take the front or the back drawing, narrowed and turned toward the card's right.
     // With papunta set, the automatic pick's view and flip (once harap(camera) has picked). Lying (higa h > 0), the
     // lying pick's (harap(camera); before any camera, the profile form)
-    const auto = (s.papunta != null || !!s.hihiga) && pinili;
+    const auto = s.papunta != null && pinili;
     const h = higaNg(s), higa = h > 0 ? higaPili || { anyo: 'profile', f: s.flip || 1 } : null, hv = higa && higaGuhit(h, s, higa);
     const view = hv ? hv.view : auto ? pinili.view : s.view, flip = hv ? hv.flip : auto ? pinili.flip : s.flip;
     P.anyo = hv ? { view, flip: flip || 1, higa: higa.anyo } : { view, flip: flip || 1 };
@@ -1782,10 +1799,11 @@ export function tao(look = {}) {
   // ('tihaya' on the back, 'tagilid' on the side), ulo (the head's heading, as papunta) and unan (the pillow's height,
   // m, for the flat form; .12) lie the person down about the hips: harap(camera) picks the profile or the flat form
   // (lakad.js higaAnyo) and turns the card. Seated on the bed first (root.y = surface - upoTaas), the hips stay there;
-  // P.anyo.higa is the form drawn, P.gitnaUlo the head's drawn centre in the card's local space. hihiga (true): seated
-  // just before lying (or just after sitting up), the view and flip are the ones lying would start with, so nothing
-  // snaps (kilos.js humiga, bumangon). A pose's pahilis (0..1) narrows its diagonals in the automatic view (lakad.js
-  // piliView), as a turn into a seat does
+  // P.anyo.higa is the form drawn, P.gitnaUlo the head's drawn centre in the card's local space. hihiga (true, or [x, z]
+  // where the root will lie, in its parent's space): seated just before lying (or just after sitting up), the automatic
+  // view (papunta) is the one lying would start with there, so nothing snaps (kilos.js humiga, bumangon); a given view
+  // still wins. A pose's pahilis (0..1) narrows its diagonals in the automatic view (lakad.js
+  // piliView), as a turn into a seat does, on the side of the seated heading pahilisDulo when it has one
   // A person driven by kilos.js (umupo, tumayo, humiga, bumangon) has all of these set for it each frame
   P.set = (o = {}) => {
     state = { ...state, ...o, mukha: o.mukha ?? state.mukha };

@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { InkPass, OverlayPass } from './ink.js';
-import { dofFix, headOf, CAP_TOP } from './kamera.js';
+import { dofFix, headOf, uloNgKard, CAP_TOP } from './kamera.js';
 import { SHOTS, CAPTIONS, DURATION, FADES } from './shots.js';
 
 const W = 720, H = 1280;
@@ -234,16 +234,12 @@ window.suri = (t, o = {}) => {
       // the face: the head's centre where the card draws it (tauhan.js's P.gitnaUlo: with the seat drop, part way too,
       // a kneel's bob, a lean, an old body's stoop and a lying head moved onto its back; kamera.js's headOf is the same
       // point on a standing card turned to the camera, at the older looks' head height), on the card as it stands,
-      // leans or lies; its drawn radius from the standing head's height (P.uloCy; tauhan.js: HY = -(1 - HR) - .004)
-      const top = bb.max.y, tall = bb.max.y - bb.min.y, T = P.taas;
-      const hl0 = P.uloCy != null ? top - P.uloCy * tall : (P.look?.edad === 'bata' ? .804 : .836) * T;
-      const Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / T)) * T;
-      const ulo = P.gitnaUlo ? P.gitnaUlo.clone() : V3(0, hl0 - (.2 * upo + (po.bob || 0)) * T, 0), hl = ulo.y;
-      const head = P.card.localToWorld(ulo.clone()), R = head.distanceTo(P.card.localToWorld(ulo.clone().add(V3(Rl, 0, 0))));
+      // leans or lies, and the point one drawn radius from it along the card (kamera.js uloNgKard): its size on screen
+      const T = P.taas, { ulo, Rl, gitna: head, gilid } = uloNgKard(P, upo, po.bob || 0), hl = ulo.y, R = head.distanceTo(gilid);
       const D = dbg && { who, near: +near.toFixed(3), view: P.view }; if (D) dbg.push(D);
       // a face seen from behind (tauhan.js's P.likod: the back views) is the back of a head: no face to cut or cover
       if (!P.likod && head.clone().applyMatrix4(cam.matrixWorldInverse).z < -cam.near) {   // in front of the lens
-        const [x, y] = px(head), [xr, yr] = px(P.card.localToWorld(V3(Rl, hl, 0))), r = Math.hypot(x - xr, y - yr), big = 2 * r >= 30;
+        const [x, y] = px(head), [xr, yr] = px(gilid), r = Math.hypot(x - xr, y - yr), big = 2 * r >= 30;
         // (kamera.js reads a lying head from the hips on the surface and the way it lies)
         const it = typeof po.higa === 'number' && po.higa > 0 ? { p: P, higa: po.higa, ulo: po.ulo } : { p: P, upo };
         if (D) Object.assign(D, { x: Math.round(x), y: Math.round(y), headPx: Math.round(2 * r), headOf: px(headOf(it, cam.position)).map(Math.round) });

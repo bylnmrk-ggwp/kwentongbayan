@@ -411,6 +411,30 @@ test('upoTayo: k 0 is tayo, k 1 is upo, and the move is marked for draw()', () =
   const c = upoTayo(.5); c.legs.L[0] = 9; assert.notEqual(c.legs.R[0], 9); assert.notEqual(upoTayo(.5).legs.L[0], 9);
   assert.throws(() => upoTayo(.5, { istilo: 'sayaw' }), /istilo/);
 });
+test('piliView: with dulo (the seated heading) the diagonals narrow only on the side where the camera is off dulo', () => {
+  // the camera 50 deg off dulo (0): pahilis narrows on its far side (over 45 deg) and stays whole on the near side
+  const dulo = 0, cam = at(50 * DEG);
+  for (const [heading, pahilis, want] of [
+    [20 * DEG, .1, 'pahilis'],      // 30 deg off the heading: the whole side, under 45 (22.5 .. 45)
+    [5 * DEG, .1, 'pahilis'],       // 45 deg: the diagonal itself
+    [3 * DEG, .1, 'pahilis'],       // 47 deg: within .1 x 22.5 = 2.25 deg past it
+    [2 * DEG, .1, 'gilid'],         // 48 deg: past that
+    [0, 0, 'gilid'],                // at dulo, pahilis 0: no diagonal (the camera's side is the narrowed one)
+    [30 * DEG, 0, 'harap'],         // 20 deg: harap, as always
+  ]) assert.equal(piliView(heading, cam, { pahilis, dulo }).view, want, `heading ${heading / DEG} pahilis ${pahilis}`);
+  // without dulo both sides narrow: 30 deg off is harap at pahilis .1
+  assert.equal(piliView(20 * DEG, cam, { pahilis: .1 }).view, 'harap');
+  // a turn from heading 140 deg to dulo, the camera from 90 deg off on one side through the front to 50 deg on the
+  // other: gilid, pahilis, harap, pahilis, gilid, one view at a time, the last pahilis a sixth of the turn (narrowed on
+  // both sides it was 1 % of it: a turn sampled by frames went from harap straight to gilid)
+  const seen = []; for (let s = 0; s <= 1; s += .001) { const v = piliView((140 - 140 * s) * DEG, cam, { pahilis: 1 - s, dulo }).view; if (seen.at(-1) !== v) seen.push(v); }
+  assert.deepEqual(seen, ['gilid', 'pahilis', 'harap', 'pahilis', 'gilid']);
+  let last = 0; for (let s = .5; s <= 1; s += .0001) if (piliView((140 - 140 * s) * DEG, cam, { pahilis: 1 - s, dulo }).view === 'pahilis') last += .0001;
+  assert.ok(last > .15, `the last pahilis: ${last.toFixed(3)} of the turn`);
+  // pahilis 1 (or unset) with dulo: the old pick
+  for (let deg = -180; deg <= 180; deg += 5) assert.deepEqual(piliView(0, at(deg * DEG), { dulo: 1 }), piliView(0, at(deg * DEG)), `${deg} deg`);
+});
+
 test('upoTayo: once part way down, only harap, gilid and likod (a seated pose never takes a diagonal)', () => {
   assert.equal(upoTayo(0).views, undefined, 'standing: every view, as tayo');
   for (const k of [1e-9, .01, .5, .99, 1]) assert.deepEqual(upoTayo(k).views, ['harap', 'gilid', 'likod'], `k ${k}`);

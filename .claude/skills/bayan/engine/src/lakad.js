@@ -123,15 +123,21 @@ const smooth = u => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 -
 // papunta: the heading (0 = +Z, PI/2 = +X); saKamera [dx, dz]: the camera minus the person on the ground;
 // tingin [fx, fz]: the camera's look on the ground, used reversed when the camera is right overhead; pahilis (0..1, 1):
 // how far round a diagonal reaches, a share of its own +-22.5 deg (0: no diagonal), so a turn into a seat (which never
-// takes one) can narrow them away as it turns and ends without a snap
-export function piliView(papunta, saKamera, { views = VIEWS, flip = 1, tingin = null, pahilis = 1 } = {}) {
+// takes one) can narrow them away as it turns and ends without a snap; dulo (a heading, the seat's): narrowed only on
+// the side where the camera is off dulo, the other side whole, so the turn still passes through a diagonal on its way
+// (never harap straight to gilid) and ends out of it
+export function piliView(papunta, saKamera, { views = VIEWS, flip = 1, tingin = null, pahilis = 1, dulo = null } = {}) {
   let [dx, dz] = saKamera;
   const overhead = Math.hypot(dx, dz) < .05 && tingin && Math.hypot(tingin[0], tingin[1]) > 1e-9;
   if (overhead) [dx, dz] = [-tingin[0], -tingin[1]];
   const walangDireksyon = Math.hypot(dx, dz) < 1e-9;
   const a = walangDireksyon ? 0 : wrap(Math.atan2(dx, dz) - papunta), abs = Math.abs(a);
-  const malapit = !(pahilis < 1) ? views
-    : views.filter(v => !DIAGONAL.has(v) || Math.abs(PSI[v] - abs) < pahilis * Math.PI / 8);
+  const af = dulo == null || walangDireksyon ? null : Math.abs(wrap(Math.atan2(dx, dz) - dulo));
+  const abot = v => {
+    const d = abs - PSI[v], kitid = af == null || (af < PSI[v] ? d <= 0 : d >= 0);
+    return Math.abs(d) < (kitid ? pahilis : 1) * Math.PI / 8;
+  };
+  const malapit = !(pahilis < 1) ? views : views.filter(v => !DIAGONAL.has(v) || abot(v));
   // the nearest allowed view; a tie goes to the later view, so exactly 22.5 deg is pahilis ('under 22.5' is harap)
   const view = (malapit.length ? malapit : views).reduce((best, v) => (Math.abs(PSI[v] - abs) <= Math.abs(PSI[best] - abs) ? v : best));
   return { view, flip: walangDireksyon || !SA_GILID.has(view) ? flip : a < 0 ? 1 : -1 };
