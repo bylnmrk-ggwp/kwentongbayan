@@ -80,7 +80,15 @@ Always look at the stills before a full render.
 - **The ending:** the picture stops 0.5 s after the last word (the engine's `DURATION` or `DUR` = the voice's end + 0.5), with no hold, fade to black, end card or goodbye, so a replay runs straight into the hook. This holds even when the engine's guide, or a reel you copied files from, holds longer. Make the last shot a striking one: the cover is grabbed from it.
 
 ### 6. Check
-- `"$PY" "$KIT/anim.py" sheet <mp4> "$ROOT/reels/<slug>/sheet.jpg" 8`, then look at the sheet. The red frame is the safe area: faces, props and captions stay inside it. The hook's subject is visible in the first frame.
+- `"$PY" "$VS/suri_video.py" <mp4> --out "$ROOT/reels/<slug>"` (any engine; standard library and ffmpeg only). It writes `audit_sheet.jpg` (up to 16 frames, each with its time and percent, the red frame is the safe area) and `audit.json`, checks the picture and sound (size, audio, black or frozen picture, loudness and true peak, how the voice starts and ends) and prints one line each, `MALI` first, then `BABALA`:
+  ```
+  MALI   black: black picture t 0.00-0.30 touches the start or the end
+  BABALA loudness: integrated -16.5 LUFS, outside -16 to -12
+  suri_video: 1 MALI, 1 BABALA (audit_sheet.jpg, audit.json in ...)
+  ```
+  It exits 1 on any `MALI`. A planned dip to black in the middle of the reel is only a `BABALA`; with music under the voice the start and end of the voice are not judged.
+- Look at `audit_sheet.jpg` with this list: the hook's subject is in the first frame; faces, props and captions are inside the red frame and above the captions; nobody floats, is cut, doubled or inside a wall; no picture is broken or blank; the last frame is a striking picture.
+- Fix every `MALI` and whatever the list finds, re-render, and run `suri_video.py` again: at most 3 rounds. A `BABALA` is fixed only when the sheet shows something wrong. What is still `MALI` after 3 rounds goes in `post.md` under "Hindi naayos" with its time, and the reel still ships.
 - `ffprobe -v error -show_entries format=duration -of csv=p=0 <mp4>` is 30 to 45 s, and the captions match the voice.
 - The video ends 0.3 to 0.7 s after the last word, on a picture (not black).
 
@@ -91,7 +99,9 @@ Write `$ROOT/reels/<slug>/post.md`:
 - 3 to 5 hashtags: specific to the topic, plus one broad one.
 - A cover frame: the time in seconds of the most striking still, and the 2 to 4 words to put on it. Pick a moment with no caption on screen (the thumbnail's title covers the caption band): after the last caption ends, 0.3 to 0.45 s after the last word.
 
-Hand over the mp4 path, `sheet.jpg`, `post.md` and the duration.
+- "Hindi naayos": what `suri_video.py` (or, for bayan, `node render.mjs suri`) still reported as `MALI`, or what the list in step 6 still found wrong, after 3 rounds, each with its time. Leave the section out when nothing is left.
+
+Hand over the mp4 path, `audit_sheet.jpg`, `post.md` and the duration.
 
 ## Channel: Kwentong Bayan
 The default channel is **Kwentong Bayan**: Filipino stories and culture for YouTube Shorts and Facebook Reels.
