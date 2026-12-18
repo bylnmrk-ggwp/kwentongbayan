@@ -92,6 +92,52 @@ of field reads a depth picture drawn with one plain material: without this a car
 whole pane and a lamp's light beam write depth there, so the air round a person stays sharp, everything behind a grill
 takes the grill's focus and a person under a lamp blurs. It changes only that depth picture.
 
+## Walking
+
+`lakadKuha(t, lakad, { anggulo 'pahilis', size 'ms', panig 1, fov 38, lag .35, lead .12, street 4, roll, ap, maxblur })`
+→ a kuha for a person walking with `lakadSa` (`lakad.js`; `lakad` is what `lakadSa(p, t, …)` returned), already through
+`guard(K, street)` (`street: 0` indoors). Pure in `t`: it reads where they are and where they head from `lakad.at`, never
+from the last frame. The distance comes from `size` as in `frame()` (ms: 3.8 m from a 1.62 m adult's face at fov 38),
+the face sits at `FACE_Y[size]` and the card's lean toward a camera above is allowed for.
+
+| `anggulo` | The camera (angle on the ground from the heading) | The walker's view |
+|---|---|---|
+| `salubong` | ahead on the path, about eye level (el .04), aimed at the face: they walk at the camera, which backs away | `harap` |
+| `sunod` | behind and a little above (el .14), the aim 2 m past them: where they go | `likod` |
+| `pahilis` | the front diagonal, 45° (el .06) | `pahilis` |
+| `gilid` | the side truck, 90° (el .05) | `gilid` |
+| `paa` | 54°, the camera .25 m off the ground: the feet step past low, in frame at ms (feet at about y 1130) | `pahilis` |
+| `taas` | 50°, 40° up (el .7, the camera about 3.5 m up at ms): a high angle, tracking | `pahilis` |
+
+- `panig` 1 puts the camera on the walker's right, so across the frame they walk left to right; −1 the other side.
+  `salubong` and `sunod` have no side.
+- It is `follow()` run its own delay ahead (.27 s at lag .35), so the trail is centred on the walker: a steady walk holds
+  the angle (within 3°) and the distance, and no walking style flips the view at ms. A start and a stop are eased over
+  the lag window: the camera starts easing about .27 s before they set off and settles about a second after they stop.
+- The camera glides; the body's surge over each planted foot shows in the frame (about ±30 px across at a gilid ms)
+  instead of shaking the picture. The lead (room ahead, .12 of the width) eases in and out with the walk.
+- A corner swings the camera round with them in about a second, centred on the corner (the heading is eased over about
+  2 × lag). For a calm shot cut at the corner instead. A U-turn flips the camera: cut there.
+- Keep `taas` at ms or wider: at cu its camera is almost over the head and a quick walker crosses into `gilid`.
+- The walker's root sits in the scene (`lakad.at` gives world points), not in a moved or turned group.
+
+The order in a shot's `update(t)`: walk, then the camera, then the view pick, then read what was drawn. `lakadSa` sets
+`papunta`, so the view comes from `root.userData.harap(camera)` (`docs/tauhan.md`); with the camera placed first it
+picks this frame's view, the same one main.js then draws.
+
+```js
+import { lakadSa } from './lakad.js';
+// …in the build: const rosa = put(scene, tao({ ...LOOKS.tindera, pangalan: 'rosa' }), V(x0, 0, .6)); const c = cam(38);
+update(t) {
+  const lakad = lakadSa(rosa, t, { daan: [[x0, .6], [x0 + 6, .6]], simula: .3 });   // 1. where she is, papunta
+  const r = K.apply(c, K.lakadKuha(t, lakad, { anggulo: 'salubong' }), { street: 4 }); // 2. the camera
+  rosa.root.userData.harap(c);                                                          // 3. this camera's view
+  rosa.root.updateMatrixWorld(true);                                                    // 4. now kamay, ilawPunto, anyo
+  glow.position.copy(rosa.card.localToWorld(rosa.kamay.R.clone()));
+  return { ...r, bloom: .6 };
+}
+```
+
 ## Gotchas
 
 - Cards lean back toward a camera above their middle, up to `p.maxTilt` (.75): frame() allows for it. Top-down: 1.1.
