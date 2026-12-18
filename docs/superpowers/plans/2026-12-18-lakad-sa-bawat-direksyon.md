@@ -595,6 +595,24 @@ This task and Tasks 7B and 7C implement spec Part 2.
 - [ ] **Step 4:** Run `node --test test/`. Expected: all pass.
 - [ ] **Step 5:** Commit `feat(bayan): kilos.js, walk to a seat or bed, sit, lie down, get up`.
 
+### Task 7D: Two new looks, `yaya` and `gwardya` (`tauhan.js`)
+
+**Files:**
+- Modify: `$ENG/src/tauhan.js`, `LOOKS`.
+- Modify: `$ENG/../docs/tauhan.md`, the list of looks.
+- Modify: `$LAB/src/sheet.js`, in `compare`.
+
+**Interfaces:** `LOOKS.yaya` and `LOOKS.gwardya`, built only from existing options:
+- `yaya`: a white or pastel `uniporme` or `duster` with `apron`, a `bun` or `nakapusod`, `tsinelas`;
+- `gwardya`: a navy or light-blue `uniporme`, `tsapa`, `sombrero: 'pulis'` or `'cap'`, `pantalon`, `sapatos`.
+
+- [ ] **Step 1:** `compare` reports keys missing from the baseline as `new` (counted apart from `differ`), so added
+  looks do not count as changes.
+- [ ] **Step 2:** Add the two looks. Render `node sheet.mjs looks` for them and look at them: each reads as its role
+  at a glance, in all five views.
+- [ ] **Step 3:** Run `compare` (0 differ, some new) and `regress` (0 differ).
+- [ ] **Step 4:** Commit `feat(bayan): yaya and gwardya looks`.
+
 ### Task 8: References and docs
 
 **Files:**
@@ -609,6 +627,18 @@ This task and Tasks 7B and 7C implement spec Part 2.
     and out).
   - `tauhan/higa/`: stills from beside, the foot and above, for `tihaya` and `tagilid`, and the clips
     `humiga_<form>.mp4` and `bumangon_<form>.mp4`.
+  - `tauhan/cast/<role>.png`: one sheet per role for about 26 roles. The roles are `pari`, `madre`, `yaya`, `gwardya`,
+    `pulis`, `sundalo`, `tanod`, `doktor`, `nars`, `guro`, `estudyanteLalaki`, `estudyanteBabae`, `tsuper`,
+    `tindera`, `tinderaPalengke`, `kargador`, `magsasaka`, `mangingisda`, `lola`, `lolongTungkod`, `bata`,
+    `batang_babae`, `nanay`, `tatay`, `donya`, `pulubi`, `trabahador`, `kapitan` and `ikakasal`. Each sheet shows:
+    - the walk mid-stride in the five views;
+    - running, side and front;
+    - sitting down at k .5, and seated, front and side;
+    - lying in profile and flat;
+    - getting up halfway.
+
+    It is made by a lab kind `cast`.
+  - `tauhan/cast/_<move>.png`: one overview per move, all roles side by side.
 - Modify `$KLAB/demo_shots.js` with one demo shot per `anggulo` in the barangay, using `lakadSa` and `lakadKuha`. Its
   `sync_demo` also copies `tauhan.js` and `lakad.js`.
 - Modify, committed:
@@ -628,6 +658,31 @@ This task and Tasks 7B and 7C implement spec Part 2.
 - [ ] **Step 1:** Render all of it. Look at every sheet, at one clip per style, and at every strip.
 - [ ] **Step 2:** Write the two doc sections. Use no absolute paths: `$ROOT/references/…` as the docs already do.
 - [ ] **Step 3:** Commit `docs(bayan): walking, sitting, lying and the walk shots`.
+
+### Task 8B: Vehicles and trees from every angle, and street scenes (references only)
+
+**Files:** all gitignored, under `$ROOT/references/bayan-assets/`. A new kamera-lab demo file
+`$KLAB/ikot_shots.js` is synced in as `shots.js` the way `sync_demo` does.
+
+- `sasakyan/ikot/<name>.png`, one per vehicle:
+  - which vehicles: every builder in `sasakyan.js` that stands on a street (`kotse`, `suv`, `van`, `pickup`, `bus`,
+    `trak`, `bisikleta`, `padyak`, `kalesa`), and `bayan.js`'s motorcycle and tricycle builders;
+  - the strip: 8 views round it at eye height (every 45°), then a low view (ankle height) and a high view (about
+    50°), the walk shots' heights.
+- `kalikasan/ikot/<name>.png`: the same 10-view strip per tree (`balete`, `niyog`, `saging`, `mangga`, `akasya`,
+  `punoGubat`, `kawayanKumpol`).
+- `kalye/<anggulo>-<araw|gabi>.png`: for each of the six walk shots, a strip (start → middle → end) of a walker
+  (`lakadSa` + `lakadKuha`) on a barangay street lined with parked and passing vehicles and trees, by day and by
+  night. Different roles walk in different strips.
+- `sasakyan/ikot/_sheet.jpg`, `kalikasan/ikot/_sheet.jpg` and `kalye/_sheet.jpg`: contact sheets.
+
+- [ ] **Step 1:** Write the demo shots: one per vehicle or tree, the camera orbiting by shot time, and one per
+  street strip. Render the stills and build the strips with `lab.sh` (`rend`, `strip`).
+- [ ] **Step 2:** Look at every strip. Anything that breaks from some angle, such as a missing back face, a card
+  tree seen edge-on, or a vehicle with an open side, goes into the task report as a finding, with the image path.
+  It is not fixed in this task.
+- [ ] **Step 3:** In `docs/sasakyan.md`, `docs/kalikasan.md` and `docs/kamera.md`, list the new reference files.
+  Commit `docs(bayan): vehicles and trees from every angle, street walk references`.
 
 ### Task 9: The test reel and PR 1
 

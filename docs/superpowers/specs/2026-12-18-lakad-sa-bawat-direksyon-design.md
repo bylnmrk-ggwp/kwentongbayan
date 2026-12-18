@@ -269,6 +269,19 @@ Today:
    - `bumangon`: the reverse, ending standing or sitting on the edge.
    - Both can start or end with a walk, as in goal 2.
 5. **References** of every transition in every view (sheets and clips). The test reel shows them too.
+6. **A cast in the references.**
+   - The owner asked, the same day: "gumawa ka ng mga images references ng mga yan ibat ibang tao katulad ng pari, yaya,
+     guwardya, pulis at iba pa pati na rin mga sasakyan at puno". That means reference images of these moves for many
+     kinds of people, and vehicles and trees.
+   - Every move (the walks in five views, running, sitting down and standing up, lying and getting up) is shown for
+     about 26 roles: a priest, a nun, a nanny, a guard, police, a soldier, a tanod, a doctor, a nurse, a teacher,
+     students, a driver, vendors, a porter, a farmer, a fisherman, grandparents, children, parents, a rich lady, a
+     beggar, a worker, the kapitan and a bride.
+   - `yaya` (a nanny's uniform with an apron) and `gwardya` (a security guard's uniform, cap and badge) join `LOOKS`;
+     the others exist.
+   - Vehicles and trees are shown in two ways:
+     - from all round and from the walk shots' heights, so they hold up from every new camera angle;
+     - in street scenes where people walk past them, by day and by night.
 
 ### Non-goals
 
