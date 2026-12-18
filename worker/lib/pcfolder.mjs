@@ -1,5 +1,5 @@
-// The PC is where the videos live. Every finished reel is copied into one folder on the Desktop, "Kwentong Bayan
-// Videos" (VIDEO_FOLDER in worker/.env puts it elsewhere), named by the day it was made and its story, with its
+// The PC is where the videos live. Every finished reel is copied into one folder inside the project folder, "Kwentong
+// Bayan Videos" (VIDEO_FOLDER in worker/.env puts it elsewhere), named by the day it was made and its story, with its
 // thumbnail and its caption beside it:
 //   2026-12-10 Ang manananggal ng Kabisayaan.mp4             the finished video, full quality (reels/<slug>/<slug>.mp4)
 //   2026-12-10 Ang manananggal ng Kabisayaan.jpg             the thumbnail
@@ -16,7 +16,6 @@
 import { closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, statfsSync,
   writeFileSync } from 'node:fs';
 import { copyFile, rename, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 export const FOLDER_NAME = 'Kwentong Bayan Videos';
@@ -26,21 +25,11 @@ export const KEEP_FREE = 2e9;
 
 // --- Where the folder is ---
 
-// The Desktop: <home>\Desktop, or, when OneDrive's "back up your Desktop" has moved it there and the plain one is gone,
-// <OneDrive>\Desktop.
-export function desktopFolder(env = process.env, { home = homedir(), exists = existsSync } = {}) {
-  const plain = join(home, 'Desktop');
-  if (exists(plain)) return plain;
-  for (const od of [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial, join(home, 'OneDrive')]) {
-    if (od && exists(join(od, 'Desktop'))) return join(od, 'Desktop');
-  }
-  return plain;
-}
-
-// VIDEO_FOLDER when set (a relative one is under the home folder), else "Kwentong Bayan Videos" on the Desktop.
-export function videoFolder(env = process.env, { home = homedir(), exists = existsSync } = {}) {
+// VIDEO_FOLDER when set (a relative one is under the project folder), else "Kwentong Bayan Videos" in the project
+// folder: the owner keeps everything of the studio in that one folder, nothing beside it on the Desktop.
+export function videoFolder(env, root) {
   const set = String(env.VIDEO_FOLDER ?? '').trim();
-  return set ? resolve(home, set) : join(desktopFolder(env, { home, exists }), FOLDER_NAME);
+  return set ? resolve(root, set) : join(root, FOLDER_NAME);
 }
 
 // --- Names ---
