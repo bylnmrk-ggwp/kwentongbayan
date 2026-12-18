@@ -102,12 +102,56 @@ class Robust(unittest.TestCase):
                     fr = json.load(f)['frames']
         self.assertAlmostEqual(fr[-1], 9.95)
 
-    def test_missing_frame_is_skipped_not_fatal(self):
+    def test_no_frame_at_all_raises(self):
         def fake(cmd):          # ffmpeg "succeeds" but writes nothing
             return mock.Mock(returncode=0, stderr='', stdout='')
         with mock.patch.object(sv, 'run', fake):
             with self.assertRaises(RuntimeError):
                 sv.make_sheet('x.mp4', [1.0, 2.0], 10.0, 'o.jpg', None)
+
+    def test_a_missing_frame_is_skipped_and_the_rest_make_the_sheet(self):
+        pngs, tile = [], []
+        def fake(cmd):          # no picture at 2.0 s; the others are written, numbered without a gap
+            if '-ss' in cmd:
+                if cmd[cmd.index('-ss') + 1] != '2.000':
+                    open(cmd[-1], 'wb').close(); pngs.append(os.path.basename(cmd[-1]))
+            else:
+                tile.append(cmd)
+            return mock.Mock(returncode=0, stderr='', stdout='')
+        with mock.patch.object(sv, 'run', fake):
+            used = sv.make_sheet('x.mp4', [1.0, 2.0, 3.0], 10.0, 'o.jpg', None)
+        self.assertEqual(used, [1.0, 3.0])
+        self.assertEqual(pngs, ['f00.png', 'f01.png'])
+        self.assertIn('tile=5x1', tile[0])
+
+    def test_a_frame_that_fails_with_its_label_is_taken_again_without_it(self):
+        vfs = []
+        def fake(cmd):          # drawtext fails (a font ffmpeg cannot read): no picture with a label
+            if '-ss' in cmd:
+                vf = cmd[cmd.index('-vf') + 1]; vfs.append(vf)
+                if 'drawtext' not in vf:
+                    open(cmd[-1], 'wb').close()
+            return mock.Mock(returncode=0, stderr='', stdout='')
+        with mock.patch.object(sv, 'run', fake):
+            used = sv.make_sheet('x.mp4', [1.0, 2.0], 10.0, 'o.jpg', 'C:/Windows/Fonts/arialbd.ttf')
+        self.assertEqual(used, [1.0, 2.0])
+        self.assertEqual(['drawtext' in v for v in vfs], [True, False, True, False])
+
+    def test_a_sheet_that_fails_keeps_the_checks(self):
+        import io, contextlib, tempfile, json
+        info_ok = dict(duration=10.0, width=720, height=1280, fps=30.0, has_audio=True, audio_duration=10.0,
+                       video_duration=10.0, black=[], freeze=[], peak=-1.5, integrated=-14.0, silences=[])
+        def broken(*a):
+            raise RuntimeError('tile failed')
+        with mock.patch.object(sv, 'probe', return_value=info_ok), mock.patch.object(sv, 'analyse', lambda m, i: i), \
+             mock.patch.object(sv, 'make_sheet', broken), tempfile.TemporaryDirectory() as d:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(sv.main(['x.mp4', '--out', d]), 2)
+            with open(os.path.join(d, 'audit.json'), encoding='utf-8') as f:
+                saved = json.load(f)
+        self.assertEqual([c['check'] for c in saved['checks']], ['size'])
+        self.assertRegex(buf.getvalue(), r'MALI   size: picture is 720x1280.*\nsuri_video: error: RuntimeError: tile failed')
 
     def test_a_crash_exits_2(self):
         import io, contextlib

@@ -261,7 +261,9 @@ export function tao(look = {}) {
     let pose = typeof s.pose === 'function' ? s.pose(t) : (typeof s.pose === 'string' ? POSES[s.pose] : s.pose) || POSES.tayo;
     if (typeof pose === 'function') pose = pose(t);
     const view = s.view;                         // 'harap' front, 'gilid' side (facing its right), 'likod' back
-    P.pose = pose; P.view = view; P.alpha = s.alpha ?? 1;   // for the check (window.suri): what is drawn; alpha < .5 is unseen
+    // for the check (window.suri): what is drawn; alpha < .5 is unseen; likod: a back view (also a three-quarter back,
+    // 'pahilisLikod'), whose face checks are skipped
+    P.pose = pose; P.view = view; P.alpha = s.alpha ?? 1; P.likod = view === 'likod' || view === 'pahilisLikod';
     const side = view === 'gilid', back = view === 'likod';
     const turn = side ? 1 : clamp(s.mukha?.lingon ?? 0, -1, 1);
     P.ilawPunto = null;

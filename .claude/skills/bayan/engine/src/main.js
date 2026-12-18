@@ -154,9 +154,10 @@ window.renderAt = (t) => {
 // window.suri(t) poses the shot at t like renderAt, draws nothing, and looks at every person (tauhan.js marks each root
 // with userData.tao) who is shown (it and every parent visible, drawn at alpha >= .5) and on screen (its card's box in
 // the frame): where the face lands, what stands between it and the lens, what is under the feet, who stands inside whom.
-// → { t, shot (counted from 1: SH's first entry is shot 1), findings: [{ check, who, value, mali }] } (window.suri(t,
-// { debug: true }) adds people: where each face and foot was measured). A shot switches every check off for one person
-// with p.root.userData.suri = false (say why in a comment beside it).
+// → { t, shot (counted from 1: SH's first entry is shot 1), findings: [{ check, who, value, mali }], tao (how many people
+// it checked; render.mjs stops with an error when no moment checked anyone) } (window.suri(t, { debug: true }) adds
+// people: where each face and foot was measured). A shot switches every check off for one person with
+// p.root.userData.suri = false (say why in a comment beside it).
 const ray = new THREE.Raycaster(), frustum = new THREE.Frustum(), _m4 = new THREE.Matrix4(), _box = new THREE.Box3();
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DOWN = V3(0, -1, 0), FOOT_R = .12, FLOAT_MALI = .15;
 const finite = (...xs) => xs.every(x => (x.elements ?? x.toArray()).every(Number.isFinite));
@@ -169,9 +170,10 @@ function opaqueHit(h, skip) {
   return !!m && m.visible !== false && m.colorWrite !== false && !m.transparent && !(m.alphaTest > 0);
 }
 const isAncestor = (a, b) => { for (let o = b.parent; o; o = o.parent) if (o === a) return true; return false; };
-// the first opaque hit along a ray within `far` (not on `own`'s props), or null
-const firstHit = (from, dir, far, list, skip, own) => {
-  ray.set(from, dir); ray.near = 0; ray.far = far;
+// the first opaque hit along a ray from `near` to `far` (not on `own`'s props), or null. A ray from the lens starts at
+// its near plane: what is nearer is never drawn, so it hides nothing.
+const firstHit = (from, dir, far, list, skip, own, near = 0) => {
+  ray.set(from, dir); ray.near = near; ray.far = far;
   return ray.intersectObjects(list, false).find(h => opaqueHit(h, skip) && !(own && isAncestor(own, h.object))) ?? null;
 };
 window.suri = (t, o = {}) => {
@@ -205,9 +207,10 @@ window.suri = (t, o = {}) => {
   const sees = (p, m, own) => {
     const [sx, sy] = px(p), d = p.distanceTo(camPos);
     return p.clone().applyMatrix4(cam.matrixWorldInverse).z < -cam.near && sx >= 0 && sx <= W && sy >= 0 && sy <= H &&
-      !firstHit(camPos, p.clone().sub(camPos).normalize(), Math.max(0, d - m), list, skip, own);
+      !firstHit(camPos, p.clone().sub(camPos).normalize(), Math.max(0, d - m), list, skip, own, cam.near);
   };
   const checked = [];
+  let tao = 0;
   for (const { P, who } of people) {
     const root = P.root;
     try {
@@ -217,6 +220,7 @@ window.suri = (t, o = {}) => {
       const wp = root.getWorldPosition(V3());
       if (!finite(wp)) { F.push({ check: 'nan', who, value: 'position', mali: true }); continue; }
       if (!frustum.intersectsBox(_box.setFromObject(P.card))) continue;   // not on screen
+      tao++;
       const po = P.pose || {}, upo = !!po.upo, laid = !root.userData.harap;
       // on the ground: straight in the scene, standing or seated (not riding, carried, lying, flying, flat on a wall)
       const ground = root.parent === sc && !laid && !po.sakay && !po.higa && !po.lipad;
@@ -235,8 +239,8 @@ window.suri = (t, o = {}) => {
       const Rl = Math.min(.3, Math.max(.12, 1.004 - (hl / T + drop))) * T;
       const head = P.card.localToWorld(V3(0, hl, 0)), R = head.distanceTo(P.card.localToWorld(V3(Rl, hl, 0)));
       const D = dbg && { who, near: +near.toFixed(3), view: P.view }; if (D) dbg.push(D);
-      // a face seen from behind (view 'likod') is the back of a head: no face to cut or cover
-      if (P.view !== 'likod' && head.clone().applyMatrix4(cam.matrixWorldInverse).z < -cam.near) {   // in front of the lens
+      // a face seen from behind (tauhan.js's P.likod: the back views) is the back of a head: no face to cut or cover
+      if (!P.likod && head.clone().applyMatrix4(cam.matrixWorldInverse).z < -cam.near) {   // in front of the lens
         const [x, y] = px(head), [xr, yr] = px(P.card.localToWorld(V3(Rl, hl, 0))), r = Math.hypot(x - xr, y - yr), big = 2 * r >= 30;
         if (D) Object.assign(D, { x: Math.round(x), y: Math.round(y), headPx: Math.round(2 * r), headOf: px(headOf({ p: P, upo }, cam.position)).map(Math.round) });
         // some of the head is in the frame (and its centre within a frame of it: a head beside the lens projects wild)
@@ -249,7 +253,7 @@ window.suri = (t, o = {}) => {
           let hid = 0;
           for (const [a, b] of [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]]) {
             const p = head.clone().addScaledVector(camRight, a * R).addScaledVector(camUp, b * R), d = p.distanceTo(camPos);
-            if (d > .15 && firstHit(camPos, p.clone().sub(camPos).normalize(), d - .15, list, skip)) hid++;
+            if (d > .15 && firstHit(camPos, p.clone().sub(camPos).normalize(), d - .15, list, skip, null, cam.near)) hid++;
           }
           // a face behind something is wrong when the rest of the person shows (their chest, just under the head); a
           // person wholly behind a door or a wall is staging (someone who has left the room): BABALA
@@ -289,6 +293,7 @@ window.suri = (t, o = {}) => {
     const d = Math.hypot(a.wp.x - b.wp.x, a.wp.z - b.wp.z);
     if (d < .3 && Math.abs(a.wp.y - b.wp.y) < .5) F.push({ check: 'overlap', who: [a.who, b.who].sort().join(' + '), value: d, mali: true });
   }
+  out.tao = tao;
   return out;
 };
 

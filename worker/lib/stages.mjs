@@ -166,7 +166,9 @@ export async function runRenderStage(reel, deps) {
     const watch = setInterval(() => steps.reach(renderStep(dir, reel.slug)), deps.progressMs ?? 10_000);
     let res;
     try {
-      res = await claude(renderPrompt(reel, rel), { stage: 'render', timeoutMs: renderMs(reel) });
+      // the prompt says how long the job has, so the check-and-fix rounds stop in time for the reel to ship
+      const ms = renderMs(reel);
+      res = await claude(renderPrompt(reel, rel, { minutes: Math.floor(ms / 60_000) }), { stage: 'render', timeoutMs: ms });
     } finally {
       clearInterval(watch);
     }

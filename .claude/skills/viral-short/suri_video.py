@@ -167,7 +167,8 @@ def analyse(mp4, info):
 
 
 def make_sheet(mp4, times, duration, out_jpg, font):
-    """-> the times that made it into the sheet (a frame ffmpeg cannot give is skipped)"""
+    """-> the times that made it into the sheet (a frame ffmpeg cannot give is skipped; one it cannot label is taken
+    again without its label)"""
     k = TW / W
     box = (f'drawbox=x={SAFE_SIDE * k:.0f}:y={SAFE_TOP * k:.0f}:w={(W - 2 * SAFE_SIDE) * k:.0f}:'
            f'h={(SAFE_BOTTOM - SAFE_TOP) * k:.0f}:color=red@0.8:t=2')
@@ -176,14 +177,17 @@ def make_sheet(mp4, times, duration, out_jpg, font):
     try:
         for t in times:
             vf = f'scale={TW}:{TH},{box},pad={TW}:{TH + STRIP}:0:0:black'
+            tries = [vf]
             if font:
                 label = f'{t:.1f} s \u00b7 {t / duration * 100:.0f} %' if duration else f'{t:.1f} s'
-                vf += (f",drawtext=fontfile='{esc_path(font)}':text='{label}':expansion=none:fontcolor=white:"
-                       f"fontsize=24:x=(w-text_w)/2:y={TH}+({STRIP}-text_h)/2")
+                tries.insert(0, vf + (f",drawtext=fontfile='{esc_path(font)}':text='{label}':expansion=none:fontcolor=white:"
+                                      f"fontsize=24:x=(w-text_w)/2:y={TH}+({STRIP}-text_h)/2"))
             png = os.path.join(tmp, f'f{len(used):02d}.png')
-            run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t:.3f}', '-i', mp4, '-frames:v', '1', '-vf', vf, png])
-            if os.path.exists(png):
-                used.append(t)
+            for f in tries:
+                run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t:.3f}', '-i', mp4, '-frames:v', '1', '-vf', f, png])
+                if os.path.exists(png):
+                    used.append(t)
+                    break
         if not used:
             raise RuntimeError('no frame could be taken from the video')
         rows = -(-len(used) // PER_ROW)
@@ -196,25 +200,33 @@ def make_sheet(mp4, times, duration, out_jpg, font):
     return used
 
 
+def write_audit(out, info, frames, checks):
+    with open(os.path.join(out, 'audit.json'), 'w', encoding='utf-8') as f:
+        json.dump({'duration': info['duration'], 'frames': frames, 'checks': checks}, f, indent=2)
+
+
 def audit(mp4, out):
     os.makedirs(out, exist_ok=True)
     info = analyse(mp4, probe(mp4))
     vdur = info['video_duration'] if info['video_duration'] and info['video_duration'] > 0 else info['duration']
     times = oras_ng_frame(vdur)           # from the video stream: audio is often a little longer
-    font = find_font()
-    used = make_sheet(mp4, times, vdur, os.path.join(out, 'audit_sheet.jpg'), font)
+    # the checks are kept and shown before the sheet is made: a sheet that fails (exit 2) does not lose them
     checks = suriin(info)
-    with open(os.path.join(out, 'audit.json'), 'w', encoding='utf-8') as f:
-        json.dump({'duration': info['duration'], 'frames': used, 'checks': checks}, f, indent=2)
+    write_audit(out, info, [], checks)
+    for lv in ('MALI', 'BABALA'):
+        for c in checks:
+            if c['level'] == lv:
+                print(f"{lv:<6} {c['check']}: {c['text']}")
+    font, sheet = find_font(), os.path.join(out, 'audit_sheet.jpg')
+    if os.path.exists(sheet):
+        os.remove(sheet)                  # an older round's sheet is never mistaken for this one
+    used = make_sheet(mp4, times, vdur, sheet, font)
+    write_audit(out, info, used, checks)
     if not font:
         print('no font found: the sheet has no labels; frame times: ' + ', '.join(f'{t:.1f}' for t in used))
     if len(used) < len(times):
         print('BABALA sheet: skipped frames at ' + ', '.join(f'{t:.2f}' for t in times if t not in used)
               + ' s (ffmpeg gave no picture)')
-    for lv in ('MALI', 'BABALA'):
-        for c in checks:
-            if c['level'] == lv:
-                print(f"{lv:<6} {c['check']}: {c['text']}")
     m = sum(c['level'] == 'MALI' for c in checks)
     print(f"suri_video: {m} MALI, {len(checks) - m} BABALA (audit_sheet.jpg, audit.json in {out})")
     return 1 if m else 0

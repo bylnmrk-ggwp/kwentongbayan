@@ -86,9 +86,9 @@ Always look at the stills before a full render.
   BABALA loudness: integrated -16.5 LUFS, outside -16 to -12
   suri_video: 1 MALI, 1 BABALA (audit_sheet.jpg, audit.json in ...)
   ```
-  It exits 1 on any `MALI`. Exit 2 means the tool failed, not the reel (`suri_video: error: ...`): read the message; if it cannot be fixed, go on without the audit and say so in `post.md`. A planned dip to black in the middle of the reel is only a `BABALA`; with music under the voice the start and end of the voice are not judged.
+  It exits 1 on any `MALI`. Exit 2 means the tool failed, not the reel (`suri_video: error: ...`): read the message; when check lines were printed above it, only the sheet failed and they still count (they are in `audit.json` too); if it cannot be fixed, go on without the audit and say so in `post.md`. A planned dip to black in the middle of the reel is only a `BABALA`; with music under the voice the start and end of the voice are not judged.
 - Look at `audit_sheet.jpg` with this list: the hook's subject is in the first frame; faces, props and captions are inside the red frame and above the captions; nobody floats, is cut, doubled or inside a wall; no picture is broken or blank; the last frame is a striking picture.
-- Fix every `MALI` and whatever the list finds, re-render, and run `suri_video.py` again; stop after the 3rd re-audit (3 fix-and-re-render rounds at most). A `BABALA` is fixed only when the sheet shows something wrong. What is still `MALI` after 3 rounds goes in `post.md` under "Hindi naayos" with its time, and the reel still ships.
+- Fix every `MALI` and whatever the list finds, and run `suri_video.py` again; stop after the 3rd re-audit (3 fix rounds at most). A sound or size `MALI` (true peak, no audio, the picture size) or a length mismatch is fixed by a re-mux only: run the engine's own ffmpeg line again on `silent.mp4` (stick-figure's is at the end of `make.sh`), with a lower `TP` (`loudnorm=I=-14:TP=-2.5`, or `alimiter=limit=0.8` before it) for a true peak. Render again only for a picture `MALI` (black at the start or the end) or something clearly broken in the sheet. A `BABALA` is fixed only when the sheet shows something wrong. Stop the rounds early when fewer than about 15 minutes are left of the time the render prompt gives the whole job (its "Time:" line). What is still `MALI` when the rounds stop goes in `post.md` under "Hindi naayos" with its time, and the reel still ships.
 - `ffprobe -v error -show_entries format=duration -of csv=p=0 <mp4>` is 30 to 45 s, and the captions match the voice.
 - The video ends 0.3 to 0.7 s after the last word, on a picture (not black).
 
@@ -98,8 +98,7 @@ Write `$ROOT/reels/<slug>/post.md`:
 - A caption: 1 to 2 lines that end in a question people will want to answer in the comments.
 - 3 to 5 hashtags: specific to the topic, plus one broad one.
 - A cover frame: the time in seconds of the most striking still, and the 2 to 4 words to put on it. Pick a moment with no caption on screen (the thumbnail's title covers the caption band): after the last caption ends, 0.3 to 0.45 s after the last word.
-
-- "Hindi naayos": what `suri_video.py` (or, for bayan, `node render.mjs suri`) still reported as `MALI`, or what the list in step 6 still found wrong, after 3 rounds, each with its time. Leave the section out when nothing is left.
+- "Hindi naayos": what `suri_video.py` (or, for bayan, `node render.mjs suri`) still reported as `MALI`, or what the list in step 6 still found wrong, when the rounds stopped, each with its time; and a check that failed (exit 2). Leave the section out when nothing is left.
 
 Hand over the mp4 path, `audit_sheet.jpg`, `post.md` and the duration.
 

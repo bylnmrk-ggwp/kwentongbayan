@@ -378,7 +378,13 @@ const feedbackLine = reel => (reel.own_script && nonEmpty(reel.feedback)
   ? `\nOwner's feedback on this reel: ${reel.feedback.trim()}\nChange the pictures, the characters or the style as it asks; the lines below already have any word change it asked for.`
   : '');
 
-export function renderPrompt(reel, dir) {
+// The time the worker gives the whole job (minutes, from stages.mjs's renderMs): past it Claude is stopped and a retry
+// starts again from an empty folder, so the skills' check-and-fix rounds stop with about 15 minutes to spare.
+const timeLine = minutes => (minutes > 0
+  ? `\nTime: you have about ${minutes} minutes for the whole job, counted from now (note the clock with \`date\` when you start). After that the worker stops you and a retry starts again from an empty folder, so the reel must be finished inside it. The check-and-fix rounds (the engine's check before its render, and step 6's audit) stop when fewer than about 15 minutes would be left: list what is still wrong under "Hindi naayos" in post.md and deliver the reel.`
+  : '');
+
+export function renderPrompt(reel, dir, { minutes } = {}) {
   const voice = reel.voice?.trim() || languageOf(reel).voice;
   const approved = reel.own_script
     ? 'The owner wrote this script themselves on the website: it is final, and goes to the video as it is.'
@@ -388,7 +394,7 @@ export function renderPrompt(reel, dir) {
 Engine: ${reel.engine}
 Voice: ${voice}
 ${languageLine(reel)} The captions show the script's words; the titles and caption are in the same language.
-Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${paceLine(reel)}${musicLine(reel)}
+Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${paceLine(reel)}${musicLine(reel)}${timeLine(minutes)}
 Never download or use footage, sound or pictures from a linked video: the script already retells its story, the animation is drawn in code and the voice is the one above.
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
 
