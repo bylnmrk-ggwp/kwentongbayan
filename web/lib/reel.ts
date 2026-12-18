@@ -244,12 +244,15 @@ const words = (lines: string[]) => lines.map(l => l.replace(VOICE_TAG, '')).join
 export const estimateSeconds = (lines: string[]) => Math.round(words(lines) / 2.75);
 export const wordCount = words;
 
-// How fast the channel's voices read an owner's script, in words a second: the Tagalog narrator about 2.8 (since
-// 2026-12-18 the lively voxcpm:kuwentista: a 102-word test ran 2.94 with its pauses; the old one ran 2.34), the English
-// voice about 2.6. The voice also rests about 0.4 s between lines (voicebox_tts.py), the margin an owner's script gets
-// on top when its length is worked out.
-export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 2.8, english: 2.6 };
-export const PAUSE_SECONDS = 0.4;
+// How fast the channel's voices read an owner's script, in words a second, not counting the rests between lines: the
+// Tagalog narrator about 3.3 (since 2026-12-18 the lively voxcpm:kuwentista with the quick pauses, --hinto mabilis:
+// a 43-word test ran 3.42 with its pauses, about 3.7 without; with the slow pauses a 102-word test ran 2.94 with
+// them; the old voxcpm:lalaki ran 2.34), the English voice about 2.6. The voice also rests between lines
+// (voicebox_tts.py: 0.18 to 0.32 s quick, 0.4 s slow for a scary story), so each line adds 0.3 s on top when an
+// owner's script's length is worked out; a scary story runs a little longer than that, and the length rounds up to
+// the next half minute.
+export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 3.3, english: 2.6 };
+export const PAUSE_SECONDS = 0.3;
 // About how many seconds the lines take to read aloud: the form's "Mga N segundo".
 export const readSeconds = (lines: string[], language: Language) => Math.round(words(lines) / WORDS_PER_SECOND[language]);
 // The length an owner's script gets: its words read aloud plus a pause after each line, rounded up to the next half

@@ -54,7 +54,7 @@ These rules come from viral story shorts measured frame by frame (`$ROOT/referen
 - **An explainer** (no story): hook → the common belief → a turn on "But" → examples that build → one sentence that shows the mechanism → payoff.
 - Re-hook at the midpoint ("But here's the strange part…").
 - One idea per sentence, 15 words or fewer (3 to 10 read best in Tagalog), concrete nouns and numbers that can be drawn.
-- **85 to 110 words** (30 to 40 s at speed 1.1).
+- **85 to 110 words** (30 to 40 s at speed 1.1); a Tagalog everyday story, read at the quick pace below (about 3.3 words a second), takes **100 to 125 words**, and a scary Tagalog story the lower end of that.
 - **The last line ends the video.** Keep it short: the callback, the twist, or a one-line aral or question that leads back into the hook. The payoff answers the hook in plain words.
 - Check every claim with a web search and hedge theories ("scientists think"). Leave out what is weakly sourced. Never write a hook the video doesn't pay off.
 
@@ -65,8 +65,9 @@ These rules come from viral story shorts measured frame by frame (`$ROOT/referen
 - bayan: `cp -R "$ROOT/.claude/skills/bayan/engine" "$ROOT/reels/<slug>"`, then link the packages the same way.
 - pinta: `cp -R "$ROOT/.claude/skills/pinta/engine" "$ROOT/reels/<slug>"`, link the packages the same way, then paint the pictures and bring them to life (`/pinta` step 2, about an hour) before recording the voice: the voice holds the graphics card for 10 minutes after its last line.
 - Write `script.json` (a list of sentences; add `captions.json` for swaps such as `{"twenty five": "25"}`).
-- From the reel folder: `"$PY" "$VS/voicebox_tts.py" "<voice>"` (the narrator; tagged lines get their character's voice from `voice/voices`, and the narrator reads several lines per take so it flows with its own pauses and breaths) (also `--speed`, and `--instructions "fast, curious, punchy"` for Qwen voices) writes `audio/vo_voicebox.wav`. Then `ffmpeg -v error -y -i audio/vo_voicebox.wav -ac 1 -ar 44100 audio/vo.wav`.
-- If the take is over 40 s, cut words from the script. Don't push the speed past 1.2.
+- From the reel folder: `"$PY" "$VS/voicebox_tts.py" "<voice>"` (the narrator; tagged lines get their character's voice from `voice/voices`, and the narrator reads several lines per take so it flows with its own pauses and breaths) (also `--hinto`, `--speed`, and `--instructions "fast, curious, punchy"` for Qwen voices) writes `audio/vo_voicebox.wav`. Then `ffmpeg -v error -y -i audio/vo_voicebox.wav -ac 1 -ar 44100 audio/vo.wav`.
+- **Pace (Tagalog narrator).** Run it `--hinto mabilis --speed 1.15`: the quicker, tighter delivery (0.18 to 0.32 s between sentences, about 3.3 words a second) the owner chose on 2026-12-18 for every everyday story. The one exception is a scary story told for dread (horror, aswang, multo and the like): it keeps `--hinto kuwento --speed 1.1`, the slow pauses (0.4 to 0.7 s) the owner chose from horror narrators on 2026-12-16, and its script aims at the lower end of its words. English keeps the default.
+- If the take is over 40 s, cut words from the script. Don't push the speed past 1.2, including after any atempo.
 
 ### 5. Animate and render
 Read the engine's `SKILL.md` (`$ANIM/skills/<engine>/SKILL.md`; for bayan and pinta `$ROOT/.claude/skills/<engine>/SKILL.md`) and follow it from its timing step to the render, with `audio/vo.wav` as the voice:

@@ -85,6 +85,20 @@ class VoiceboxTTS(unittest.TestCase):
         env = dict(os.environ, VOICEBOX_URL=url or self.url)
         return subprocess.run([sys.executable, TOOL, *args], cwd=self.dir, env=env, capture_output=True, text=True, timeout=60)
 
+    def audible_gap(self, *args):
+        r = self.run_tool('Me', *args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        m = json.load(open(os.path.join(self.dir, 'audio', 'lines.json')))
+        return m[1]['start'] - (m[0]['start'] + m[0]['dur'])
+
+    def test_the_gap_after_the_hook_counts_the_quiet_kept_at_the_take_edges(self):
+        want = vt.pause_before(self.lines[0], self.lines[1], 1, False, hinto='mabilis')
+        quick = self.audible_gap('--hinto', 'mabilis')
+        self.assertTrue(.18 <= quick <= .32, quick)                   # was .07 s over the injected pause
+        self.assertAlmostEqual(quick, want, delta=.012)
+        # kuwento keeps adding the whole pause on top of the edges, as it always did
+        self.assertAlmostEqual(self.audible_gap(), vt.pause_before(self.lines[0], self.lines[1], 1, False) + .07, delta=.012)
+
     def test_reads_the_lines_in_takes_and_assembles_one_voiceover(self):
         r = self.run_tool('Me', '--speed', '1.2', '--instructions', 'punchy')
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -235,6 +249,12 @@ class QuickPauses(unittest.TestCase):
             self.assertGreater(vt.pause_before('Hindi ko alam…', 'Kumain siya.', i, False, hinto='mabilis'), plain)
             self.assertGreater(vt.line_rest('Umuwi siya.', 'Pero wala.', i, hinto='mabilis'),
                                vt.line_rest('Umuwi siya.', 'Kumain siya.', i, hinto='mabilis'))
+            for end in ('Bakit?', 'Grabe!', 'Hindi ko alam…', 'Hindi ko alam...'):    # the top of the range, like a turn
+                self.assertEqual(vt.pause_before(end, 'Kumain siya.', i, False, hinto='mabilis'),
+                                 vt.pause_before('Umuwi siya.', 'Pero wala.', i, False, hinto='mabilis'))
+                self.assertEqual(vt.line_rest(end, 'Kumain siya.', i, hinto='mabilis'),
+                                 vt.line_rest('Umuwi siya.', 'Pero wala.', i, hinto='mabilis'))
+                self.assertGreaterEqual(vt.pause_before(end, 'Kumain siya.', i, False, hinto='mabilis'), .28)
         self.assertGreater(len({vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis')
                                 for i in range(1, 30)}), 3)
 
@@ -321,6 +341,22 @@ def legacy_breathe(samples, rate, spans, texts, first):
     return out, new
 
 
+class GapPadding(unittest.TestCase):
+    def test_kuwento_pads_the_whole_pause_as_always(self):
+        for want in (.4, .56, .7):
+            self.assertEqual(vt.gap_padding(want, .15, .2), want)
+            self.assertEqual(vt.gap_padding(want, .15, .2, 'kuwento'), want)
+
+    def test_mabilis_counts_the_quiet_kept_at_the_take_edges(self):
+        for want in (.2, .26, .3, .32):
+            for trail, lead in ((0, 0), (.08, 0), (.05, .12), (.2, .2), (0, .4)):
+                pad = vt.gap_padding(want, trail, lead, 'mabilis')
+                self.assertGreaterEqual(pad, 0)
+                self.assertAlmostEqual(trail + lead + pad, max(want, trail + lead), places=3)   # never below the want
+                if trail + lead <= want:
+                    self.assertAlmostEqual(trail + lead + pad, want, places=3)
+
+
 class QuickBreathe(unittest.TestCase):
     texts = ['Hapon pa nang mawala siya.', 'Gabi na, wala pa rin siya.', 'Bakit kaya?']
 
@@ -352,7 +388,12 @@ class QuickBreathe(unittest.TestCase):
         texts = self.texts[:2]
         spans = vt.split_take(take, RATE, texts)
         out, moved = vt.breathe(array.array('h', take), RATE, spans, texts, 3, hinto='mabilis')
-        self.assertIn(bytes(breath[:2400].tobytes()), bytes(out.tobytes()))      # the breath survives whole
+        tenth = int(.1 * RATE)
+        at = out.tobytes().find(breath[:tenth].tobytes())                         # the breath survives whole...
+        self.assertGreaterEqual(at, 0)
+        self.assertEqual(at % 2, 0)
+        gap = int(moved[1][0] * RATE) - (at // 2 + tenth)                         # ...and sits right before line 2
+        self.assertTrue(0 <= gap <= int(.06 * RATE), gap)
         self.assertLess(len(out), len(take))
         short = join(sound(1.0, .3, 4), sound(.13, 0), sound(1.0, .3, 5))
         sp = vt.split_take(short, RATE, texts)
