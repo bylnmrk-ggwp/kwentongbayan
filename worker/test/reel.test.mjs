@@ -594,3 +594,68 @@ test("feedback on an owner's script reaches the video for the pictures", () => {
   assert.match(renderPrompt(reel, 'reels/s'), /Owner's feedback on this reel: Mas madilim ang bahay\.\nChange the pictures/);
   assert.doesNotMatch(renderPrompt({ ...reel, feedback: null }, 'reels/s'), /feedback on this reel/);
 });
+
+// Uri: the story's kind, picked on the website. No Uri (every older reel) and English leave both prompts as they were.
+const URI_BASE = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '', script: ['Isa.'] };
+const URI_LINE = { 'araw-araw': /Uri: Araw-araw/, misteryo: /Uri: Misteryo/, nakakatakot: /Uri: Nakakatakot/, paliwanag: /Uri: Paliwanag/ };
+
+test('a reel without a Uri gets the same prompts as before (no Uri line, the judged-scary lines stay)', () => {
+  const r = { ...URI_BASE, language: 'tagalog' };
+  for (const uri of [undefined, null]) {
+    const sp = scriptPrompt({ ...r, uri }, 'd.json'), rp = renderPrompt({ ...r, uri }, 'reels/s');
+    assert.equal(sp, scriptPrompt(r, 'd.json'));
+    assert.equal(rp, renderPrompt(r, 'reels/s'));
+    assert.doesNotMatch(sp, /Uri:|Spoken Tagalog/);
+    assert.match(sp, /If the story is a scary one told for dread/);
+    assert.match(rp, /The one exception is a scary story told for dread/);
+  }
+});
+
+test('each Uri puts its own line, and the spoken-Tagalog rules, in a Tagalog script prompt', () => {
+  for (const uri of Object.keys(URI_LINE)) {
+    const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri }, 'd.json');
+    assert.match(p, URI_LINE[uri], uri);
+    for (const other of Object.keys(URI_LINE).filter(o => o !== uri)) assert.doesNotMatch(p, URI_LINE[other], `${uri} has no ${other} line`);
+    assert.match(p, /Spoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer/);
+    assert.match(p, /sentences of 4 to 10 words/);
+    assert.match(p, /surprising claim and then a question within the first 2 lines/);
+    assert.match(p, /ending that ties back to the hook/);
+    assert.doesNotMatch(p, /If the story is a scary one told for dread/, 'no judging: the Uri decides');
+  }
+  assert.match(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'paliwanag' }, 'd.json'), /"daw" only where a fact is reported/);
+  assert.doesNotMatch(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'misteryo' }, 'd.json'), /"daw"/);
+  assert.match(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'paliwanag' }, 'd.json'), /real facts only, never invented/);
+});
+
+test('Nakakatakot writes the scary word counts outright; any other Uri the quick ones', () => {
+  const scary = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'nakakatakot' }, 'd.json');
+  assert.match(scary, /with 6 to 20 sentences and 90 to 110 words in total/);
+  assert.match(scary, /slow pauses \(about 2\.9 words a second\)/);
+  for (const uri of ['araw-araw', 'misteryo', 'paliwanag']) {
+    const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri }, 'd.json');
+    assert.match(p, /and 100 to 125 words in total/, uri);
+    assert.doesNotMatch(p, /slow pauses|90 to 110/, uri);
+  }
+});
+
+test('the render prompt: Nakakatakot is read slow (with the quick fallback), every other Uri quick with no scary judging', () => {
+  const slow = renderPrompt({ ...URI_BASE, language: 'tagalog', uri: 'nakakatakot' }, 'reels/s');
+  assert.match(slow, /`--hinto kuwento --speed 1\.1`/);
+  assert.match(slow, /would run past 45 s \(more than about 130 words\), use `--hinto mabilis --speed 1\.15` instead/);
+  assert.match(slow, /never goes past 1\.2/);
+  for (const uri of ['araw-araw', 'misteryo', 'paliwanag']) {
+    const p = renderPrompt({ ...URI_BASE, language: 'tagalog', uri }, 'reels/s');
+    assert.match(p, /`--hinto mabilis --speed 1\.15`/, uri);
+    assert.doesNotMatch(p, /kuwento|scary|dread/, uri);
+  }
+});
+
+test('Paliwanag asks the post kit to say where the facts come from; English with a Uri gets the line but no Tagalog rules or pace', () => {
+  assert.match(renderPrompt({ ...URI_BASE, language: 'tagalog', uri: 'paliwanag' }, 'reels/s'), /where the facts come from/);
+  assert.doesNotMatch(renderPrompt({ ...URI_BASE, language: 'tagalog', uri: 'misteryo' }, 'reels/s'), /where the facts come from/);
+  const en = { ...URI_BASE, language: 'english', uri: 'misteryo' };
+  assert.match(scriptPrompt(en, 'd.json'), /Uri: Misteryo/);
+  assert.doesNotMatch(scriptPrompt(en, 'd.json'), /Spoken Tagalog/);
+  assert.doesNotMatch(renderPrompt(en, 'reels/s'), /--hinto|\nPace:/);
+  assert.equal(scriptPrompt({ ...URI_BASE, language: 'english' }, 'd.json').includes('Uri:'), false);
+});

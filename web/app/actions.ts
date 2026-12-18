@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
+import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
 import { parseOwnScript, scriptTopic } from '@/lib/script';
 import { reelFiles } from '@/lib/pieces';
 
@@ -48,8 +48,8 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
 // Haba picker is not sent.
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
   const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
-    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), script = String(form.get('script') ?? '');
-  const values = { topic, engine, language, voice, notes, length, kind, script };
+    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), uri = text(form, 'uri'), script = String(form.get('script') ?? '');
+  const values = { topic, engine, language, voice, notes, length, kind, uri, script };
   let lines: string[] | undefined;
   if (script.trim()) {
     try {
@@ -58,19 +58,20 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
       return { error: (e as Error).message, values };
     }
   }
-  const lang = parseLanguage(language), len = parseLength(length), how = parseKind(kind);
+  const lang = parseLanguage(language), len = parseLength(length), how = parseKind(kind), story = uri ? parseUri(uri) : null;
   const problem = !topic && !lines ? 'Write a topic first.'
     : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
     : !lang ? 'Pick the voiceover language.'
     : !len && !lines ? LENGTH_PROBLEM
     : !how ? 'Pick one story or episodes.'
+    : uri && !story ? 'Pick the kind of story from the list.'
     : voice.length > 100 ? tooLong('The voice name', 100)
     : null;
   if (problem) return { error: problem, values };
   const supabase = await createClient();
   const { id, error } = await queueReel(supabase, { topic: topic || scriptTopic(lines!), engine: engine as Engine, language: lang!,
-    voice, notes, length: len ?? undefined, kind: how!, script: lines });
+    voice, notes, length: len ?? undefined, kind: how!, uri: story, script: lines });
   if (error) return { error, values };
   redirect(`/reels/${id}`);
 }

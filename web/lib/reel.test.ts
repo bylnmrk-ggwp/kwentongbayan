@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, statusLabel, isVoice, VOICES, durationText, pipeline, type Step } from './reel.ts';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, type Step } from './reel.ts';
 import { parseOwnScript } from './script.ts';
 
 test('estimateSeconds reads at 2.75 words a second in English and 3.3 in Tagalog (the worker tables), 2.9 at the slowest', () => {
@@ -494,4 +494,25 @@ test("pipeline: an owner's own script is theirs from the start (row 1, Ikaw), an
   assert.equal(own({ status: 'failed', error: 'draft: "title" must be text' }).status, 'Hindi natapos ang script');
   assert.equal(own({ status: 'revise', hook_index: 0, feedback: 'Boses ni lola sa linya 2' }).status, 'Inihahanda ulit ang script mo');
   assert.deepEqual(states(own({ status: 'failed', hook_index: 0, error: 'post: caption is empty' })), ['done', 'done', 'done', 'done', 'done', 'failed', 'next']);
+});
+
+test('URI are the four kinds of story, and parseUri accepts only those', () => {
+  assert.deepEqual(URI.map(u => u.value), ['araw-araw', 'misteryo', 'nakakatakot', 'paliwanag']);
+  assert.deepEqual(URI.map(u => u.label), ['Araw-araw', 'Misteryo', 'Nakakatakot', 'Paliwanag (totoo)']);
+  assert.ok(URI.every(u => u.hint.length > 0));
+  for (const u of URI) assert.equal(parseUri(u.value), u.value);
+  for (const bad of ['', 'Misteryo', 'horror', 'araw araw']) assert.equal(parseUri(bad), null);
+});
+
+test('a queued reel carries its Uri, and one without a Uri has no uri field (as before)', () => {
+  assert.equal(queuedReel({ ...NEW, length: 'short', uri: 'misteryo' }).uri, 'misteryo');
+  assert.equal('uri' in queuedReel({ ...NEW, length: 'short', uri: null }), false);
+  assert.equal('uri' in queuedReel({ ...NEW, length: 'short' }), false);
+});
+
+test('createReel reads the form field uri (empty is none) and passes it on', () => {
+  const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
+  assert.match(actions, /text\(form, 'uri'\)/);
+  assert.match(actions, /parseUri\(uri\)/);
+  assert.match(actions, /Pick the kind of story/);
 });

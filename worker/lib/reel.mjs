@@ -187,7 +187,8 @@ const CAST = '[lolo] an old man, [lola] an old woman, [batang-lalaki] a boy, [ba
 const voicesLine = reel => (languageOf(reel) === LANGUAGES.tagalog
   ? `\nVoices: when a character speaks, put their words on a line of their own that starts with their voice tag: ${CAST}; add -2 for a second character of the same kind ([lola-2]). Example: "[lola] Sino ’yan? Anong oras na, ah!". The narrator's lines have no tag. Give the characters real lines to say where the story has people talking, short ones, without "sabi niya" after them. For a real person, use only words a source shows they said (translated is fine); never invent their lines.`
   : '');
-const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : 'tagalog'];
+// A Nakakatakot story in Tagalog is read slowly, so it has the scary word counts outright (scaryLine below).
+const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : isScary(reel) ? 'scary' : 'tagalog'];
 const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
 
@@ -293,7 +294,7 @@ ${languageLine(reel)}${voicesLine(reel)}${pastLines(past)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${sourceLines(source)}${episodeLines(reel, earlier)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
-${holdFor(reel)}${scaryLine(reel)}
+${holdFor(reel)}${uriLines(reel)}${scaryLine(reel)}
 Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]${extra}} with ${lengthOf(reel).lines.join(' to ')} sentences and ${wordsFor(reel)} words in total (about ${lengthOf(reel).seconds.join(' to ')} seconds read aloud).
 Stop after writing that file: do not create the reel folder, record a voiceover or render.
 ${UNATTENDED} If this topic can't become a Kwentong Bayan script, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
@@ -340,17 +341,46 @@ ${UNATTENDED} If this script can't become a Kwentong Bayan reel at all, write {"
 // The owner's own script decides how long the video is: nothing may be cut to fit a time.
 const OWN_LENGTH = "\nOwn script: the owner wrote these lines themselves, not Claude. Keep every word as it is: never cut, add, reorder or reword a line, not to fit a length and not to fit the skill's 30 to 40 s (its step that cuts words when the take runs long does not apply). The take runs as long as the owner's words need, at the voice's usual speed (never past 1.2), and the finished video ends 0.5 s after the last word, however long that makes it. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds. The owner's notes may shape the pictures, the characters and the style, never the words.";
 
+// The story's kind (Uri), picked on the website: araw-araw, misteryo, nakakatakot or paliwanag. A reel from before the
+// choice has none, and its prompts are exactly what they were (Claude judges "scary" from the story, see below).
+export const URI = ['araw-araw', 'misteryo', 'nakakatakot', 'paliwanag'];
+const uriOf = reel => (URI.includes(reel.uri) ? reel.uri : null);
+const URI_RULES = {
+  'araw-araw': 'Uri: Araw-araw. A relatable everyday story: a laugh, then heart or a twist.',
+  misteryo: 'Uri: Misteryo. A mystery: hold one question open until the end, and answer it only there.',
+  nakakatakot: 'Uri: Nakakatakot. A scary story: dread that builds, line by line.',
+  paliwanag: 'Uri: Paliwanag (totoo). A true explainer of a why or a how: real facts only, never invented; check each one with a web search.',
+};
+// For every Uri of a Tagalog reel: how it is said aloud. Only Paliwanag has the "daw" rule.
+const SPOKEN = reel => `\nSpoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer; sentences of 4 to 10 words; the hook is a surprising claim and then a question within the first 2 lines; an ending that ties back to the hook.${
+  uriOf(reel) === 'paliwanag' ? ' Use "daw" only where a fact is reported, never to hide a made-up one.' : ''}`;
+const uriLines = reel => (uriOf(reel) ? `\n${URI_RULES[uriOf(reel)]}${isTagalog(reel) ? SPOKEN(reel) : ''}` : '');
+const uriPost = reel => (uriOf(reel) === 'paliwanag'
+  ? '\nThis is a true explainer: post.md (and the caption) say in one line where the facts come from (the sources the script was checked against).'
+  : '');
+
 // How the Tagalog narrator is paced (voicebox_tts.py --hinto). An everyday story gets the quicker, tighter pauses; a
-// scary story told for dread keeps the slow ones the owner chose from horror narrators on 2026-12-16. There is no story
-// kind on the reel yet, so the worker's Claude judges "scary" from the story itself; a later change adds an explicit
-// kind (Uri) and this reads that instead. English keeps the skill's own pace.
+// scary story told for dread keeps the slow ones the owner chose from horror narrators on 2026-12-16. With a Uri the
+// kind decides: Nakakatakot is slow, any other is quick, and nothing is judged. A reel with no Uri (made before the
+// choice) has Claude judge "scary" from the story itself. English keeps the skill's own pace.
 const isTagalog = reel => languageOf(reel) === LANGUAGES.tagalog;
-const paceLine = reel => (isTagalog(reel)
-  ? `\nPace: read the narrator with \`--hinto mabilis --speed 1.15\` (the quicker pauses: 0.18 to 0.32 s between sentences). The one exception is a scary story told for dread (horror, aswang, multo and the like, judged from the story): it keeps \`--hinto kuwento\` at \`--speed 1.1\`, the slow pauses, about 2.9 words a second. But if the script's words at that slow pace would run past ${lengthOf(reel).seconds[1]} s (more than about ${Math.floor(lengthOf(reel).seconds[1] * 2.9)} words), voice it at the quick pace even if it is scary. Whichever you use, the speed never goes past 1.2, including after any atempo.`
-  : '');
-const scaryLine = reel => (isTagalog(reel)
+const isScary = reel => isTagalog(reel) && uriOf(reel) === 'nakakatakot';
+const QUICK = '`--hinto mabilis --speed 1.15`';
+const paceLine = reel => {
+  if (!isTagalog(reel)) return '';
+  const [, hi] = lengthOf(reel).seconds;
+  const quick = `read the narrator with ${QUICK} (the quicker pauses: 0.18 to 0.32 s between sentences)`;
+  if (uriOf(reel) === 'nakakatakot') {
+    return `\nPace: read the narrator with \`--hinto kuwento --speed 1.1\` (the slow pauses, about 2.9 words a second), because this is a scary story told for dread. But if the script's words at that slow pace would run past ${hi} s (more than about ${Math.floor(hi * 2.9)} words), use ${QUICK} instead. Whichever you use, the speed never goes past 1.2, including after any atempo.`;
+  }
+  if (uriOf(reel)) return `\nPace: ${quick}. The speed never goes past 1.2, including after any atempo.`;
+  return `\nPace: ${quick}. The one exception is a scary story told for dread (horror, aswang, multo and the like, judged from the story): it keeps \`--hinto kuwento\` at \`--speed 1.1\`, the slow pauses, about 2.9 words a second. But if the script's words at that slow pace would run past ${hi} s (more than about ${Math.floor(hi * 2.9)} words), voice it at the quick pace even if it is scary. Whichever you use, the speed never goes past 1.2, including after any atempo.`;
+};
+const scaryLine = reel => (isTagalog(reel) && !uriOf(reel)
   ? `\nIf the story is a scary one told for dread (horror, aswang, multo and the like), it is read with the slow pauses (about 2.9 words a second): write ${lengthOf(reel).words.scary} words instead of ${lengthOf(reel).words.tagalog}.`
-  : '');
+  : isScary(reel)
+    ? `\nThis story is read with the slow pauses (about 2.9 words a second), so write ${lengthOf(reel).words.scary} words, not the quick count.`
+    : '');
 
 // A longer reel: the owner's length replaces the skill's 30 to 40 s limits.
 function lengthLines(reel) {
@@ -394,7 +424,7 @@ export function renderPrompt(reel, dir, { minutes } = {}) {
 Engine: ${reel.engine}
 Voice: ${voice}
 ${languageLine(reel)} The captions show the script's words; the titles and caption are in the same language.
-Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${paceLine(reel)}${musicLine(reel)}${timeLine(minutes)}
+Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${paceLine(reel)}${musicLine(reel)}${uriPost(reel)}${timeLine(minutes)}
 Never download or use footage, sound or pictures from a linked video: the script already retells its story, the animation is drawn in code and the voice is the one above.
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
 
