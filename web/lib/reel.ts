@@ -4,7 +4,7 @@ export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'appro
 export type Engine = 'auto' | 'stick-figure' | 'zach-d-films' | 'bayan' | 'pinta';
 export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
-export type Uri = 'araw-araw' | 'misteryo' | 'nakakatakot' | 'paliwanag';
+export type Uri = 'araw-araw' | 'drama' | 'misteryo' | 'nakakatakot' | 'paliwanag';
 export type Length = 'short' | 'long' | `${number}s`;       // '60s' and '90s' from the list, or minutes the owner typed
 
 export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string; first_comment?: string };
@@ -34,7 +34,7 @@ export type Reel = {
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
   folder: string | null;                               // the folder the owner put it in, or none
-  music: boolean;                                      // background music under the voice: off for every new reel (newReel)
+  music: boolean;                                      // background music under the voice: only a new Drama has it (newReel)
   own_script: boolean;                                 // the owner wrote the script (the form's Script box), not Claude
   uri: Uri | null;                                     // the story's kind picked on the form; reels from before have none
 };
@@ -141,15 +141,18 @@ export const durationText = (minutes: number) => {
 };
 
 // Every new reel is made with no background music, only the voice and its sound effects: the owner chose that for all
-// reels (2026-12-16), and adds a song from Facebook's music library when posting if they want one. Each insert into
-// reels goes through here, so none can forget it; the column stays, so reels made before keep what they had and the
-// worker still reads it (worker/lib/reel.mjs musicLine).
-export const newReel = <T extends object>(fields: T): T & { music: false } => ({ ...fields, music: false });
+// reels (2026-12-16), and adds a song from Facebook's music library when posting if they want one. The one exception
+// is a Drama (Uri): the owner asked on 2026-12-19 for the story reels they sent, told over music, so a Drama comes with
+// the channel's own (worker/lib/reel.mjs musicLine). Each insert into reels goes through here, so none can forget it;
+// the column stays, so reels made before keep what they had.
+export const newReel = <T extends object>(fields: T): T & { music: boolean } =>
+  ({ ...fields, music: (fields as { uri?: Uri | null }).uri === 'drama' });
 
 // The story's kind (Uri), picked on the form and sent to the PC with the reel (worker/lib/reel.mjs writes the script and
 // picks the narrator's pace from it). The hint is the helper line under "Gusto mo". A reel from before has none.
 export const URI: { value: Uri; label: string; hint: string }[] = [
   { value: 'araw-araw', label: 'Araw-araw', hint: 'Kwentong madalas mangyari sa atin: tawa muna, tapos damdamin o isang twist.' },
+  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako” na may tumatagos na dulo; mabagal ang basa, may sariling musika sa ilalim.' },
   { value: 'misteryo', label: 'Misteryo', hint: 'May tanong na hindi masasagot hanggang sa dulo.' },
   { value: 'nakakatakot', label: 'Nakakatakot', hint: 'Takot na paunti-unting lumalakas; mabagal ang basa.' },
   { value: 'paliwanag', label: 'Paliwanag (totoo)', hint: 'Totoong paliwanag kung bakit o paano: mga totoong datos lang, may pinagmulan.' },
@@ -166,9 +169,10 @@ export type Kind = (typeof KINDS)[number]['value'];
 export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value === value)?.value ?? null;
 
 // The row a new reel is inserted as (app/actions.ts queueReel), checked before: in line for the PC, with no background
-// music (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's own script (lib/
-// script.ts parseOwnScript) its lines go in already, marked as the owner's, and its length comes from the script
-// (scriptLength), not from the Haba picker: the PC makes the video from those lines without writing a new script.
+// music unless it is a Drama (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's
+// own script (lib/script.ts parseOwnScript) its lines go in already, marked as the owner's, and its length comes from
+// the script (scriptLength, at a Drama's slower pace for a Drama), not from the Haba picker: the PC makes the video
+// from those lines without writing a new script.
 export type QueueReel = {
   id: string; topic: string; engine: Engine; language: Language; voice: string; notes: string; kind: Kind;
   length?: Length;                                     // the Haba the owner picked; ignored with a script
@@ -176,12 +180,12 @@ export type QueueReel = {
   script?: string[];                                   // the owner's own script, already parsed
 };
 export type QueuedRow = Pick<Reel, 'id' | 'topic' | 'engine' | 'language' | 'voice' | 'notes' | 'length'> & {
-  status: 'queued'; music: false; series?: string; episode?: number; script?: string[]; own_script?: true; uri?: Uri;
+  status: 'queued'; music: boolean; series?: string; episode?: number; script?: string[]; own_script?: true; uri?: Uri;
 };
 export function queuedReel(r: QueueReel): QueuedRow {
   const series: { series?: string; episode?: number } = r.kind === 'series' ? { series: r.id, episode: 1 } : {};
   const own: { script?: string[]; own_script?: true } = r.script ? { script: r.script, own_script: true } : {};
-  const length = r.script ? scriptLength(r.script, r.language) : r.length ?? 'short';
+  const length = r.script ? scriptLength(r.script, r.language, r.uri) : r.length ?? 'short';
   const kind: { uri?: Uri } = r.uri ? { uri: r.uri } : {};
   return newReel({ id: r.id, topic: r.topic, engine: r.engine, language: r.language, voice: r.voice, notes: r.notes, length,
     status: 'queued' as const, ...series, ...own, ...kind });
@@ -281,10 +285,13 @@ const words = (lines: string[]) => lines.map(l => l.replace(VOICE_TAG, '')).join
 // About how many seconds a draft takes to read aloud, for the approval screen's "too long / too short" mark: the
 // fastest the narrator plausibly goes (the quick pace: Tagalog 3.3 words a second, the same as the worker's word
 // tables in worker/lib/reel.mjs LENGTHS; English 2.75), and the slowest (a scary Tagalog story at the slow pauses,
-// about 2.9), so a draft of the right size for either pace is never marked wrong.
+// about 2.9), so a draft of the right size for either pace is never marked wrong. A Tagalog Drama has one pace of its
+// own, slower than both (DRAMA_READ).
 const ESTIMATE_WPS: Record<Language, { fast: number; slow: number }> = { tagalog: { fast: 3.3, slow: 2.9 }, english: { fast: 2.75, slow: 2.75 } };
-export const estimateSeconds = (lines: string[], language: Language) => Math.round(words(lines) / ESTIMATE_WPS[language].fast);
-export const estimateSlowSeconds = (lines: string[], language: Language) => Math.round(words(lines) / ESTIMATE_WPS[language].slow);
+export const estimateSeconds = (lines: string[], language: Language, uri?: Uri | null) =>
+  isDramaRead(language, uri) ? dramaSeconds(lines) : Math.round(words(lines) / ESTIMATE_WPS[language].fast);
+export const estimateSlowSeconds = (lines: string[], language: Language, uri?: Uri | null) =>
+  isDramaRead(language, uri) ? dramaSeconds(lines) : Math.round(words(lines) / ESTIMATE_WPS[language].slow);
 export const wordCount = words;
 
 // How fast the channel's voices read an owner's script, in words a second, not counting the rests between lines: the
@@ -299,13 +306,20 @@ export const wordCount = words;
 // longer than this, and the length rounds up to the next half minute.
 export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 3.3, english: 2.6 };
 export const PAUSE_SECONDS = 0.3;
+// A Tagalog Drama (Uri) is read slower, with longer rests (voicebox_tts.py --hinto drama at speed 0.95): a 96-word,
+// 15-line test spoke 2.7 words a second within its lines and rested 0.75 s between them (46 to 47.5 s in all), and
+// those rests count here too. An English Drama keeps the English voice's pace.
+const DRAMA_READ = { wps: 2.7, pause: 0.75 };
+const isDramaRead = (language: Language, uri?: Uri | null) => language === 'tagalog' && uri === 'drama';
+const dramaSeconds = (lines: string[]) => Math.round(words(lines) / DRAMA_READ.wps + DRAMA_READ.pause * Math.max(0, lines.length - 1));
 // About how many seconds the lines take to read aloud: the form's "Mga N segundo".
-export const readSeconds = (lines: string[], language: Language) => Math.round(words(lines) / WORDS_PER_SECOND[language]);
+export const readSeconds = (lines: string[], language: Language, uri?: Uri | null) =>
+  isDramaRead(language, uri) ? dramaSeconds(lines) : Math.round(words(lines) / WORDS_PER_SECOND[language]);
 // The length an owner's script gets: its words read aloud plus a pause after each line, rounded up to the next half
 // minute and never under 30 s, kept in seconds like typed minutes ('90s'). The script decides how long the video is;
 // this is what the PC plans its time by (the timeouts and the progress bar).
-export function scriptLength(lines: string[], language: Language): Length {
-  const seconds = words(lines) / WORDS_PER_SECOND[language] + PAUSE_SECONDS * lines.length;
+export function scriptLength(lines: string[], language: Language, uri?: Uri | null): Length {
+  const seconds = isDramaRead(language, uri) ? dramaSeconds(lines) : words(lines) / WORDS_PER_SECOND[language] + PAUSE_SECONDS * lines.length;
   const step = TYPED_MINUTES.step * 60;
   return `${Math.max(TYPED_MINUTES.min * 60, Math.ceil(seconds / step) * step)}s`;
 }

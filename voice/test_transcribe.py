@@ -44,5 +44,38 @@ class FetchTest(unittest.TestCase):
             server.shutdown()
 
 
+def chosen(formats):
+    """the format_id yt-dlp picks with transcribe.FORMAT from these formats (nothing is downloaded)"""
+    import yt_dlp
+    info = {'id': '1', 'title': 't', 'extractor': 'TikTok', 'extractor_key': 'TikTok',
+            'webpage_url': 'https://www.tiktok.com/@a/video/1',
+            'formats': [{'url': f'https://v.example/{f["format_id"]}', **f} for f in formats]}
+    with yt_dlp.YoutubeDL({'format': transcribe.FORMAT, 'quiet': True}) as ydl:
+        return ydl.process_ie_result(info, download=False)['format_id']
+
+
+class FormatTest(unittest.TestCase):
+    def test_a_tiktok_link_gets_the_videos_own_sound_not_its_music_track(self):
+        # as yt-dlp lists a TikTok video: its music track ("audio"), the watermarked download, videos with sound
+        # (h264) and videos without (h265)
+        self.assertEqual(chosen([
+            {'format_id': 'audio', 'ext': 'mp3', 'acodec': 'mp3', 'vcodec': 'none'},
+            {'format_id': 'download', 'ext': 'mp4', 'acodec': 'aac', 'vcodec': 'h264', 'preference': -2},
+            {'format_id': 'h264_540p_699809-0', 'ext': 'mp4', 'acodec': 'aac', 'vcodec': 'h264', 'preference': -1,
+             'quality': 1, 'tbr': 699, 'width': 576, 'height': 1024},
+            {'format_id': 'bytevc1_720p_234257-0', 'ext': 'mp4', 'acodec': 'none', 'vcodec': 'h265', 'preference': -1,
+             'quality': 2, 'tbr': 234, 'width': 720, 'height': 1280},
+        ]), 'h264_540p_699809-0')
+
+    def test_other_sites_still_get_only_the_sound(self):
+        self.assertEqual(chosen([
+            {'format_id': '251', 'ext': 'webm', 'acodec': 'opus', 'vcodec': 'none', 'abr': 130},
+            {'format_id': '18', 'ext': 'mp4', 'acodec': 'aac', 'vcodec': 'h264', 'tbr': 500, 'height': 360},
+        ]), '251')
+
+    def test_a_tiktok_slideshow_with_only_its_music_still_gets_that(self):
+        self.assertEqual(chosen([{'format_id': 'audio', 'ext': 'mp3', 'acodec': 'mp3', 'vcodec': 'none'}]), 'audio')
+
+
 if __name__ == '__main__':
     unittest.main()

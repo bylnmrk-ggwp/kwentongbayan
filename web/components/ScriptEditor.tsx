@@ -1,21 +1,21 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { approveReel, requestChanges } from '@/app/actions';
-import { ENGINES, estimateSeconds, estimateSlowSeconds, lengthOf, parseStyle, wordCount, type Engine, type Language, type Length } from '@/lib/reel';
+import { ENGINES, estimateSeconds, estimateSlowSeconds, lengthOf, parseStyle, wordCount, type Engine, type Language, type Length, type Uri } from '@/lib/reel';
 
 // The script waiting for approval: pick the hook, edit any line, keep or change the style, then approve it or send it
 // back with notes.
-export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, language }:
-  { id: string; hooks: string[]; script: string[]; hookIndex: number; engine: Engine; length: Length; language: Language }) {
+export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, language, uri }:
+  { id: string; hooks: string[]; script: string[]; hookIndex: number; engine: Engine; length: Length; language: Language; uri: Uri | null }) {
   const [lines, setLines] = useState(script);
   const [hook, setHook] = useState(hookIndex);
   const [style, setStyle] = useState(engine === 'auto' ? 'stick-figure' : engine);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
-  const seconds = estimateSeconds(lines, language);
+  const seconds = estimateSeconds(lines, language, uri);
   const { seconds: [lo, hi], lines: [minLines, maxLines] } = lengthOf(length);
-  const off = estimateSlowSeconds(lines, language) < lo - 2 || seconds > hi;   // right for the quick pace or the slow one
+  const off = estimateSlowSeconds(lines, language, uri) < lo - 2 || seconds > hi;   // right for the quick pace or the slow one
 
   const pickHook = (i: number) => {
     setHook(i);

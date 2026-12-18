@@ -7,6 +7,9 @@ as one line on stderr and exits with code 1, or with code 2 when the link has no
 worker lets Claude read that page instead. One video only: a playlist, a channel or a live stream is refused.
 
 yt-dlp (Unlicense) fetches only the sound, from YouTube, Facebook, TikTok and most other sites, if the video is public.
+TikTok's sound-only download is the music track the video uses (format "audio", the sound's playUrl), not what is said
+in it: a 2026-12-19 drama gave a 5-minute song instead of its story. So that one is skipped, and the video with its own
+sound is fetched instead (a few MB more).
 For YouTube it runs a little JavaScript with Node (already on this PC) and yt-dlp-ejs, from yt-dlp[default].
 Whisper (openai/whisper, MIT, the "turbo" model, about 1.5 GB, downloaded on first use) writes it down; it knows
 Tagalog. It uses the graphics card when there is room, else the processor (slower; the Tagalog voice may be holding
@@ -17,6 +20,9 @@ import glob, json, os, sys, tempfile, warnings
 os.environ.setdefault('TQDM_DISABLE', '1')
 warnings.filterwarnings('ignore')
 MAX_SECONDS = 15 * 60       # reels and shorts are a few minutes; a long video is almost surely the wrong link
+# The best sound-only download, but never one named "audio" (TikTok's music track), else the best download that has
+# sound in it (TikTok's video with its own sound), else whatever there is.
+FORMAT = 'bestaudio[format_id!=audio]/best[acodec!=none]/bestaudio/best'
 
 
 def fail(reason, code=1):
@@ -32,7 +38,7 @@ def fetch(url, folder):
     import yt_dlp
     # Called from Python, yt-dlp retries nothing unless told (its 10 retries are a command-line default): a single DNS
     # blip on the video's server failed a reel. So retry as the command line does, with growing waits in between.
-    opts = {'format': 'bestaudio/best', 'outtmpl': os.path.join(folder, 'sound.%(ext)s'), 'noplaylist': True,
+    opts = {'format': FORMAT, 'outtmpl': os.path.join(folder, 'sound.%(ext)s'), 'noplaylist': True,
             'extract_flat': 'in_playlist', 'js_runtimes': {'node': {}}, 'quiet': True, 'noprogress': True,
             'retries': 10, 'fragment_retries': 10, 'extractor_retries': 3,
             'retry_sleep_functions': {'http': wait_before_retry, 'fragment': wait_before_retry,

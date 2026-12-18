@@ -7,13 +7,18 @@ It reads like a person telling a story, not lines pasted end to end:
 - Lines in a row in the same voice are read in one take (up to 3 lines and 40 words), so the voice carries from one
   sentence to the next with its own pauses and breaths. The hook is a take of its own. Where a take can't be split
   back into its lines (no pause where a line should end), its lines are read one by one instead.
-- Between sentences, two pause styles (--hinto), a little uneven as a person speaks, the same every run:
+- Between sentences, three pause styles (--hinto), a little uneven as a person speaks, the same every run:
   kuwento (the default, for scary stories told for dread): about 0.4 s, as the horror storytellers the owner studied
   rest (inside a take too: silence is added where the model ran two sentences together), a beat after the hook, more
   after a question or a trailing "…", and up to 0.7 s where the story turns ("Pero…", "Kasi…", "Kinabukasan…").
   mabilis (everyday stories, quicker and tighter): 0.18 to 0.32 s, a question, "!", "…" or a turn word at the top of
   that range. Inside a take it also cuts a too-long pause down (never the breath leading into a word, never a pause
   inside a line), and between takes the quiet kept at the take edges counts toward the pause.
+  drama (a Drama: a sad story told by "ako", with music under it): about 0.5 s, as the story reel the owner asked to
+  copy on 2026-12-19 rests, 0.64 s when another voice takes over or the story turns, about a second on a time jump
+  ("Kinaumagahan,", "Nung gabing 'yon,") and a held beat of 1.4 s after a trailing "…" (the beat before the quiet
+  last lines). Like kuwento it never shortens a pause inside a take; like mabilis, between takes the quiet kept at the
+  take edges counts toward the pause.
 - The quiet breath before a take's first word is kept; only plain silence is cut.
 - Every take is brought to the same loudness (at most 3 dB either way) and eased in and out, so nothing clicks.
 
@@ -21,7 +26,7 @@ A line that starts with a voice tag, such as "[lola] Sino ’yan?", is read by t
 one of the Tagalog voices in voice/voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each).
 Tags work when the narrator is a voxcpm:* voice; with another narrator, the narrator reads those lines too.
 
-    python voicebox_tts.py <voice> [--speed 1.1] [--hinto kuwento|mabilis] [--model tts-1] [--instructions "fast, punchy, curious"]
+    python voicebox_tts.py <voice> [--speed 1.1] [--hinto kuwento|mabilis|drama] [--model tts-1] [--instructions "fast, punchy, curious"]
     python voicebox_tts.py --list            # every voice Voicebox accepts
 
 <voice> is the narrator: a Voicebox profile name or id (your cloned voice), or a preset such as kokoro:am_michael.
@@ -129,14 +134,39 @@ def takes(items):
     return out
 
 
-HINTO = ('kuwento', 'mabilis')
+HINTO = ('kuwento', 'mabilis', 'drama')
+# A time jump that starts a line. A Drama rests about a second before it: the story reel the owner sent on 2026-12-19
+# waited 0.9 to 1.1 s before "Kinaumagahan," and "Nung gabing 'yun,".
+JUMP = re.compile(r'^\W*(kinabukasan|kinaumagahan|kinagabihan|kinahapunan|makalipas|lumipas|'
+                  r'isang (araw|gabi|hapon|umaga|linggo|buwan|taon)|(noong|nung|nong) (gabing|araw na|hapong|umagang)|'
+                  r'the next (day|morning)|one (day|night|morning)|that night)\b', re.I)
+
+
+def drama_pause(prev, nxt, jitter, new_voice=False):
+    """seconds between two lines of a Drama, as the sad first-person story reel the owner sent on 2026-12-19 rests:
+    0.5 s between sentences (its median; half of them 0.36 to 0.6), a little more after a question, 0.64 s when
+    another voice takes over or the story turns, about a second before a time jump, and 1.4 s after a trailing "…"
+    (that reel held 2 s before its quiet last lines). jitter keeps it a little uneven."""
+    end = prev.rstrip().rstrip('"”’\'')
+    p = .5
+    if end.endswith(('?', '!')):
+        p += .06
+    if new_voice or TURN.match(nxt):
+        p = max(p, .64)
+    if JUMP.match(nxt):
+        p = max(p, .95)
+    if end.endswith(('…', '...')):
+        p = max(p, 1.4)
+    return round(p + jitter, 3)
 
 
 def pause_before(prev, nxt, i, new_voice, hinto='kuwento'):
     """seconds of air before line i (the first line of a take), after line i - 1 (prev). A storyteller lets every
     sentence land: the horror narrators the owner studied (2026-12-16) rest about 0.4 s between sentences (median),
     up to 0.6 s, longer where the story turns. hinto='mabilis' is the quicker, tighter delivery for everyday
-    stories (0.18-0.32 s, measured 2026-12-18 in another studio's samples)."""
+    stories (0.18-0.32 s, measured 2026-12-18 in another studio's samples); hinto='drama' is drama_pause()."""
+    if hinto == 'drama':
+        return drama_pause(prev, nxt, ((i * 37) % 9 - 4) / 100, new_voice)
     if hinto == 'mabilis':
         p = .24 if i == 1 else .22
         end = prev.rstrip().rstrip('"”’\'')
@@ -164,6 +194,8 @@ def pause_before(prev, nxt, i, new_voice, hinto='kuwento'):
 
 def line_rest(prev, nxt, i, hinto='kuwento'):
     """the least quiet, in seconds, between line i - 1 (prev) and line i when one take reads both"""
+    if hinto == 'drama':
+        return drama_pause(prev, nxt, ((i * 53) % 7 - 3) / 100)
     if hinto == 'mabilis':
         p = .21
         end = prev.rstrip().rstrip('"”’\'')
@@ -193,10 +225,10 @@ def breath_start(samples, rate, at, floor, ms=10):
 
 def gap_padding(want, trail, lead, hinto='kuwento'):
     """the silence to put between two takes. Under 'kuwento' that is pause_before() as it always was; under 'mabilis'
-    the quiet already kept at the take edges (trail after the last word before, lead before the first word after, in
-    seconds) counts toward it, so the audible gap is want, or the edges' own quiet when that is longer (a breath is
-    never cut)."""
-    return want if hinto != 'mabilis' else max(0.0, round(want - trail - lead, 3))
+    and 'drama' the quiet already kept at the take edges (trail after the last word before, lead before the first word
+    after, in seconds) counts toward it, so the audible gap is want, or the edges' own quiet when that is longer (a
+    breath is never cut)."""
+    return want if hinto == 'kuwento' else max(0.0, round(want - trail - lead, 3))
 
 
 def breathe(samples, rate, spans, texts, first, hinto='kuwento'):
@@ -339,8 +371,9 @@ def main():
     ap.add_argument('voice', nargs='?', help='the narrator: a Voicebox profile name or id, or a preset like kokoro:am_michael')
     ap.add_argument('--speed', type=float, default=1.1, help='pitch-preserving speed-up, 0.25 to 4 (default 1.1)')
     ap.add_argument('--hinto', choices=HINTO, default='kuwento',
-                    help='pauses between sentences: kuwento (default, 0.4-0.7 s, for scary stories) or mabilis '
-                         '(0.18-0.32 s, quicker and tighter, for everyday stories)')
+                    help='pauses between sentences: kuwento (default, 0.4-0.7 s, for scary stories), mabilis '
+                         '(0.18-0.32 s, quicker and tighter, for everyday stories) or drama (about 0.5 s, a second '
+                         'on a time jump, 1.4 s after a trailing "…", for a Drama)')
     ap.add_argument('--model', default='tts-1', help="Voicebox engine or model id; tts-1 means the profile's own engine")
     ap.add_argument('--instructions', help='delivery direction for engines that take it (Qwen)')
     ap.add_argument('--list', action='store_true', help='list the voices Voicebox accepts and exit')

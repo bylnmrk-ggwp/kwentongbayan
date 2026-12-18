@@ -35,13 +35,15 @@ const styleOf = engine => {
 // fill the same time. The words are for that 3.3, and their tops stay within 95% of the seconds' window (90s: at most
 // 313 words): short is 100 to 125 words, 30 to 38 s. A scary story keeps the slow pauses and reads about 2.9 a second,
 // so it has words of its own ("scary", also within 95% of the window; the script prompt asks for them instead) and
-// the render prompt moves a scary story that still runs past the window to the quick pace. scale is how much longer
-// than a short reel the video takes to make.
+// the render prompt moves a scary story that still runs past the window to the quick pace. A Drama (Uri) is read
+// slower still, with the drama pauses at speed 0.95: about 2.1 words a second (a 96-word, 15-line test ran 2.02 to
+// 2.08; the story reel the owner chose to copy on 2026-12-19, 2.16), so it has words of its own too ("drama"). scale
+// is how much longer than a short reel the video takes to make.
 export const LENGTHS = {
-  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '100 to 125', scary: '90 to 110', english: '85 to 110' }, scale: 1 },
-  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '180 to 215', scary: '160 to 190', english: '150 to 180' }, scale: 1.6 },
-  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '280 to 310', scary: '250 to 275', english: '225 to 265' }, scale: 2.4 },
-  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '400 to 560', scary: '380 to 490', english: '340 to 480' }, scale: 4 },
+  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '100 to 125', scary: '90 to 110', drama: '65 to 80', english: '85 to 110' }, scale: 1 },
+  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '180 to 215', scary: '160 to 190', drama: '115 to 135', english: '150 to 180' }, scale: 1.6 },
+  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '280 to 310', scary: '250 to 275', drama: '180 to 195', english: '225 to 265' }, scale: 2.4 },
+  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '400 to 560', scary: '380 to 490', drama: '260 to 355', english: '340 to 480' }, scale: 4 },
 };
 // Or the minutes the owner typed, kept in seconds like '60s' and '90s': 30 s or more in half minutes, with no longest
 // (a video too big for one upload goes up in pieces, lib/pieces.mjs). At most 6 digits (about 277 hours) only so the
@@ -54,11 +56,14 @@ const typedSeconds = length => {
 };
 const tens = n => Math.round(n / 10) * 10;
 const tensDown = n => Math.floor(n / 10) * 10;
+// A Drama's words come in fives: in tens, half a minute of its slow reading would be "60 to 60".
+const fives = n => Math.round(n / 5) * 5;
+const fivesDown = n => Math.floor(n / 5) * 5;
 function typedLength(s) {
   const lo = Math.round((s * 9) / 10), hi = Math.round((s * 11) / 10);
   return { seconds: [lo, hi], lines: [Math.max(6, Math.floor(lo / 8)), Math.ceil((hi * 2) / 5)],
     words: { tagalog: `${tens((lo * 33) / 10)} to ${tensDown((hi * 95 * 33) / 1000)}`, scary: `${tens((lo * 29) / 10)} to ${tensDown((hi * 95 * 29) / 1000)}`,
-      english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
+      drama: `${fives((lo * 21) / 10)} to ${fivesDown((hi * 95 * 21) / 1000)}`, english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
     scale: Math.max(1, Math.round((s * 10) / 37.5) / 10) };
 }
 export const lengthOf = reel => {
@@ -187,8 +192,9 @@ const CAST = '[lolo] an old man, [lola] an old woman, [batang-lalaki] a boy, [ba
 const voicesLine = reel => (languageOf(reel) === LANGUAGES.tagalog
   ? `\nVoices: when a character speaks, put their words on a line of their own that starts with their voice tag: ${CAST}; add -2 for a second character of the same kind ([lola-2]). Example: "[lola] Sino ’yan? Anong oras na, ah!". The narrator's lines have no tag. Give the characters real lines to say where the story has people talking, short ones, without "sabi niya" after them. For a real person, use only words a source shows they said (translated is fine); never invent their lines.`
   : '');
-// A Nakakatakot story in Tagalog is read slowly, so it has the scary word counts outright (scaryLine below).
-const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : isScary(reel) ? 'scary' : 'tagalog'];
+// A Nakakatakot story in Tagalog is read slowly, so it has the scary word counts outright (slowLine below), and a Drama
+// slower still, so it has the drama ones.
+const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : isScary(reel) ? 'scary' : isDrama(reel) ? 'drama' : 'tagalog'];
 const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
 
@@ -299,7 +305,7 @@ ${languageLine(reel)}${voicesLine(reel)}${pastLines(past)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${sourceLines(source)}${episodeLines(reel, earlier)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
-${holdFor(reel)}${uriLines(reel)}${scaryLine(reel)}
+${holdFor(reel)}${uriLines(reel)}${slowLine(reel)}
 Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]${extra}} with ${lengthOf(reel).lines.join(' to ')} sentences and ${wordsFor(reel)} words in total (about ${lengthOf(reel).seconds.join(' to ')} seconds read aloud).
 Stop after writing that file: do not create the reel folder, record a voiceover or render.
 ${UNATTENDED} If this topic can't become a Kwentong Bayan script, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
@@ -346,12 +352,19 @@ ${UNATTENDED} If this script can't become a Kwentong Bayan reel at all, write {"
 // The owner's own script decides how long the video is: nothing may be cut to fit a time.
 const OWN_LENGTH = "\nOwn script: the owner wrote these lines themselves, not Claude. Keep every word as it is: never cut, add, reorder or reword a line, not to fit a length and not to fit the skill's 30 to 40 s (its step that cuts words when the take runs long does not apply). The take runs as long as the owner's words need, at the voice's usual speed (never past 1.2), and the finished video ends 0.5 s after the last word, however long that makes it. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds. The owner's notes may shape the pictures, the characters and the style, never the words.";
 
-// The story's kind (Uri), picked on the website: araw-araw, misteryo, nakakatakot or paliwanag. A reel from before the
-// choice has none, and its prompts are exactly what they were (Claude judges "scary" from the story, see below).
-export const URI = ['araw-araw', 'misteryo', 'nakakatakot', 'paliwanag'];
+// The story's kind (Uri), picked on the website: araw-araw, drama, misteryo, nakakatakot or paliwanag. A reel from
+// before the choice has none, and its prompts are exactly what they were (Claude judges "scary" from the story, see
+// below).
+export const URI = ['araw-araw', 'drama', 'misteryo', 'nakakatakot', 'paliwanag'];
 const uriOf = reel => (URI.includes(reel.uri) ? reel.uri : null);
+// The shape of the story reel the owner asked to copy on 2026-12-19 (733K views), its own story left out. Told in
+// episodes, the shape runs across them and each episode ends as the episode instructions say.
+const drama = episodes => `Uri: Drama. A sad, true-to-life story told by "ako", the one it happened to, as if to a friend: someone "ako" loves hurts or overlooks them, and "ako" answers with quiet dignity. It is made up, so never present it as a real event. Its shape${episodes ? ', across the episodes' : ''}: the hook asks the viewer whether it has happened to them ("Naranasan mo na bang …?"), and "ako" answers at once on the next line ("Ako, oo."); who and where in 2 short lines with one exact number (years together, a job); the small signs, each one the other person's own words on a voiced line; something "ako" gave up for them, with its cost as an exact number; the day it happens, told in short fragments, three in a row ("Basa ang sapatos ko. Gutom. Pagod."); the hurt said plainly by the other person on a voiced line; "ako" keeps quiet, and why, in one line; a time jump that starts its own line ("Kinaumagahan, …"); one quiet act by "ako" that brings back a thing from early in the story, never revenge or shouting; ${episodes
+  ? 'this episode ends where the episode instructions above say, and only its last line may end with "…".'
+  : 'the line before the ending ends with "…" (the voice holds a beat there, so no other line ends with "…"); then 2 or 3 short, quiet last lines, the last one a sting that ties back to the hook.'} No lesson said aloud and no happy fix.`;
 const URI_RULES = {
   'araw-araw': 'Uri: Araw-araw. A relatable everyday story: a laugh, then heart or a twist.',
+  drama: drama(false),
   misteryo: 'Uri: Misteryo. A mystery: hold one question open until the end, and answer it only there.',
   nakakatakot: 'Uri: Nakakatakot. A scary story: dread that builds, line by line.',
   paliwanag: 'Uri: Paliwanag (totoo). A true explainer of a why or a how: real facts only, never invented; check each one with a web search.',
@@ -359,12 +372,14 @@ const URI_RULES = {
 // For every Uri of a Tagalog reel: how it is said aloud. Only Paliwanag has the "daw" rule.
 // A story told in episodes ends as the episode instructions say (a cliffhanger), so it gets no "ties back" ending.
 const inEpisodes = reel => !!(reel.series || reel.episode);
-const SPOKEN = reel => `\nSpoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer; sentences of 4 to 10 words; the hook is a surprising claim and then a question within the first 2 lines${
+const SPOKEN = reel => `\nSpoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer; ${uriOf(reel) === 'drama'
+  ? 'short sentences and fragments of 2 to 8 words, most of them about 4'
+  : 'sentences of 4 to 10 words; the hook is a surprising claim and then a question within the first 2 lines'}${
   inEpisodes(reel) ? '; the ending is the one the episode instructions above give.' : '; an ending that ties back to the hook.'}${
   uriOf(reel) === 'paliwanag' ? ' Use "daw" only where a fact is reported, never to hide a made-up one.' : ''}`;
 const uriRule = reel => (inEpisodes(reel) && uriOf(reel) === 'misteryo'
   ? 'Uri: Misteryo. A mystery: hold one question open across the episodes; this episode follows the episode instructions above about where it ends.'
-  : URI_RULES[uriOf(reel)]);
+  : inEpisodes(reel) && uriOf(reel) === 'drama' ? drama(true) : URI_RULES[uriOf(reel)]);
 const uriLines = reel => (uriOf(reel) ? `\n${uriRule(reel)}${isTagalog(reel) ? SPOKEN(reel) : ''}` : '');
 // An owner's own script was never checked against sources (Claude doesn't look anything up for it), so its post kit
 // names none.
@@ -374,14 +389,20 @@ const uriPost = reel => (uriOf(reel) === 'paliwanag' && !reel.own_script
 
 // How the Tagalog narrator is paced (voicebox_tts.py --hinto). An everyday story gets the quicker, tighter pauses; a
 // scary story told for dread keeps the slow ones the owner chose from horror narrators on 2026-12-16. With a Uri the
-// kind decides: Nakakatakot is slow, any other is quick, and nothing is judged. A reel with no Uri (made before the
+// kind decides: Nakakatakot is slow, Drama has its own pauses and a slower voice (the story reel the owner asked to
+// copy on 2026-12-19: 0.5 s between sentences, about 1 s on a time jump, 2.95 words a second while speaking, which
+// the narrator matches at speed 0.95), any other is quick, and nothing is judged. A reel with no Uri (made before the
 // choice) has Claude judge "scary" from the story itself. English keeps the skill's own pace.
 const isTagalog = reel => languageOf(reel) === LANGUAGES.tagalog;
 const isScary = reel => isTagalog(reel) && uriOf(reel) === 'nakakatakot';
+const isDrama = reel => isTagalog(reel) && uriOf(reel) === 'drama';
 const QUICK = '`--hinto mabilis --speed 1.15`';
 const paceLine = reel => {
   if (!isTagalog(reel)) return '';
   const [, hi] = lengthOf(reel).seconds;
+  if (isDrama(reel)) {
+    return `\nPace: read the narrator with \`--hinto drama --speed 0.95\` (the drama pauses: about 0.5 s between sentences, about a second before a time jump, a held beat after the line that ends with "…"; about 2.1 words a second in all). If the take runs past ${hi} s, read it again at \`--speed 1.05\`, still with \`--hinto drama\`. The speed never goes past 1.2, including after any atempo.`;
+  }
   const quick = `read the narrator with ${QUICK} (the quicker pauses: 0.18 to 0.32 s between sentences)`;
   if (uriOf(reel) === 'nakakatakot') {
     return `\nPace: read the narrator with \`--hinto kuwento --speed 1.1\` (the slow pauses, about 2.9 words a second), because this is a scary story told for dread. But if the script's words at that slow pace would run past ${hi} s (more than about ${Math.floor(hi * 2.9)} words), use ${QUICK} instead. Whichever you use, the speed never goes past 1.2, including after any atempo.`;
@@ -389,11 +410,13 @@ const paceLine = reel => {
   if (uriOf(reel)) return `\nPace: ${quick}. The speed never goes past 1.2, including after any atempo.`;
   return `\nPace: ${quick}. The one exception is a scary story told for dread (horror, aswang, multo and the like, judged from the story): it keeps \`--hinto kuwento\` at \`--speed 1.1\`, the slow pauses, about 2.9 words a second. But if the script's words at that slow pace would run past ${hi} s (more than about ${Math.floor(hi * 2.9)} words), voice it at the quick pace even if it is scary. Whichever you use, the speed never goes past 1.2, including after any atempo.`;
 };
-const scaryLine = reel => (isTagalog(reel) && !uriOf(reel)
+const slowLine = reel => (isTagalog(reel) && !uriOf(reel)
   ? `\nIf the story is a scary one told for dread (horror, aswang, multo and the like), it is read with the slow pauses (about 2.9 words a second): write ${lengthOf(reel).words.scary} words instead of ${lengthOf(reel).words.tagalog}.`
   : isScary(reel)
     ? `\nThis story is read with the slow pauses (about 2.9 words a second), so write ${lengthOf(reel).words.scary} words, not the quick count.`
-    : '');
+    : isDrama(reel)
+      ? `\nThis story is read with the drama pauses (about 2.1 words a second), so write ${lengthOf(reel).words.drama} words, not the quick count.`
+      : '');
 
 // A longer reel: the owner's length replaces the skill's 30 to 40 s limits.
 function lengthLines(reel) {
@@ -404,11 +427,15 @@ function lengthLines(reel) {
   return `\nLength: about ${lo} to ${hi} seconds, as the owner picked on the website. It replaces the skill's 30 to 40 s: the take may run up to ${hi} s (cut words only if it runs over, and never push the speed past 1.2), and the finished video is ${lo} to ${hi + 5} s. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds.`;
 }
 
-// Background music, picked on the website: on unless the owner turned it off. The music is made in code
-// (.claude/skills/viral-short/music.py), never taken from a song.
+// Background music, from the website: off for every new reel but a Drama, which comes with it (web/lib/reel.ts
+// newReel). A Drama's music sits higher under the voice and rises into the ending (music.py --drama), as in the story
+// reel the owner asked to copy on 2026-12-19. The music is made in code (.claude/skills/viral-short/music.py), never
+// taken from a song.
 const musicLine = reel => (reel.music === false
   ? '\nBackground music: OFF, as the owner picked on the website. The reel has only the voice and its sound effects: no music bed, no score, no musical stings.'
-  : '\nBackground music: ON, as the owner picked on the website. Put the channel\'s own music under the voice with .claude/skills/viral-short/music.py (step 5 says how), in the mood of the story: pamilya for a sad family story, pag-ibig for a sad story of a couple (sweethearts, husband and wife), kaba for fear or suspense, pag-asa for hope or a happy ending. Never use a song or a recording from anywhere else.');
+  : uriOf(reel) === 'drama'
+    ? '\nBackground music: ON, because the owner picked Drama on the website, which comes with music. Put the channel\'s own music under the voice with .claude/skills/viral-short/music.py and `--drama` (step 5 says how): it sits higher under the voice and rises into the ending. Mood: pag-ibig for a couple (sweethearts, husband and wife), pamilya for a family (a parent and child, siblings), pag-asa only if the story ends in hope. Never use a song or a recording from anywhere else.'
+    : '\nBackground music: ON, as the owner picked on the website. Put the channel\'s own music under the voice with .claude/skills/viral-short/music.py (step 5 says how), in the mood of the story: pamilya for a sad family story, pag-ibig for a sad story of a couple (sweethearts, husband and wife), kaba for fear or suspense, pag-asa for hope or a happy ending. Never use a song or a recording from anywhere else.');
 
 // An episode's post kit says which episode it is, and its caption asks what happens next.
 const episodePost = reel => (reel.episode

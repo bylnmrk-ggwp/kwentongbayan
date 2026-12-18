@@ -54,6 +54,26 @@ class Music(unittest.TestCase):
         self.assertGreater(np.max(np.abs(m[int(.4 * SR):int(.9 * SR)])), 0, 'there by 0.4 s')
         self.assertLess(np.max(np.abs(m[-int(.02 * SR):])), np.max(np.abs(m[-int(2 * SR):-int(1 * SR)])) * .1)
 
+    def test_a_drama_has_its_music_up_front_hardly_dipped_and_rising_into_the_ending(self):
+        # a steady tone for the music, so its level can be read exactly; 20 s: 3 s of speech, then quiet
+        real = music.score
+        music.score = lambda mood, seconds, seed: np.sin(2 * np.pi * 220 * np.arange(int(seconds * music.SR)) / music.SR)
+        try:
+            t = np.arange(20 * SR) / SR
+            vo = os.path.join(self.dir, 'vo20.wav')
+            sf.write(vo, np.where(t < 3, np.sin(2 * np.pi * 180 * t) * .3, 0) + 1e-4, SR, subtype='PCM_16')
+            plain = music.mix('pag-ibig', vo, os.path.join(self.dir, 'p.wav'), vo)
+            drama = music.mix('pag-ibig', vo, os.path.join(self.dir, 'd.wav'), vo, drama=True)
+        finally:
+            music.score = real
+        part = lambda m, a, b: db(m[int(a * SR):int(b * SR)])
+        self.assertAlmostEqual(part(drama, .5, 2.5) - part(plain, .5, 2.5), 8, delta=.5, msg='8 dB louder under the words')
+        self.assertAlmostEqual(part(drama, 6, 14) - part(drama, .5, 2.5), 1, delta=.3, msg='dips only 1 dB for speech')
+        # 3 dB up from 15 to 17 s (75 to 85 % of 20 s), then held until the 0.8 s ease out
+        self.assertAlmostEqual(part(drama, 17.2, 19.1) - part(drama, 6, 14), 3, delta=.3, msg='up in the last quarter')
+        self.assertAlmostEqual(part(drama, 15.9, 16.1) - part(drama, 6, 14), 1.5, delta=.3, msg='rising, not a jump')
+        self.assertAlmostEqual(part(plain, 17.2, 19.1), part(plain, 6, 14), delta=.1, msg='no rise without --drama')
+
     def test_an_unknown_mood_names_the_moods(self):
         r = subprocess.run([sys.executable, os.path.join(HERE, 'music.py'), 'masaya', self.vo, os.path.join(self.dir, 'x.wav')],
                            capture_output=True, text=True)

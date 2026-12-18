@@ -25,6 +25,7 @@ const NOTES_PLACEHOLDER: Record<Uri | '', string> = {
   '': 'Para sa mga bata, mas nakakatakot, banggitin ang Bicol…',
   'araw-araw': 'Hal. sa palengke, si Lola at ang apo niya, may kurot sa dulo…',
   misteryo: 'Hal. ang tanong na masasagot lang sa huling linya…',
+  drama: 'Hal. mag-asawa, isang sakripisyong hindi napansin, tahimik na dulo…',
   nakakatakot: 'Hal. lumang bahay sa probinsya, gabi, walang kuryente…',
   paliwanag: 'Hal. ang tanong na sasagutin: bakit maalat ang dagat?',
 };
@@ -68,9 +69,10 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
       </button>
     );
   }
-  const seconds = read?.lines ? readSeconds(read.lines, lang) : 0;
+  const story = parseUri(uri);
+  const seconds = read?.lines ? readSeconds(read.lines, lang, story) : 0;
   // The making time of what is chosen; none while it isn't a length yet (Iba open with no minutes, a script not readable).
-  const making = own ? (read?.lines ? makingMinutes(scriptLength(read.lines, lang)) : null) : length ? makingMinutes(length) : null;
+  const making = own ? (read?.lines ? makingMinutes(scriptLength(read.lines, lang, story)) : null) : length ? makingMinutes(length) : null;
   const steps = [
     { icon: Lightbulb, title: <>Sabihin ang <span className="text-gold">idea</span></>,
       note: own ? 'Ang sarili mong script, nasa Iba pang ayos. Opsyonal na ang topic.'
@@ -213,7 +215,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
                       Mga {seconds} segundo{seconds >= 90 && ` (mga ${Math.round(seconds / 6) / 10} minuto)`} · {read.lines.length} linya
                     </p>
                     <p className="text-xs text-cream/70">
-                      Ang script mo ang magpapasya ng haba ng video. Mga {durationText(makingMinutes(scriptLength(read.lines, lang)))} itong
+                      Ang script mo ang magpapasya ng haba ng video. Mga {durationText(makingMinutes(scriptLength(read.lines, lang, story)))} itong
                       gagawin ng PC mo.
                     </p>
                     <details>

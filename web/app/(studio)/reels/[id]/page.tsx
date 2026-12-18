@@ -53,7 +53,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const inFolder = options.find(o => o.id === reel.folder);
   const own = !!reel.own_script && Array.isArray(reel.script);
   // An owner's script is as long as its words take to read, whatever length the PC plans its time by.
-  const length = own ? `mga ${readSeconds(reel.script!, reel.language)} segundo` : lengthOf(reel.length).label;
+  const length = own ? `mga ${readSeconds(reel.script!, reel.language, reel.uri)} segundo` : lengthOf(reel.length).label;
   // Whether the PC is on, read once while it has work on this reel: said under the steps, and with it off they don't move.
   const pc = working ? await readPcState(supabase) : null;
   // Every step of the reel, numbered, with the one it is at (lib/reel.ts pipeline): at the top while it is being made or
@@ -105,7 +105,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
 
       {reel.status === 'script_ready' && reel.hooks && reel.script && (
         <ScriptEditor id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} engine={reel.engine}
-          length={reel.length} language={reel.language} />
+          length={reel.length} language={reel.language} uri={reel.uri} />
       )}
 
       {reel.status === 'script_ready' && steps}

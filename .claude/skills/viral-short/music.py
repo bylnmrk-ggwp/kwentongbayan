@@ -1,12 +1,14 @@
 """Original background music made in code, mixed under a reel's voice. Run with the kit's Python ("$PY": numpy, scipy,
 soundfile).
 
-    "$PY" music.py <mood> <in.wav> <out.wav> [--voice audio/vo.wav] [--seed 1]
+    "$PY" music.py <mood> <in.wav> <out.wav> [--voice audio/vo.wav] [--seed 1] [--drama]
 
 <in.wav> is the reel's sound so far (the voice, or the voice with its sound effects); <out.wav> is the same sound with
 the music under it, just as long. The music sits 14 dB under the voice between lines and dips to 20 dB under it while
 someone speaks (it follows --voice, default audio/vo.wav, else <in.wav>). It comes in within 0.4 s, so it is there on
-the hook, and eases out over the last 0.8 s.
+the hook, and eases out over the last 0.8 s. With --drama (a Drama reel, the website's Uri) it is up front, as in the sad
+story reel the owner asked to copy on 2026-12-19: 11 dB under the voice, dipping only 1 dB while someone speaks, then
+rising 3 dB as the last quarter begins (75 to 85 % of the way) and staying up into the ending.
 
 Moods:
   pamilya    a sad family story: soft piano arpeggios and strings, A minor, 66 bpm
@@ -23,6 +25,10 @@ from scipy import signal
 SR = 44100
 MOODS = ('pamilya', 'pag-ibig', 'kaba', 'pag-asa')
 UNDER, UNDER_SPEECH = 14, 20       # dB under the voice: between lines, and while someone speaks
+# A Drama reel's music, measured the same way (voice_rms below) in the reel the owner sent: a song 12 dB under the
+# voice in each of the first three quarters, not dipped under the words, and 9 dB under in the last quarter. These
+# give 12 and about 9.5 on a voice that speaks most of the time.
+DRAMA_UNDER, DRAMA_UNDER_SPEECH, DRAMA_END = 11, 12, 8
 
 
 def hz(m):
@@ -173,7 +179,7 @@ def mono(path):
     return x.mean(axis=1), sr
 
 
-def mix(mood, src, dst, voice_path=None, seed=1):
+def mix(mood, src, dst, voice_path=None, seed=1, drama=False):
     base, sr = mono(src)
     voice, vsr = mono(voice_path) if voice_path and os.path.exists(voice_path) else (base, sr)
     if vsr != sr:
@@ -188,9 +194,11 @@ def mix(mood, src, dst, voice_path=None, seed=1):
     speaking = envelope(voice, sr)
     loud = np.abs(voice) > np.percentile(np.abs(voice), 90) * .3
     voice_rms = np.sqrt(np.mean(voice[loud] ** 2)) if loud.any() else .1
-    music *= voice_rms * 10 ** (-UNDER / 20) / (np.sqrt(np.mean(music ** 2)) or 1)
-    music *= 10 ** (-(UNDER_SPEECH - UNDER) / 20 * speaking)
+    under, under_speech, end = (DRAMA_UNDER, DRAMA_UNDER_SPEECH, DRAMA_END) if drama else (UNDER, UNDER_SPEECH, UNDER)
+    music *= voice_rms * 10 ** (-under / 20) / (np.sqrt(np.mean(music ** 2)) or 1)
+    music *= 10 ** (-(under_speech - under) / 20 * speaking)
     t = np.arange(len(base)) / sr
+    music *= 10 ** ((under - end) / 20 * np.clip((t / seconds - .75) / .1, 0, 1))      # up as the last quarter begins
     music *= np.minimum(1, t / .4) * np.clip((seconds - t) / .8, 0, 1)
     out = base + music
     peak = np.max(np.abs(out))
@@ -207,11 +215,12 @@ def main():
     ap.add_argument('dst', help='where the sound with music goes')
     ap.add_argument('--voice', default='audio/vo.wav', help='the voice alone, for ducking (default audio/vo.wav)')
     ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--drama', action='store_true', help='a Drama reel: louder, hardly dipped, rising into the ending')
     a = ap.parse_args()
     if a.mood not in MOODS:
         sys.exit(f'unknown mood "{a.mood}": use one of {", ".join(MOODS)}')
-    mix(a.mood, a.src, a.dst, a.voice, a.seed)
-    print(f'wrote {a.dst}: {a.mood} music under {a.src}')
+    mix(a.mood, a.src, a.dst, a.voice, a.seed, a.drama)
+    print(f'wrote {a.dst}: {a.mood} music under {a.src}{" (drama)" if a.drama else ""}')
 
 
 if __name__ == '__main__':
