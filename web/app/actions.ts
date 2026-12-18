@@ -127,13 +127,14 @@ export async function nextEpisode(id: string, notes: string, length: string): Pr
   if (!len) return { error: LENGTH_PROBLEM };
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels')
-    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder').eq('id', id).maybeSingle();
+    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder,uri').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
   if (!canContinue(reel)) return { error: 'Approve this episode\'s script first.' };
   const episode = reel.episode + 1;
   const { data, error } = await supabase.from('reels').insert(newReel({
     topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
     voice: reel.voice, length: len, notes: note, series: reel.series, episode, folder: reel.folder,
+    ...(reel.uri ? { uri: reel.uri } : {}),
   })).select('id').single();
   if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };
   redirect(`/reels/${data.id}`);

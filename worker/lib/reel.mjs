@@ -352,9 +352,15 @@ const URI_RULES = {
   paliwanag: 'Uri: Paliwanag (totoo). A true explainer of a why or a how: real facts only, never invented; check each one with a web search.',
 };
 // For every Uri of a Tagalog reel: how it is said aloud. Only Paliwanag has the "daw" rule.
-const SPOKEN = reel => `\nSpoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer; sentences of 4 to 10 words; the hook is a surprising claim and then a question within the first 2 lines; an ending that ties back to the hook.${
+// A story told in episodes ends as the episode instructions say (a cliffhanger), so it gets no "ties back" ending.
+const inEpisodes = reel => !!(reel.series || reel.episode);
+const SPOKEN = reel => `\nSpoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer; sentences of 4 to 10 words; the hook is a surprising claim and then a question within the first 2 lines${
+  inEpisodes(reel) ? '; the ending is the one the episode instructions above give.' : '; an ending that ties back to the hook.'}${
   uriOf(reel) === 'paliwanag' ? ' Use "daw" only where a fact is reported, never to hide a made-up one.' : ''}`;
-const uriLines = reel => (uriOf(reel) ? `\n${URI_RULES[uriOf(reel)]}${isTagalog(reel) ? SPOKEN(reel) : ''}` : '');
+const uriRule = reel => (inEpisodes(reel) && uriOf(reel) === 'misteryo'
+  ? 'Uri: Misteryo. A mystery: hold one question open across the episodes; this episode follows the episode instructions above about where it ends.'
+  : URI_RULES[uriOf(reel)]);
+const uriLines = reel => (uriOf(reel) ? `\n${uriRule(reel)}${isTagalog(reel) ? SPOKEN(reel) : ''}` : '');
 const uriPost = reel => (uriOf(reel) === 'paliwanag'
   ? '\nThis is a true explainer: post.md (and the caption) say in one line where the facts come from (the sources the script was checked against).'
   : '');

@@ -516,3 +516,10 @@ test('createReel reads the form field uri (empty is none) and passes it on', () 
   assert.match(actions, /parseUri\(uri\)/);
   assert.match(actions, /Pick the kind of story/);
 });
+
+test('the next episode keeps the story\'s Uri (selected and inserted)', () => {
+  const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
+  const next = actions.slice(actions.indexOf('export async function nextEpisode'), actions.indexOf('export async function approveReel'));
+  assert.match(next, /select\('[^']*,uri'\)/);
+  assert.match(next, /\.\.\.\(reel\.uri \? \{ uri: reel\.uri \} : \{\}\)/);
+});

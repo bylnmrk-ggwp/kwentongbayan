@@ -659,3 +659,19 @@ test('Paliwanag asks the post kit to say where the facts come from; English with
   assert.doesNotMatch(renderPrompt(en, 'reels/s'), /--hinto|\nPace:/);
   assert.equal(scriptPrompt({ ...URI_BASE, language: 'english' }, 'd.json').includes('Uri:'), false);
 });
+
+test('a story told in episodes keeps its Uri but no ending that ties back to the hook, and no mystery answered early', () => {
+  for (const uri of Object.keys(URI_LINE)) {
+    for (const episode of [1, 2]) {
+      const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri, series: ID, episode, title: 'T' }, 'd.json', null, [], [{ episode: 1, title: 'T', script: ['Isa.'] }]);
+      assert.match(p, URI_LINE[uri], uri);
+      assert.match(p, /Spoken Tagalog:/);
+      assert.doesNotMatch(p, /ties back to the hook/, `${uri} episode ${episode}`);
+      assert.match(p, /the ending is the one the episode instructions above give/);
+      assert.match(p, /left open \(a cliffhanger\)/);
+    }
+  }
+  const m = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'misteryo', series: ID, episode: 1 }, 'd.json');
+  assert.doesNotMatch(m, /answer it only there/);
+  assert.match(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'misteryo' }, 'd.json'), /answer it only there/);
+});
