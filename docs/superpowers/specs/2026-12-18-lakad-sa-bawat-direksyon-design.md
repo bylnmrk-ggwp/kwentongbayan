@@ -230,3 +230,102 @@ All of these go in the gitignored `$ROOT/references/bayan-assets/`:
 - How the diagonal-back head looks: hair only, or a sliver of cheek. Pick from the sheets.
 - The clip format.
 - Whether `lakadSa` lives in `tauhan.js` or a small `lakad.js`.
+
+## Part 2: lying down, getting up, sitting down and standing up (added 2026-12-18)
+
+### Why
+
+The owner, the same day:
+- "ayusin mo rin ang bawat pag higa at pag tayo ng mga tauhan" (fix every lying down and standing up);
+- then "ayusin mo rin bago umupo at tumayo ang tauhan" (fix what comes before sitting down and standing up too).
+
+Today:
+- A person lying down is the card laid flat (`higa()` in `banyo.js`). It reads only from above; from beside the bed it
+  is a sliver.
+- Getting up has no motion:
+  - In "dahan-dahang bumangon si Tatay" the seated body slides up while the pose snaps from `upo` to `tayo` halfway.
+  - Other reels snap `pose: up ? 'tayo' : 'upo'` or cut.
+  - One reel tips the whole card back about the hips as its own hack.
+- Nobody walks to a seat, turns and sits, or rises and steps away.
+
+### Goals
+
+1. **Sitting down and standing up move.**
+   - **Sitting down:** bend the knees with the hips going back, lean forward, lower onto the seat.
+   - **Standing up:** the reverse, with a push: lean forward, the hips rise, the knees straighten.
+   - The feet stay on the floor throughout.
+   - Both work in `harap`, `gilid` and `likod`.
+2. **What comes before and after, in one call:**
+   - `umupo`: walk to the seat, turn round to face away from it, sit.
+   - `tumayo`: shift forward, rise, turn to the way out, walk away.
+3. **Lying down that reads from beside the bed.**
+   - Seen from the side of the bed, the person lies in profile (the card's drawing rolled flat about the hips, on the
+     bed's surface).
+   - Seen from above or from along the body, the card lies flat as today.
+   - The engine picks between the two from the camera, like the walk views.
+   - On the back (`tihaya`) or on the side (`tagilid`, knees a little bent).
+4. **Lying down and getting up move.**
+   - `humiga`: sit on the edge, swing the legs up while turning along the bed, lean back to lie.
+   - `bumangon`: the reverse, ending standing or sitting on the edge.
+   - Both can start or end with a walk, as in goal 2.
+5. **References** of every transition in every view (sheets and clips). The test reel shows them too.
+
+### Non-goals
+
+- Lying face down, rolling over in sleep, and sitting on the floor cross-legged.
+- Animals.
+- Old reels and `banyo.js`'s `higa()`, which stays as it is.
+
+### Constraints
+
+The same as the walk, all of them:
+- pixel-identical existing drawings (a pose with `upo: true` draws exactly as now);
+- pure in `t`;
+- engine and `docs/` only;
+- the rules in SKILL.md only after the owner's OK on the test reel.
+
+### Design
+
+- **`upo` becomes a fraction** in a pose: 0 standing … 1 seated, with `true` meaning 1. The fraction blends:
+  - the seat drop;
+  - the front view's foreshortened thighs;
+  - the hem.
+
+  `upoTayo(k, o)` (in `lakad.js`) returns the pose at k:
+  - Side view: the thigh swings from 0 to the seated angle, and the shin keeps the foot under the knee.
+  - The torso leans forward, most of all at the middle of the move.
+  - The arms reach forward or to the knees.
+  - It is marked so `draw()` knows its legs are front-to-back swings, as with walks.
+- **The root height** during the move keeps the feet on the floor until the seat takes the weight:
+  `upoY(p, k, sahig, upuan)`.
+- **Lying.** `set({ higa: 0..1, panig: 'tihaya' | 'tagilid', ulo })`:
+  - `higa` rolls the card's drawing back about the hips by `higa`·90°, with the legs counter-swung so they stay
+    along the bed.
+  - `ulo` is the heading the head points to, on the ground.
+  - The flat-card form is picked when the camera is high above (more than about 55°) or within about 30° of the
+    body's axis.
+  - `harap(camera)` keeps doing the turning. The roll is composed onto the yaw it already sets, about the hip point,
+    as the reel hack did.
+- **The sequences live in a new pure module, `kilos.js`, next to `lakad.js`.** Each is pure in `t` and returns
+  `{ tapos, … }`:
+  - `umupo(p, t, { daan, upuan, harap, simula, istilo })`
+  - `tumayo(p, t, { upuan, harap, daan, simula, istilo })`
+  - `humiga(p, t, { daan, higaan, ulo, panig, simula })`
+  - `bumangon(p, t, { higaan, ulo, panig, daan, wakas: 'tayo' | 'upo', simula })`
+
+  They chain `lakadSa`, a turn in place (small steps, heading eased), and the transitions. The joins are continuous
+  in position, heading and pose.
+- **Default timing:**
+  - turn in place: ~.5 s per half turn;
+  - sit: ~.9 s;
+  - stand: ~1 s;
+  - lie down: ~1.6 s;
+  - get up: ~1.8 s.
+
+  Each can be scaled with `bilis`.
+
+### Left to the builder
+
+- The curves' numbers.
+- The exact camera limits for the flat-card form.
+- How the arms help (hands on the knees, on the seat, on the bed).
