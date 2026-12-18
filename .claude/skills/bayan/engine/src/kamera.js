@@ -49,8 +49,8 @@ export function face(p, from, upo = false) {
   const th = clamp(Math.atan2(d.y - p.taas * .5, hz), 0, p.maxTilt ?? .75);
   return wp.add(V(-d.x / hz * h * Math.sin(th), h * Math.cos(th), -d.z / hz * h * Math.sin(th)));
 }
-// (exported for main.js's check before the render, window.suri, which finds faces the way checkFaces does)
-export const items = who => [].concat(who).map(w => w?.p?.root ? w : w?.root ? { p: w } : { pt: w });
+const items = who => [].concat(who).map(w => w?.p?.root ? w : w?.root ? { p: w } : { pt: w });
+// (exported for the debug output of main.js's check before the render, window.suri: where the older looks put the face)
 export const headOf = (it, from) => it.p ? face(it.p, from, it.upo) : v3(call(it.pt));
 // a point to focus on or aim at: a person (their face), { p, upo }, a Vector3, [x, y, z] or an Object3D
 export const point = x => x?.root ? face(x) : x?.p?.root ? face(x.p, null, x.upo) : v3(x);
