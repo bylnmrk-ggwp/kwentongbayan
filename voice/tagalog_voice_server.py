@@ -5,7 +5,10 @@ behind the same POST /v1/audio/speech API as Voicebox. voicebox_tts.py sends eve
 
 A voice is a reference clip in voices/: <name>.wav plus <name>.txt, the clip's exact words, and optionally <name>.json
 with {"pace": 0.78}: the voice's own speed, multiplied into every request's speed. Ask for it as "voxcpm:<name>".
-Every line is cloned from its voice's clip, so a voice sounds like the same person in every reel. lalaki is the narrator.
+Every line is cloned from its voice's clip, so a voice sounds like the same person in every reel. kuwentista is the
+narrator (since 2026-12-18: a lively young storyteller, made with Voice Design from "A cheerful young Filipino man, about
+twenty two, medium-high voice, playful and emotional storytelling, lots of expression, casual Tagalog"); lalaki, the
+calm one before it, and lalaki-dati stay for anyone who asks for them.
 The character voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each) were made once with
 VoxCPM2's Voice Design, from a description alone such as "An elderly Filipino woman in her seventies, gentle, soft and
 slightly shaky voice", and kept as clips; voicebox_tts.py gives a script line tagged [lola] the voice voxcpm:lola.

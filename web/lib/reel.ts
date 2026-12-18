@@ -244,10 +244,11 @@ const words = (lines: string[]) => lines.map(l => l.replace(VOICE_TAG, '')).join
 export const estimateSeconds = (lines: string[]) => Math.round(words(lines) / 2.75);
 export const wordCount = words;
 
-// How fast the channel's voices read an owner's script, in words a second: the Tagalog storyteller about 2.3 (a 35-word
-// test ran 2.41), the English voice about 2.6. The voice also rests about 0.4 s between lines (voicebox_tts.py), the
-// margin an owner's script gets on top when its length is worked out.
-export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 2.3, english: 2.6 };
+// How fast the channel's voices read an owner's script, in words a second: the Tagalog narrator about 2.8 (since
+// 2026-12-18 the lively voxcpm:kuwentista: a 102-word test ran 2.94 with its pauses; the old one ran 2.34), the English
+// voice about 2.6. The voice also rests about 0.4 s between lines (voicebox_tts.py), the margin an owner's script gets
+// on top when its length is worked out.
+export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 2.8, english: 2.6 };
 export const PAUSE_SECONDS = 0.4;
 // About how many seconds the lines take to read aloud: the form's "Mga N segundo".
 export const readSeconds = (lines: string[], language: Language) => Math.round(words(lines) / WORDS_PER_SECOND[language]);

@@ -8,6 +8,7 @@ import { bayanStage, barangay, motor, glowSprite, silid, sopa, tv, bentilador, a
 import { tao, LOOKS, POSES, lakad, bula, marka } from './tauhan.js';
 import { kf, lerp, smooth, easeOut, easeInOut, range, clamp, V, cam, place, shake } from './anim.js';
 import { WORDS, VO_END } from './words.js';
+import { bibig } from './bibig.js';
 import * as K from './kamera.js';
 
 export const DURATION = 20.4;
@@ -38,7 +39,7 @@ function put(scene, p, pos) { p.root.position.copy(pos); scene.add(p.root); retu
 // end every build with return shot({ scene, camera, update }): dofFix makes the depth of field see the cut-outs (cards,
 // grills) and skip the light beams; main.js runs it on every shot too, so a reel's own build needs nothing more
 const shot = o => ({ ...o, scene: K.dofFix(o.scene) });
-const talk = (t, on = 1) => on * (.35 + .65 * Math.abs(Math.sin(t * 13) * Math.sin(t * 5.3)));   // mouth while talking
+// a talking mouth follows the voice: mukha: { ..., ...bibig(T, line) } in update(t, T), T the reel's time (bibig.js)
 // put a kuha (a camera setting from kamera.js) on the camera, keep it out of the houses (|z| < 4 on the street) and
 // warn in the render log when a face is cut by the frame or under the captions
 function film(c, k, who, tag = '') { const r = K.apply(c, k, { street: 4 }); if (who && !k.ui) K.checkFaces(c, who, tag); return r; }   // (not mid-whip)
@@ -238,8 +239,9 @@ function shot9(D, T0) {
   const c = cam(38);
   return shot({
     scene, camera: c,
-    update(t) {
-      nanay.set({ t, pose: 'bulong', flip: 1, mukha: { mata: 'duda', tingin: [1, 0], bibig: 'salita', buka: talk(t, t < 1.8), lingon: .5 } });
+    update(t, T) {
+      // she says script line 3 ("bulungan na"): her lips move with its words (with no voice yet, they flap by themselves)
+      nanay.set({ t, pose: 'bulong', flip: 1, mukha: { mata: 'duda', tingin: [1, 0], lingon: .5, ...bibig(T, 3, { sara: 'seryoso' }) } });
       lola.set({ t, pose: t > 1.0 ? 'takipBibig' : 'tayo', mukha: { mata: t > 1.0 ? 'gulat' : 'normal', tingin: [-1, 0], bibig: 'o', lingon: -.4 } });
       psst.position.copy(K.face(nanay)).add(V(-.1, .42, 0));
       psst.material.opacity = range(t, .2, .4) * (1 - range(t, 1.9, 2.1));

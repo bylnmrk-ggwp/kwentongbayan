@@ -28,14 +28,15 @@ const styleOf = engine => {
 };
 
 // How long a reel runs, as the owner picked it on the website (web/lib/reel.ts LENGTHS has the same values). Reels
-// from before the choice have none and are short. Tagalog words run longer and the Tagalog voice speaks at a
-// storyteller's pace (about 2.4 words a second, English about 2.75), so fewer words fill the same time. scale is how
-// much longer than a short reel the video takes to make.
+// from before the choice have none and are short. Since 2026-12-18 the Tagalog narrator (voxcpm:kuwentista) talks
+// like the lively first-person storytellers the owner likes, about 2.9 words a second with its pauses (the old one,
+// voxcpm:lalaki, 2.35; English about 2.75), so more Tagalog words fill the same time. scale is how much longer than a
+// short reel the video takes to make.
 export const LENGTHS = {
-  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '70 to 90', english: '85 to 110' }, scale: 1 },
-  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '130 to 160', english: '150 to 180' }, scale: 1.6 },
-  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '200 to 240', english: '225 to 265' }, scale: 2.4 },
-  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '300 to 420', english: '340 to 480' }, scale: 4 },
+  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '90 to 110', english: '85 to 110' }, scale: 1 },
+  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '160 to 200', english: '150 to 180' }, scale: 1.6 },
+  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '250 to 300', english: '225 to 265' }, scale: 2.4 },
+  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '380 to 530', english: '340 to 480' }, scale: 4 },
 };
 // Or the minutes the owner typed, kept in seconds like '60s' and '90s': 30 s or more in half minutes, with no longest
 // (a video too big for one upload goes up in pieces, lib/pieces.mjs). At most 6 digits (about 277 hours) only so the
@@ -50,7 +51,7 @@ const tens = n => Math.round(n / 10) * 10;
 function typedLength(s) {
   const lo = Math.round((s * 9) / 10), hi = Math.round((s * 11) / 10);
   return { seconds: [lo, hi], lines: [Math.max(6, Math.floor(lo / 8)), Math.ceil((hi * 2) / 5)],
-    words: { tagalog: `${tens((lo * 47) / 20)} to ${tens((hi * 47) / 20)}`, english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
+    words: { tagalog: `${tens((lo * 59) / 20)} to ${tens((hi * 59) / 20)}`, english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
     scale: Math.max(1, Math.round((s * 10) / 37.5) / 10) };
 }
 export const lengthOf = reel => {
@@ -167,7 +168,7 @@ const SKILL = '.claude/skills/viral-short/SKILL.md';
 // voxcpm:* voice) and an English one by the owner's Voicebox voice.
 const LANGUAGES = {
   tagalog: { name: 'Tagalog', rule: 'pure Tagalog. Every word of every line is Tagalog: no English words and no Taglish.',
-    voice: "voxcpm:lalaki (the channel's Tagalog storyteller voice, served on this PC by voice/tagalog_voice_server.py; voicebox_tts.py reaches it by itself)" },
+    voice: "voxcpm:kuwentista (the channel's Tagalog narrator: a young man telling his own story to a friend, lively, quick and expressive; served on this PC by voice/tagalog_voice_server.py; voicebox_tts.py reaches it by itself)" },
   english: { name: 'English', rule: 'English. Every line is in English.',
     voice: "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael" },
 };

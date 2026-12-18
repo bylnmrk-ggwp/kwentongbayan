@@ -5,10 +5,13 @@
 //   scene.add(nena.root); nena.root.position.set(x, 0, z);
 //   nena.set({ pose: 'baywang', mukha: { mata: 'duda', tingin: [1, 0], bibig: 'ngisi' } });   // in update(t)
 //
-// Two looks (estilo): 'bilog' (the default since 2026-12-16: a big round warm-white face with ring eyes and pink blush,
-// no ears or nose, an ink outline heavier at the bottom, thin stick limbs in the skin colour, round white hands, glossy
-// hair) and 'dati' (the first look: a skin-coloured face with ears and a nose, thick limbs). Options of the new look:
-// hugis 'butil' (a bean body), mataHugis 'tuldok' (dot eyes with heavy brows), kamay 'tuldok' (ink-dot hands).
+// Three looks (estilo): 'kinang' (the default since 2026-12-18: bilog's body and hair with a bigger head, a face in the
+// skin colour, small ears, big glossy brown eyes with two catchlights and a heavy upper lash line, thin arched brows,
+// a mouth that shapes each vowel, round hands in the skin colour), 'bilog' (2026-12-16: a big round warm-white face
+// with ring eyes and pink blush, no ears or nose, an ink outline heavier at the bottom, thin stick limbs in the skin
+// colour, round white hands, glossy hair) and 'dati' (the first look: a skin-coloured face with ears and a nose, thick
+// limbs). Options of kinang and bilog: hugis 'butil' (a bean body), mataHugis 'tuldok' (dot eyes with heavy brows),
+// kamay 'tuldok' (ink-dot hands).
 //
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
@@ -16,6 +19,7 @@ import { OVERLAY } from './ink.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
+const IRIS = ['#4a230f', '#a5602a'];   // the 'kinang' eyes: brown, darker at the top
 const TAU = Math.PI * 2;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 // Blinks as measured on viral cartoon shorts: every 0.5 to 2.3 s, 4 frames (half, shut, shut, half), each person on a
@@ -188,22 +192,29 @@ export const LOOKS = {
 
 // ---------- the person ----------
 export function tao(look = {}) {
-  const L = { balat: 'kayumanggi', buhok: 'maikli', kulayBuhok: 'itim', damit: 'tshirt', kulay: '#5a8fd6', ibaba: 'shorts', kulayIbaba: '#3a4a6b', taas: 1.62, estilo: 'bilog', ...look };
-  const BIL = L.estilo !== 'dati';               // the new look (the default)
+  const L = { balat: 'kayumanggi', buhok: 'maikli', kulayBuhok: 'itim', damit: 'tshirt', kulay: '#5a8fd6', ibaba: 'shorts', kulayIbaba: '#3a4a6b', taas: 1.62, estilo: 'kinang', ...look };
+  const BIL = L.estilo !== 'dati';               // the round-faced looks: bilog, and kinang built on it
+  const KIN = L.estilo === 'kinang';             // the default: skin-coloured face, ears, glossy brown eyes, a bigger head
   const BUT = BIL && L.hugis === 'butil';        // a bean body
   const DOT = BIL && L.mataHugis === 'tuldok';   // dot eyes and heavy brows
-  const skin = BALAT[L.balat] || L.balat, hairC = BUHOK[L.kulayBuhok] || L.kulayBuhok;
+  const skin = KIN ? shade(BALAT[L.balat] || L.balat, .18) : BALAT[L.balat] || L.balat;   // kinang: a lighter cartoon skin
+  const hairC = BUHOK[L.kulayBuhok] || L.kulayBuhok;
+  const FACEC = KIN ? skin : FACE;               // the face and the round hands
   if (L.damit === 'wala') L.kulay = skin;
   const kid = L.edad === 'bata', old = L.edad === 'matanda';
   const wide = L.katawan === 'mataba' ? 1.18 : L.katawan === 'payat' ? .88 : 1;
-  // proportions: a big cartoon head, bigger still on a child (bilog: about 2.8 heads tall, a child 2.4)
-  const HR = BIL ? (kid ? .212 : .178) : (kid ? .2 : .168), HY = -(1 - HR) - .004;
-  const SY = kid ? -.6 : -.655, HIP = kid ? -.33 : -.355;
+  // kinang: lashes at the eyes' outer corners for a woman or a girl (pilikmata: true or false to choose)
+  const FEM = L.pilikmata ?? (['blusa', 'bestida', 'duster', 'terno'].includes(L.damit) || ['palda', 'saya'].includes(L.ibaba) ||
+    ['mahaba', 'bob', 'pigtails', 'curlers', 'nakapusod', 'tirintas'].includes(L.buhok));
+  // proportions: a big cartoon head, bigger still on a child (bilog: about 2.8 heads tall, a child 2.4; kinang: about
+  // 2.5, a child 2.2, the shoulders lower so the head sits on them)
+  const HR = KIN ? (kid ? .228 : .2) : BIL ? (kid ? .212 : .178) : (kid ? .2 : .168), HY = -(1 - HR) - .004;
+  const SY = KIN ? (kid ? -.555 : -.615) : kid ? -.6 : -.655, HIP = kid ? -.33 : -.355;
   const UA = kid ? .13 : .155, LA = kid ? .12 : .142, TH = kid ? .16 : .18, SH = kid ? .155 : .17;
   const ARMW = (BIL ? (kid ? .034 : .03) : (kid ? .068 : .062)) * Math.sqrt(wide), LEGW = (BIL ? (kid ? .04 : .036) : (kid ? .08 : .074)) * Math.sqrt(wide);
   const LW = .011, LLW = BIL ? .0085 : LW;       // outline; the limbs' outline
   const RH = BIL ? HR * 1.035 : HR + .006;       // hair over the head
-  const MS = BIL ? .78 : 1;                      // the bilog mouth is smaller
+  const MS = KIN ? .7 : BIL ? .78 : 1;           // the bilog mouth is smaller, the kinang one smaller still
   const COAT = L.kulay2 || '#f5f5f1';
   const LONG = L.damit === 'sotana' || L.damit === 'terno' || ((L.damit === 'bestida' || L.damit === 'duster') && L.habaDamit === 'paa');
   const TOP = Math.max(0, L.lugarTaas ?? 0);     // room above the head, in body units (raised torches, long props)
@@ -713,7 +724,7 @@ export function tao(look = {}) {
       c.restore();
       const hx = cx + Math.cos(rot) * rx * .7, hy = cy + Math.sin(rot) * rx * .7 - .005, r = .043;
       ell(c, hx, hy, r * 1.25, r * 1.2); fs(c, shade(cloth, .2), LW * .8);          // the hood
-      ell(c, hx, hy + .004, r, r * .95); fs(c, BIL ? FACE : skin, LW * .7);
+      ell(c, hx, hy + .004, r, r * .95); fs(c, BIL ? FACEC : skin, LW * .7);
       c.lineWidth = .005; c.strokeStyle = INK; c.lineCap = 'round';
       for (const sx of side ? [1] : [-1, 1]) { const ex = hx + (side ? .014 : sx * .015); c.beginPath(); c.arc(ex, hy - .002, .009, .2, Math.PI - .2); c.stroke(); }
       if (BIL) for (const sx of side ? [1] : [-1, 1]) { ell(c, hx + (side ? .018 : sx * .022), hy + .016, .009, .005); c.fillStyle = 'rgba(236,110,130,.4)'; c.fill(); }
@@ -758,7 +769,7 @@ export function tao(look = {}) {
       if (state.hawakKaliwa && k === 'L') hold(state.hawakKaliwa, p[2], p[3], sd);
       c.save(); c.translate(...p[2]); P.kamay[k] = toCard(0, 0); c.restore();
       if (BIL && L.kamay === 'tuldok') { ell(c, p[2][0], p[2][1], ARMW * .95, ARMW * .95); c.fillStyle = INK; c.fill(); }
-      else if (BIL) { ell(c, p[2][0], p[2][1], kid ? .03 : .027, kid ? .03 : .027); fs(c, tone(FACE), LW * .85); }
+      else if (BIL) { ell(c, p[2][0], p[2][1], kid ? .03 : .027, kid ? .03 : .027); fs(c, tone(FACEC), LW * .85); }
       else { ell(c, p[2][0], p[2][1], ARMW * .62, ARMW * .62); fs(c, tone(skin), LW); }
     }
     // the baro's wide sheer sleeve, from the shoulder to below the elbow: the arm shows through
@@ -916,15 +927,18 @@ export function tao(look = {}) {
       if (L.buhok === 'pigtails') for (const sdx of [-1, 1]) { ell(c, hx + sdx * HR * 1.12, hy + HR * .1, HR * .32, HR * .5, sdx * .4); fs(c, hc, LW); }
       if (L.buhok === 'mahaba' && (side || view === 'likod')) { c.beginPath(); c.moveTo(hx - HR, hy); c.quadraticCurveTo(hx - HR * 1.15, hy + HR * 1.6, hx - HR * .2, SY + .1); c.lineTo(hx + (side ? -HR * .1 : HR * .2), SY + .1); c.quadraticCurveTo(hx + HR * 1.15, hy + HR * 1.4, hx + HR, hy); c.closePath(); fs(c, hc, LW); }
       if (!back) behindHead(hx, hy);
-      // ears (the old look only)
+      // ears (the old look; kinang's are smaller and tucked under the head's ink line)
       if (!BIL) {
         const ears = side ? [-HR * .15] : view === 'likod' ? [-HR * .98, HR * .98] : [-HR * .98 + turn * HR * .25, HR * .98 + turn * HR * .25].filter((x, i) => !(turn > .6 && i === 1) && !(turn < -.6 && i === 0));
         for (const ex of ears) { ell(c, hx + ex, hy + HR * .08, HR * .2, HR * .25); fs(c, skin, LW); }
+      } else if (KIN && !['mahaba', 'gusot', 'bob'].includes(L.buhok) && !['belo', 'talukbong', 'sarado', 'helmet'].includes(L.sombrero)) {   // long hair and hoods cover them
+        const ears = side ? [-HR * .12] : view === 'likod' ? [-HR * 1.0, HR * 1.0] : [-HR * 1.0 + turn * HR * .22, HR * 1.0 + turn * HR * .22].filter((x, i) => !(turn > .6 && i === 1) && !(turn < -.6 && i === 0));
+        for (const ex of ears) { ell(c, hx + ex, hy + HR * .14, HR * .15, HR * .19); fs(c, skin, LW * .9); }
       }
-      // head: bilog is a warm-white round face inside a plum ink line that is heavier at the bottom
+      // head: bilog is a warm-white round face inside a plum ink line that is heavier at the bottom (kinang: the skin)
       const head = BIL ? () => headPath(hx, hy, back ? 0 : turn, 0) : () => ell(c, hx, hy, HR, HR * 1.0);
       if (BIL) { headPath(hx, hy, back ? 0 : turn, 1); c.fillStyle = INK; c.fill(); }
-      head(); fs(c, BIL ? FACE : skin); shadow(c, head, hx - HR, hy - HR, HR * 2, HR * 2, BIL ? .07 : .1);
+      head(); fs(c, BIL ? FACEC : skin); shadow(c, head, hx - HR, hy - HR, HR * 2, HR * 2, BIL ? .07 : .1);
       // harina (0..1): flour on the face: patches on the brow, cheeks, nose and chin; past .4 it covers the whole face
       if (f.harina) {
         const k = clamp(f.harina); c.save(); head(); c.clip(); c.fillStyle = BIL ? '#ffffff' : '#f8f5ef';
@@ -1297,10 +1311,13 @@ export function tao(look = {}) {
       if (L.balbas) { const bx = side ? fx + HR * .3 : fx; c.beginPath(); c.moveTo(bx - HR * .78, hy + HR * .2); c.quadraticCurveTo(bx - HR * .95, hy + HR * 1.4, bx - HR * .1, hy + HR * 2.6); c.quadraticCurveTo(bx, hy + HR * 2.75, bx + HR * .1, hy + HR * 2.6); c.quadraticCurveTo(bx + HR * .95, hy + HR * 1.4, bx + HR * .78, hy + HR * .2); c.quadraticCurveTo(bx, hy + HR * .75, bx - HR * .78, hy + HR * .2); fs(c, L.balbas, LW * .8); c.strokeStyle = 'rgba(120,110,100,.5)'; c.lineWidth = .004; for (const k of [-.4, 0, .4]) { c.beginPath(); c.moveTo(bx + k * HR, hy + HR * 1.0); c.quadraticCurveTo(bx + k * HR * 1.1, hy + HR * 1.8, bx + k * HR * .4, hy + HR * 2.3); c.stroke(); } }
       // mustache
       if (L.bigote) { c.beginPath(); const bx = side ? fx + HR * (BIL ? .3 : .45) : fx, by = my - HR * (BIL ? .17 : .1), w = HR * .3 * (BIL ? .8 : 1); c.moveTo(bx - w, by); c.quadraticCurveTo(bx, by - HR * .2, bx + w, by); c.quadraticCurveTo(bx, by - HR * .08, bx - w, by); fs(c, L.balbas || (old ? '#bdb7b9' : hairC), LW * .7); }
-      // mouth: ngiti smile, tuwa open grin, seryoso flat, simangot frown, o surprised, ngisi smirk, salita (talk with buka 0..1)
+      // mouth: ngiti smile, tuwa open grin, seryoso flat, simangot frown, o surprised, ngisi smirk, kulot a nervous wavy
+      // line, salita (talk with buka 0..1; bibig.js adds patinig 'a' | 'e' | 'o' for the vowel's shape and sigla < 0 for
+      // sad talk with the corners down)
       let m = f.bibig || 'ngiti'; const open = clamp(f.buka ?? 0);
       c.lineWidth = LW; c.strokeStyle = INK; c.lineCap = 'round';
       if (open > .05 && (m === 'salita' || m === 'ngiti' || m === 'seryoso' || m === 'simangot')) m = 'salita';
+      else if (m === 'salita' && f.patinig) m = f.sigla < 0 ? 'simangot' : 'seryoso';    // bibig.js: the lips shut on m, b, p
       const R = HR * MS;
       if (m === 'ngiti') { c.beginPath(); c.arc(mx, my - R * .25, R * .28, .55, Math.PI - .55); c.stroke(); }
       else if (m === 'seryoso') { c.beginPath(); c.moveTo(mx - R * .16, my); c.lineTo(mx + R * .16, my); c.stroke(); }
@@ -1312,10 +1329,17 @@ export function tao(look = {}) {
         for (let k = -4; k <= 4; k++) { const x = mx + k * w / 5; c.beginPath(); c.moveTo(x, my - R * .3); c.lineTo(x, my + R * .4); c.stroke(); }
         c.beginPath(); c.moveTo(mx - w, my - R * .02); c.quadraticCurveTo(mx, my + R * .28, mx + w, my - R * .02); c.stroke(); c.restore(); mp(); fs(c, null, LW);
       }
-      else if (m === 'o') { ell(c, mx, my + R * .04, R * .11, R * .15); fs(c, '#6b2330', LW); if (BIL) { c.save(); ell(c, mx, my + R * .04, R * .11, R * .15); c.clip(); ell(c, mx, my + R * .17, R * .09, R * .06); c.fillStyle = '#e46f7d'; c.fill(); c.restore(); ell(c, mx, my + R * .04, R * .11, R * .15); fs(c, null, LW); } }
+      else if (m === 'kulot') { c.beginPath(); c.moveTo(mx - R * .2, my + R * .02); for (let k = 1; k <= 4; k++) c.quadraticCurveTo(mx - R * .2 + (k - .5) * R * .1, my + (k % 2 ? -R * .07 : R * .09), mx - R * .2 + k * R * .1, my + R * .02); c.stroke(); }
+      else if (m === 'o' || (m === 'salita' && f.patinig === 'o')) {      // o: round; talking on o or u: rounder as it opens
+        const O = m === 'o', rx = R * (O ? .11 : .07 + .05 * open), ry = R * (O ? .15 : .06 + .14 * open), oy = my + R * .04;
+        const [ty, trx, tr] = O ? [my + R * .17, R * .09, R * .06] : [oy + ry * .87, rx * .82, ry * .4];    // the tongue
+        ell(c, mx, oy, rx, ry); fs(c, '#6b2330', LW); if (BIL) { c.save(); ell(c, mx, oy, rx, ry); c.clip(); ell(c, mx, ty, trx, tr); c.fillStyle = '#e46f7d'; c.fill(); c.restore(); ell(c, mx, oy, rx, ry); fs(c, null, LW); }
+      }
       else if (m === 'tuwa' || m === 'salita' || m === 'sigaw') {
-        const h = m === 'tuwa' ? R * .3 : m === 'sigaw' ? R * .42 : R * (.06 + .26 * open), w = m === 'sigaw' ? R * .26 : R * .3;
-        const mp = () => { c.beginPath(); c.moveTo(mx - w, my - R * .04); c.quadraticCurveTo(mx, my, mx + w, my - R * .04); c.quadraticCurveTo(mx + w * .8, my + h, mx, my + h * 1.05); c.quadraticCurveTo(mx - w * .8, my + h, mx - w, my - R * .04); c.closePath(); };
+        const e = m === 'salita' && f.patinig === 'e';                   // e and i: wider and flatter, the teeth showing
+        const h = m === 'tuwa' ? R * .3 : m === 'sigaw' ? R * .42 : R * (.06 + .26 * open) * (e ? .6 : 1), w = m === 'sigaw' ? R * .26 : R * .3 * (e ? 1.18 : 1);
+        const cy = m === 'salita' && f.sigla < 0 ? R * .05 : -R * .04, top = m === 'salita' && f.sigla < 0 ? my - R * .03 : my;   // sad: the corners down
+        const mp = () => { c.beginPath(); c.moveTo(mx - w, my + cy); c.quadraticCurveTo(mx, top, mx + w, my + cy); c.quadraticCurveTo(mx + w * .8, my + h, mx, my + h * 1.05); c.quadraticCurveTo(mx - w * .8, my + h, mx - w, my + cy); c.closePath(); };
         mp(); fs(c, '#6b2330'); c.save(); mp(); c.clip(); c.fillStyle = '#fff'; c.fillRect(mx - w, my - R * .08, w * 2, R * .1); ell(c, mx, my + h, w * .55, h * .4); c.fillStyle = '#e46f7d'; c.fill(); c.restore(); mp(); fs(c, null, LW);
       }
       // brushing: a toothbrush handle out of the mouth's corner (sipilyo: its colour) and foam (bulaBibig 0..1)
@@ -1324,14 +1348,15 @@ export function tao(look = {}) {
     }
     // the new look's face: ring eyes (or dot eyes), short thick brows, blush, a small mouth, no nose
     function faceB(f, fx, hy, turn, t) {
-      const ey = hy + HR * .02, gap = HR * (DOT ? .3 : .32) * (1 - Math.abs(turn) * .3);
+      const GE = KIN && !DOT;                     // kinang's glossy eyes, set a little lower and closer
+      const ey = hy + HR * (GE ? .08 : .02), gap = HR * (DOT ? .3 : GE ? .3 : .32) * (1 - Math.abs(turn) * .3);
       const kind = f.mata || 'normal';
       const look = f.tingin || (kind === 'duda' ? [.6, 0] : kind === 'antok' ? [0, .45] : [0, 0]);   // duda: a side-eye; antok: heavy, looking down
       const blink = f.kurap ?? blinkAt(t, L.taas * 13);
       const eyesAt = side ? [fx + HR * .2] : [fx - gap, fx + gap].filter((x, i) => !(turn > .8 && i === 0) && !(turn < -.8 && i === 1));
-      const mx = side ? fx + HR * .34 : fx, my = hy + HR * .47;
+      const mx = side ? fx + HR * .34 : fx, my = hy + HR * (GE ? .52 : .47);
       // blush first, under the eyes (pisngi: false turns it off)
-      if ((f.pisngi ?? L.pisngi ?? true) && !DOT || (DOT && (f.pisngi || L.pisngi))) for (const [i, x] of eyesAt.entries()) { const o = side ? HR * .05 : (eyesAt.length === 2 ? (i ? 1 : -1) : 0) * HR * .07; ell(c, x + o, ey + HR * .37, HR * .17, HR * .095); c.fillStyle = 'rgba(240,112,138,.35)'; c.fill(); }
+      if ((f.pisngi ?? L.pisngi ?? true) && !DOT || (DOT && (f.pisngi || L.pisngi))) for (const [i, x] of eyesAt.entries()) { const o = side ? HR * .05 : (eyesAt.length === 2 ? (i ? 1 : -1) : 0) * HR * (GE ? .13 : .07); ell(c, x + o, ey + HR * (GE ? .31 : .37), HR * (GE ? .15 : .17), HR * (GE ? .085 : .095)); c.fillStyle = GE ? 'rgba(240,104,130,.45)' : 'rgba(240,112,138,.35)'; c.fill(); }
       if (old) {            // wrinkles: bags under the eyes, lines down the cheeks
         c.lineWidth = .0045; c.strokeStyle = 'rgba(90,60,70,.5)'; c.lineCap = 'round';
         for (const x of eyesAt) { c.beginPath(); c.arc(x, ey + HR * .1, HR * .2, .5, Math.PI - .5); c.stroke(); }
@@ -1351,7 +1376,7 @@ export function tao(look = {}) {
         const lidLine = (cx, cy, rx, ry) => {
           const sl = kind === 'galit' && !side ? (eyesAt.length === 2 ? (i ? -1 : 1) : (turn > 0 ? 1 : -1)) * ry * .5 : kind === 'galit' ? ry * .45 : 0, y0 = cy - ry + ry * 2 * lid;
           const yl = y0 - sl / 2, yr = y0 + sl / 2;
-          c.beginPath(); c.moveTo(cx - rx * 1.4, cy - ry * 1.5); c.lineTo(cx + rx * 1.4, cy - ry * 1.5); c.lineTo(cx + rx * 1.4, yr + sl * .15); c.lineTo(cx - rx * 1.4, yl - sl * .15); c.closePath(); c.fillStyle = FACE; c.fill();
+          c.beginPath(); c.moveTo(cx - rx * 1.4, cy - ry * 1.5); c.lineTo(cx + rx * 1.4, cy - ry * 1.5); c.lineTo(cx + rx * 1.4, yr + sl * .15); c.lineTo(cx - rx * 1.4, yl - sl * .15); c.closePath(); c.fillStyle = FACEC; c.fill();
           c.beginPath(); c.moveTo(cx - rx * 1.25, yl - sl * .125); c.lineTo(cx + rx * 1.25, yr + sl * .125); c.lineWidth = LW * 1.1; c.strokeStyle = INK; c.stroke();
         };
         if (DOT) {          // dot eyes: small solid ink dots; gulat: the dot shrinks and a white ring opens round it
@@ -1364,6 +1389,28 @@ export function tao(look = {}) {
           c.save(); c.beginPath(); c.moveTo(x - re * 1.5, yAt(x - re * 1.5)); c.lineTo(x + re * 1.5, yAt(x + re * 1.5)); c.lineTo(x + re * 1.5, ey + re * 2); c.lineTo(x - re * 1.5, ey + re * 2); c.closePath(); c.clip();
           ell(c, px, py, rx, ry); c.fillStyle = INK; c.fill(); c.restore();
           c.beginPath(); c.moveTo(x - re * .62, y0); c.lineTo(x + re * .62, y0 + sl); c.lineWidth = LW * 1.25; c.strokeStyle = INK; c.lineCap = 'round'; c.stroke();
+          continue;
+        }
+        if (GE) {           // kinang: a white eye, a brown iris filling most of it, a dark pupil, two catchlights, a heavy lash line
+          const big = kind === 'gulat' ? 1.12 : 1, rx = re * .92 * big, ry = re * big;
+          ell(c, x, ey, rx, ry); fs(c, '#ffffff');
+          c.save(); ell(c, x, ey, rx, ry); c.clip();
+          const ir = rx * (kind === 'gulat' ? .58 : .86), ix = x + (side ? .3 : look[0]) * rx * .3, iy = ey + look[1] * ry * .3 + ry * .06;
+          const g = c.createLinearGradient(0, iy - ir, 0, iy + ir); g.addColorStop(0, IRIS[0]); g.addColorStop(1, IRIS[1]);
+          ell(c, ix, iy, ir, ir * 1.04); c.fillStyle = g; c.fill();
+          ell(c, ix, iy + ir * .04, ir * .48, ir * .5); c.fillStyle = '#1b0e08'; c.fill();
+          c.fillStyle = '#ffffff'; ell(c, ix - ir * .34, iy - ir * .36, ir * .3, ir * .3); c.fill(); ell(c, ix + ir * .36, iy + ir * .34, ir * .13, ir * .13); c.fill();
+          if (lid) lidLine(x, ey, rx, ry);
+          c.restore();
+          ell(c, x, ey, rx, ry); fs(c, null, LW * .85);
+          if (!lid) {
+            c.beginPath(); c.ellipse(x, ey, rx, ry, 0, Math.PI * 1.1, Math.PI * 1.9); c.lineWidth = LW * 2; c.strokeStyle = INK; c.lineCap = 'round'; c.stroke();
+            if (FEM) {        // two lashes at the outer corner
+              const o = side ? -1 : eyesAt.length === 2 ? (i ? 1 : -1) : (turn > 0 ? -1 : 1);
+              c.beginPath(); c.moveTo(x + o * rx * .8, ey - ry * .58); c.lineTo(x + o * rx * 1.22, ey - ry * .92); c.moveTo(x + o * rx * .95, ey - ry * .28); c.lineTo(x + o * rx * 1.38, ey - ry * .46);
+              c.lineWidth = LW * 1.2; c.stroke();
+            }
+          }
           continue;
         }
         // ring eyes: a white circle, a black ring, a solid black pupil (no catchlight)
@@ -1383,10 +1430,10 @@ export function tao(look = {}) {
       const ka = (f.kilay ?? (kind === 'galit' ? -.45 : kind === 'gulat' ? .15 : 0)) * (DOT ? 1.35 : 1), up = (f.taasKilay || 0) + (kind === 'gulat' ? .5 : 0);
       for (const [i, x] of eyesAt.entries()) {
         const sdx = side ? 1 : (i === 0 && eyesAt.length === 2 ? -1 : (eyesAt.length === 2 ? 1 : (turn > 0 ? 1 : -1)));
-        const bl = HR * (DOT ? .2 : .15), by = ey - HR * (DOT ? .3 : .39) - up * HR * (DOT ? .17 : .12);
+        const bl = HR * (DOT ? .2 : GE ? .17 : .15), by = ey - HR * (DOT ? .3 : GE ? .41 : .39) - up * HR * (DOT ? .17 : .12);
         c.save(); c.translate(x, by); c.rotate(sdx * ka);
-        c.beginPath(); c.moveTo(-bl, HR * .025); c.quadraticCurveTo(0, -HR * .05, bl, HR * .025);
-        c.lineWidth = HR * (DOT ? .115 : .085); c.strokeStyle = old ? '#9a959b' : INK; c.lineCap = 'round'; c.stroke(); c.restore();
+        c.beginPath(); c.moveTo(-bl, HR * .025); c.quadraticCurveTo(0, -HR * (GE ? .07 : .05), bl, HR * .025);   // kinang: thin and arched
+        c.lineWidth = HR * (DOT ? .115 : GE ? .042 : .085); c.strokeStyle = old ? '#9a959b' : INK; c.lineCap = 'round'; c.stroke(); c.restore();
       }
       };
       if (L.salamin) { const r = HR * (DOT ? .25 : .32); for (const x of eyesAt) { ell(c, x, ey, r, r * .94); c.lineWidth = LW * .85; c.strokeStyle = '#3b3340'; c.stroke(); } if (eyesAt.length === 2) { c.beginPath(); c.moveTo(eyesAt[0] + r, ey); c.quadraticCurveTo(fx, ey - HR * .06, eyesAt[1] - r, ey); c.stroke(); } }

@@ -2,12 +2,19 @@
 
 Written into `engine/src/tauhan.js`. Same exports as before (`tao`, `LOOKS`, `POSES`, `lakad`, `takbo`, `ik`, `BALAT`, `BUHOK`, `bula`, `marka`), same `P` API (`set`, `punto`, `upoTaas`, `maxTilt`, `root.userData.harap`), same canvas layout (feet at `FOOT`, `siwang.js ulo()` still crops the head with its default `cy`).
 
-## Two looks: `estilo`
+## Three looks: `estilo`
 
-- **`'bilog'` (the default now)**: a big round warm-white face (`#f8f5ef` whatever `balat`) in a plum ink line that is heavier at the bottom right; no ears or nose; pink blush ovals; ring eyes (white, black ring, solid pupil, no catchlight); short thick rounded brows drawn over the fringe; a small mouth (open shapes dark red with a pink tongue); flat glossy hair (one lighter arc); thin stick limbs in the skin colour with a thin ink line, sleeves and trousers over them; round white hands; small dark rounded shoes or slippers. About 2.8 heads tall, a child 2.4. Old people get wrinkle lines and grey brows. `balat` still colours the arms and legs.
+- **`'kinang'` (the default since 2026-12-18)**, from a talking-cartoon reel the owner sent: everything of bilog below (body, clothes, hair, hats, props, poses, emote marks, bean bodies, dot eyes) with
+  - a bigger head: about 2.5 heads tall, a child 2.2 (`HR` .2 / .228), the shoulders lowered to sit under it (`SY` -.615 / -.555);
+  - the face, arms and round hands in the skin colour made 18% lighter (a cartoon skin; `balat` still sets it), small ears tucked under the head's ink line (none under `mahaba`, `gusot` or `bob` hair, nor under `belo`, `talukbong`, `sarado` or `helmet`);
+  - big glossy eyes: a white eye in a thin ink line, a brown iris (dark at the top, amber below) filling most of it, a dark pupil, a big catchlight up left and a small one down right, a heavy upper lash line; a woman or a girl (a dress, a skirt or long hair; `pilikmata: true | false` overrides) gets two lashes at each outer corner. `gulat` widens the eye and shrinks the iris; lids, blinks, `duda`, `antok`, `galit`, `masaya`, `pikit`, `itim`, `x` as in bilog;
+  - thin arched brows set higher, a stronger blush further out, a mouth set a little lower (`MS` .7).
+  - Talking mouths: `bibig: 'salita'` takes `patinig` ('a' wide, 'e' wider and flatter with the teeth, 'o' round, opening with `buka`) and `sigla` (< 0: the corners down, for sad talk); with a `patinig` and `buka` under .05 the lips are shut (`seryoso`, or `simangot` when sad). `bibig: 'kulot'` is a nervous wavy shut mouth. `src/bibig.js` sets all of these from the voice: `mukha: { ...bibig(T, line) }`.
+  - Checked: bilog and dati draw pixel for pixel as before (9920 cases of the lab's `compare`).
+- **`'bilog'`** (the default from 2026-12-16 to 12-17): a big round warm-white face (`#f8f5ef` whatever `balat`) in a plum ink line that is heavier at the bottom right; no ears or nose; pink blush ovals; ring eyes (white, black ring, solid pupil, no catchlight); short thick rounded brows drawn over the fringe; a small mouth (open shapes dark red with a pink tongue); flat glossy hair (one lighter arc); thin stick limbs in the skin colour with a thin ink line, sleeves and trousers over them; round white hands; small dark rounded shoes or slippers. About 2.8 heads tall, a child 2.4. Old people get wrinkle lines and grey brows. `balat` still colours the arms and legs.
 - **`'dati'`**: the first look, pixel-identical to the old module (checked on 480 look × pose × face × prop cases). Old reels that copy their own `tauhan.js` are untouched; to keep a new reel in the old look: `tao({ ...LOOKS.tindera, estilo: 'dati' })`.
 
-Everything below works in both looks unless it says bilog.
+Everything below works in every look unless it says bilog (bilog there means kinang too).
 
 ## New `tao()` options
 

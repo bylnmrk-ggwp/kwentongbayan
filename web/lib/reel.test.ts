@@ -245,10 +245,10 @@ test("the owner's own script is queued with its lines, marked as theirs, its len
   assert.equal('own_script' in queuedReel({ ...NEW, length: 'short' }), false, "a reel Claude writes leaves it to the database's false");
 });
 
-test('the voices read about 2.3 words a second in Tagalog and 2.6 in English, voice tags not counted', () => {
-  assert.deepEqual(WORDS_PER_SECOND, { tagalog: 2.3, english: 2.6 });
+test('the voices read about 2.8 words a second in Tagalog (the lively narrator) and 2.6 in English, voice tags not counted', () => {
+  assert.deepEqual(WORDS_PER_SECOND, { tagalog: 2.8, english: 2.6 });
   const lines = Array(10).fill('isa dalawa tatlo apat lima anim pito walo siyam sampu');     // 100 words
-  assert.equal(readSeconds(lines, 'tagalog'), 43);
+  assert.equal(readSeconds(lines, 'tagalog'), 36);
   assert.equal(readSeconds(lines, 'english'), 38);
   assert.equal(readSeconds(['[lola] Sino ’yan?'], 'tagalog'), 1);
   assert.equal(readSeconds([], 'tagalog'), 0);
@@ -259,13 +259,13 @@ test("an owner's script gets its length from its words plus a pause a line, roun
   const words = (each: number, lines = 1) => Array.from({ length: lines }, (_, i) =>
     Array.from({ length: each }, (_, j) => `w${i}${j}`).join(' '));
   assert.equal(scriptLength(words(10), 'tagalog'), '30s', 'never under 30 s');
-  assert.equal(scriptLength(words(7, 8), 'tagalog'), '30s', '56 words: 24.3 s of words and 3.2 s of pauses');
-  assert.equal(scriptLength(words(8, 8), 'tagalog'), '60s', '64 words: 27.8 s of words and 3.2 s of pauses is over 30');
-  assert.equal(scriptLength(words(8, 8), 'english'), '30s', 'English reads faster');
-  assert.equal(scriptLength(words(10, 40), 'tagalog'), '210s', '400 words: 174 s of words and 16 s of pauses');
-  assert.equal(scriptLength(words(10, 140), 'tagalog'), '690s', '1400 words, past 10 minutes, still in half minutes');
+  assert.equal(scriptLength(words(9, 8), 'tagalog'), '30s', '72 words: 25.7 s of words and 3.2 s of pauses');
+  assert.equal(scriptLength(words(10, 8), 'tagalog'), '60s', '80 words: 28.6 s of words and 3.2 s of pauses is over 30');
+  assert.equal(scriptLength(words(9, 8), 'english'), '60s', 'the Tagalog narrator reads faster than the English voice');
+  assert.equal(scriptLength(words(10, 40), 'tagalog'), '180s', '400 words: 143 s of words and 16 s of pauses');
+  assert.equal(scriptLength(words(10, 160), 'tagalog'), '660s', '1600 words, past 10 minutes, still in half minutes');
   assert.equal(scriptLength(['[lola] Sino ’yan?'], 'tagalog'), '30s');
-  for (const len of ['30s', '60s', '210s', '690s']) assert.equal(parseLength(len), len, `${len} is a length the database takes`);
+  for (const len of ['30s', '60s', '180s', '660s']) assert.equal(parseLength(len), len, `${len} is a length the database takes`);
   assert.equal(lengthOf('210s').label, '~3.5 minuto');
 });
 

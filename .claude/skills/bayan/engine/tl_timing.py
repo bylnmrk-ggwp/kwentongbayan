@@ -4,7 +4,8 @@
 # audio/lines.json holds each sentence's exact span in the take. Inside a sentence, the pauses in the
 # audio are matched to its commas, colons and question marks, and the words in each piece share its
 # time by syllable count (Tagalog is syllable-timed: one syllable per vowel).
-# Writes audio/vo.words.json (for captions.py) and src/words.js (WORDS with each word's line, and VO_END, for shots.js).
+# Writes audio/vo.words.json (for captions.py) and src/words.js (WORDS with each word's line, VO_END, and LAKAS: the voice's
+# loudness every 10 ms, so a talking mouth opens with the voice and shuts in its pauses: src/bibig.js).
 import functools, json, re, sys
 import numpy as np, soundfile as sf
 
@@ -83,7 +84,12 @@ for i, w in enumerate(words):
     del w['_end']
 words = [{'w': w['w'], 's': w['s'], 'e': w['e'], 'line': w['line']} for w in words]
 
-# audio/vo.words.json for captions.py, and src/words.js so shots can be timed from the words (shots.js: LS, WS)
+# the voice's loudness every 10 ms as a digit, 9 the take's loud part and 0 at 30 dB under it or quieter (bibig.js HOP)
+top = np.percentile(db, 98)
+lakas = ''.join(str(int(v)) for v in np.clip(np.round((db - (top - 30)) / 30 * 9), 0, 9))
+
+# audio/vo.words.json for captions.py, and src/words.js so shots can be timed from the words (shots.js: LS, WS) and
+# mouths can follow the voice (bibig.js)
 json.dump([{'w': w['w'], 's': w['s'], 'e': w['e']} for w in words], open('audio/vo.words.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
-open('src/words.js', 'w', encoding='utf-8').write('export const WORDS = ' + json.dumps(words, ensure_ascii=False) + ';\nexport const VO_END = ' + f'{dur:.3f}' + ';\n')
+open('src/words.js', 'w', encoding='utf-8').write('export const WORDS = ' + json.dumps(words, ensure_ascii=False) + ';\nexport const VO_END = ' + f'{dur:.3f}' + ";\nexport const LAKAS = '" + lakas + "';\n")
 print(f'{len(words)} words, voice ends at {dur:.2f} s: wrote audio/vo.words.json and src/words.js')
