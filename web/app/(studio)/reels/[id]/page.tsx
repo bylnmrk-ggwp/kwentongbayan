@@ -4,7 +4,7 @@ import { CalendarDays, Download, Folder as FolderIcon, PenLine, TriangleAlert } 
 import { createClient } from '@/lib/supabase/server';
 import { ENGINES, LANGUAGES, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
-import { PcStatus } from '@/components/PcStatus';
+import { PcStatus, readPcState } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { RenderProgress } from '@/components/RenderProgress';
 import { ScriptEditor } from '@/components/ScriptEditor';
@@ -54,13 +54,16 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const own = !!reel.own_script && Array.isArray(reel.script);
   // An owner's script is as long as its words take to read, whatever length the PC plans its time by.
   const length = own ? `mga ${readSeconds(reel.script!, reel.language)} segundo` : lengthOf(reel.length).label;
-  // Every step of the reel, numbered, with the one it is at (lib/reel.ts pipeline): at the top while it is being made,
-  // waits for the owner or has failed; under the video once it is done.
+  // Whether the PC is on, read once while it has work on this reel: said under the steps, and with it off they don't move.
+  const pc = working ? await readPcState(supabase) : null;
+  // Every step of the reel, numbered, with the one it is at (lib/reel.ts pipeline): at the top while it is being made or
+  // has failed; under the script while it waits for the owner's approval, so on a phone the approval comes first; under
+  // the video once it is done.
   const steps = (
-    <RenderProgress reel={reel}>
-      {working && (
+    <RenderProgress reel={reel} pcOnline={pc?.online}>
+      {pc && (
         <>
-          <PcStatus />
+          <PcStatus pc={pc} />
           <p className="text-xs text-cream/55">This page updates by itself.</p>
           <AutoRefresh every={reel.status === 'rendering' ? 5_000 : 10_000} />
         </>
@@ -76,7 +79,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           {' · '}{length}{' · '}{when.format(new Date(reel.created_at))}
         </p>
         <h1 className="text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
-          {reel.episode && <span className="mr-2 rounded-md bg-gold px-2 py-0.5 align-middle text-base text-night">EPISODE {reel.episode}</span>}
+          {reel.episode && <span className="mr-2 rounded-md border border-gold/60 px-2 py-0.5 align-middle text-base">EPISODE {reel.episode}</span>}
           {headline(reel).title}
         </h1>
         {own && (
@@ -97,12 +100,14 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
 
-      {reel.status !== 'done' && steps}
+      {reel.status !== 'done' && reel.status !== 'script_ready' && steps}
 
       {reel.status === 'script_ready' && reel.hooks && reel.script && (
         <ScriptEditor id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} engine={reel.engine}
           length={reel.length} language={reel.language} />
       )}
+
+      {reel.status === 'script_ready' && steps}
 
       {reel.status === 'done' && <Done reel={reel} />}
 
@@ -225,7 +230,7 @@ async function Done({ reel }: { reel: Reel }) {
             <ol className="space-y-2">
               {post.titles.map((t, i) => (
                 <li key={i} className="flex items-center justify-between gap-3 rounded-lg bg-night/60 p-3">
-                  <span className="min-w-0 wrap-anywhere"><span className="mr-2 text-cream/40">{i + 1}.</span>{t}</span>
+                  <span className="min-w-0 wrap-anywhere"><span className="mr-2 text-cream/55">{i + 1}.</span>{t}</span>
                   <CopyButton text={t} />
                 </li>
               ))}
@@ -278,7 +283,7 @@ async function PostingPace() {
     <p role={pace.warn ? 'alert' : undefined}
       className={`rounded-lg border p-3 text-sm ${pace.warn ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 text-cream/70'}`}>
       {pace.warn ? <TriangleAlert aria-hidden="true" className="icon mr-1.5" /> : <CalendarDays aria-hidden="true" className="icon mr-1.5" />}{pace.text}
-      {data && <span className="block text-xs text-cream/45">Ayon sa basa ng page, {time.format(new Date(data.taken_at))}.</span>}
+      {data && <span className="block text-xs text-cream/55">Ayon sa basa ng page, {time.format(new Date(data.taken_at))}.</span>}
     </p>
   );
 }

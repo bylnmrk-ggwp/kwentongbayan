@@ -216,11 +216,16 @@ Whatever you take from it, never copy it:
 }
 
 // What makes people watch a short to the end, for every reel. The owner's notes and feedback, and the story's facts,
-// come first.
-const HOLD = "Unless the owner's notes or feedback say otherwise, hold the viewer to the end: The first line stops the scroll within 2 seconds. Open a question early that only the ending answers. Build to a turn the story really has; never invent one. End on the lesson, or a line that leads back to the hook, that viewers want to answer in the comments.";
+// come first. A story told in episodes ends as the episode instructions say (a cliffhanger), so it doesn't get the
+// ending sentence.
+const HOLD = "Unless the owner's notes or feedback say otherwise, hold the viewer to the end: The first line stops the scroll within 2 seconds. Open a question early that only the ending answers. Build to a turn the story really has; never invent one.";
+const HOLD_END = ' End on the lesson, or a line that leads back to the hook, that viewers want to answer in the comments.';
 // A reel longer than most shorts loses viewers at every calm stretch, so it has to earn each extra second.
-const holdFor = reel => (isShort(reel) ? HOLD
-  : `${HOLD} This reel runs longer than most shorts, so it must earn every second: re-hook about every 15 seconds with a new question, danger or turn the story really has, never two calm lines in a row, and no padding or slow setup.`);
+const holdFor = reel => {
+  const hold = inEpisodes(reel) ? HOLD : `${HOLD}${HOLD_END}`;
+  return isShort(reel) ? hold
+    : `${hold} This reel runs longer than most shorts, so it must earn every second: re-hook about every 15 seconds with a new question, danger or turn the story really has, never two calm lines in a row, and no padding or slow setup.`;
+};
 
 // A story told in episodes. Episode 1 starts the story and stops at a real turn; each later one gets the scripts the
 // owner approved for the episodes before it (data, newest last) and picks up where the last one stopped. Only the last
@@ -361,7 +366,9 @@ const uriRule = reel => (inEpisodes(reel) && uriOf(reel) === 'misteryo'
   ? 'Uri: Misteryo. A mystery: hold one question open across the episodes; this episode follows the episode instructions above about where it ends.'
   : URI_RULES[uriOf(reel)]);
 const uriLines = reel => (uriOf(reel) ? `\n${uriRule(reel)}${isTagalog(reel) ? SPOKEN(reel) : ''}` : '');
-const uriPost = reel => (uriOf(reel) === 'paliwanag'
+// An owner's own script was never checked against sources (Claude doesn't look anything up for it), so its post kit
+// names none.
+const uriPost = reel => (uriOf(reel) === 'paliwanag' && !reel.own_script
   ? '\nThis is a true explainer: post.md (and the caption) say in one line where the facts come from (the sources the script was checked against).'
   : '');
 

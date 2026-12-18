@@ -675,3 +675,26 @@ test('a story told in episodes keeps its Uri but no ending that ties back to the
   assert.doesNotMatch(m, /answer it only there/);
   assert.match(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'misteryo' }, 'd.json'), /answer it only there/);
 });
+
+const HOLD_END = 'End on the lesson, or a line that leads back to the hook, that viewers want to answer in the comments.';
+
+test("a story told in episodes isn't told to end on the lesson or back at the hook; a single story still is", () => {
+  const earlier = [{ episode: 1, title: 'T', script: ['Isa.'] }];
+  for (const uri of [undefined, ...Object.keys(URI_LINE)]) {
+    for (const [extra, length] of [[{ series: ID, episode: 1 }, 'short'], [{ series: 'x', episode: 2, title: 'T' }, '90s']]) {
+      const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri, length, ...extra }, 'd.json', null, [], earlier);
+      assert.ok(!p.includes(HOLD_END), `${uri} episode ${extra.episode}`);
+      assert.match(p, /hold the viewer to the end: The first line stops the scroll within 2 seconds\. Open a question early that only the ending answers\. Build to a turn the story really has; never invent one\./);
+      assert.match(p, /left open \(a cliffhanger\)/);
+    }
+  }
+  assert.ok(scriptPrompt({ ...URI_BASE, language: 'tagalog' }, 'd.json').includes(`never invent one. ${HOLD_END}`));
+  assert.ok(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'misteryo', length: '90s' }, 'd.json').includes(`never invent one. ${HOLD_END} This reel runs longer`));
+});
+
+test("an owner's own script gets no line about where the facts come from: nobody checked the owner's facts", () => {
+  const own = { ...URI_BASE, language: 'tagalog', uri: 'paliwanag', own_script: true, script: OWN_CLEAN };
+  assert.doesNotMatch(renderPrompt(own, 'reels/s'), /where the facts come from|true explainer/);
+  assert.match(renderPrompt({ ...own, own_script: false }, 'reels/s'), /where the facts come from/);
+  assert.match(renderPrompt({ ...own, own_script: undefined }, 'reels/s'), /where the facts come from/);
+});

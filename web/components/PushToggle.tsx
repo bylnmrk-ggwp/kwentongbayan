@@ -111,7 +111,7 @@ export function PushToggle({ pushKey, pcOnline }: { pushKey: string | null; pcOn
         </div>
       )}
       <Message note={note} />
-      {view === 'on' && <p className="text-xs text-cream/45">Bawat phone o browser ay ino-on nang hiwalay.</p>}
+      {view === 'on' && <p className="text-xs text-cream/55">Bawat phone o browser ay ino-on nang hiwalay.</p>}
     </section>
   );
 }

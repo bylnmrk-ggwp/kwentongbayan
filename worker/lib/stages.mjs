@@ -40,6 +40,7 @@ const save = (deps, id, fields) => retrying(deps, () => deps.store.update(id, fi
 
 // Saves the step a video has reached, for the website's progress bar: in order, one try each, errors only logged, so
 // progress never holds up or fails a render. done() waits for the saves already sent, so none lands after the result.
+// `at` is the last step reached (null before the video starts).
 function progress(deps, id) {
   let chain = Promise.resolve(), at = null;
   const mark = step => {
@@ -48,7 +49,7 @@ function progress(deps, id) {
       try { deps.log?.('progress:', e?.message ?? String(e)); } catch { /* a log that can't be written must not stop the video */ }
     });
   };
-  return { mark, reach: step => { if (later(at, step)) mark(step); }, done: () => chain };
+  return { mark, reach: step => { if (later(at, step)) mark(step); }, done: () => chain, get at() { return at; } };
 }
 
 const failure = (e, output) => (output ? `${e.message}\n\n--- last output from Claude ---\n${output.slice(-2000)}` : e.message);
@@ -160,10 +161,17 @@ async function readyOwnScript(reel, slug, rel, deps, run) {
 export async function runRenderStage(reel, deps) {
   const { store, claude, media, root } = deps;
   const steps = progress(deps, reel.id);
-  let output = '';
+  let output = '', dir = null;
+  // The step a failed video stopped on: the last one saved, or what the folder shows now if that is further (the folder
+  // is read only every 10 s while Claude works). None if the video never started.
+  const stoppedAt = () => {
+    const shown = steps.at && dir ? renderStep(dir, reel.slug) : null;
+    return later(steps.at, shown) ? shown : steps.at;
+  };
   try {
     if (!reel.slug || !SLUG.test(reel.slug) || !Array.isArray(reel.script)) throw new Error('render: this reel has no approved script');
-    const rel = `reels/${reel.slug}`, dir = join(root, rel);
+    const rel = `reels/${reel.slug}`;
+    dir = join(root, rel);
     rmSync(dir, { recursive: true, force: true });     // a retry starts from a clean folder
     steps.mark('voice');
     const watch = setInterval(() => steps.reach(renderStep(dir, reel.slug)), deps.progressMs ?? 10_000);
@@ -203,12 +211,14 @@ export async function runRenderStage(reel, deps) {
     const now = new Date().toISOString();
     // Feedback is done with once the video that answers it is made (an owner's script keeps it until then). The video
     // is a fresh drop in the cloud: not downloaded yet.
-    await save(deps, reel.id, { status: 'done', step: null, duration: seconds, post, error: null, feedback: null,
+    await save(deps, reel.id, { status: 'done', step: null, failed_step: null, duration: seconds, post, error: null, feedback: null,
       downloaded_at: null, restore_requested_at: null, uploaded_at: put.ok ? now : null, video_removed_at: put.ok ? null : now,
       restore_error: put.ok ? null : put.why, ...(pcFile && { pc_file: pcFile }) });
   } catch (e) {
     await steps.done();
-    await save(deps, reel.id, { status: 'failed', step: null, error: failure(e, output) });
+    // step is cleared with the failure (and the database clears its times), so the step it stopped on is kept in
+    // failed_step for the reel page (web/lib/reel.ts failedStep).
+    await save(deps, reel.id, { status: 'failed', step: null, failed_step: stoppedAt(), error: failure(e, output) });
   }
 }
 

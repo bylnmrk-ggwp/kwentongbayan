@@ -69,7 +69,8 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
     );
   }
   const seconds = read?.lines ? readSeconds(read.lines, lang) : 0;
-  const making = own ? (read?.lines ? makingMinutes(scriptLength(read.lines, lang)) : null) : makingMinutes(length || 'short');
+  // The making time of what is chosen; none while it isn't a length yet (Iba open with no minutes, a script not readable).
+  const making = own ? (read?.lines ? makingMinutes(scriptLength(read.lines, lang)) : null) : length ? makingMinutes(length) : null;
   const steps = [
     { icon: Lightbulb, title: <>Sabihin ang <span className="text-gold">idea</span></>,
       note: own ? 'Ang sarili mong script, nasa Iba pang ayos. Opsyonal na ang topic.'
@@ -101,15 +102,36 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-cream/60 hover:bg-white/10 hover:text-gold"><X aria-hidden="true" className="size-5" /></button>
         </div>
 
-        <div>
-          <div className="flex flex-wrap gap-4">
-            <div className="min-w-0 grow basis-64">
+        {/* The topic's hints sit right under it. On a wide card the Uri tray sits beside the topic, and the hints go under
+            both; on a phone (a narrow card) the tray comes after the hints. */}
+        <div className="@container">
+          <div className="grid gap-x-4 @3xl:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="min-w-0">
               <label htmlFor="topic" className="label">Topic o prompt{own && ' (opsyonal)'}</label>
               <input id="topic" name="topic" required={!own} maxLength={300} className="field" defaultValue={v?.topic}
                 placeholder={own ? 'Pangalan ng kwento, hal. Ang Walis sa Gabi' : 'Gumawa ka ng nakakatakot na alamat na pang-1M views'}
                 aria-describedby={own ? 'topic-own-hint' : 'topic-hint topic-link-hint'} />
             </div>
-            <fieldset className="min-w-0" aria-describedby="notes-hint">
+            <div className="@3xl:col-span-2 @3xl:row-start-2">
+              {own ? (
+                <p id="topic-own-hint" className="mt-2 text-xs text-cream/60">
+                  Kung wala, ang unang linya ng script mo ang magiging pangalan nito hanggang mapangalanan ni Claude ang kwento.
+                </p>
+              ) : (
+                <>
+                  <p id="topic-hint" className="mt-2 text-xs text-cream/60">
+                    Isang tiyak na kwento (hal. “Alamat ng Pinya”), o prompt lang at si Claude na ang pipili ng kwento at istilo,
+                    iba sa mga nagawa mo na. Makikita mo ang napili niya kasama ng script bago mo i-approve.
+                  </p>
+                  <p id="topic-link-hint" className="mt-1.5 text-xs text-cream/60">
+                    May video kang gustong gawan ng sariling bersyon? Isama ang link, hal. “gayahin mo ang kwentong ito https://… pero
+                    ibang tauhan”. Pakikinggan ito ng PC mo at isusulat muli ang kwento na may bagong tauhan at sariling linya.
+                    Dapat public ang video.
+                  </p>
+                </>
+              )}
+            </div>
+            <fieldset className="mt-4 min-w-0 @3xl:col-start-2 @3xl:row-start-1 @3xl:mt-0" aria-describedby="notes-hint">
               <legend className="label">Uri ng kwento <span className="font-normal text-cream/60">(opsyonal)</span></legend>
               <div className="seg">
                 {URI.map(u => (
@@ -123,23 +145,6 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
               </div>
             </fieldset>
           </div>
-          {own ? (
-            <p id="topic-own-hint" className="mt-2 text-xs text-cream/60">
-              Kung wala, ang unang linya ng script mo ang magiging pangalan nito hanggang mapangalanan ni Claude ang kwento.
-            </p>
-          ) : (
-            <>
-              <p id="topic-hint" className="mt-2 text-xs text-cream/60">
-                Isang tiyak na kwento (hal. “Alamat ng Pinya”), o prompt lang at si Claude na ang pipili ng kwento at istilo,
-                iba sa mga nagawa mo na. Makikita mo ang napili niya kasama ng script bago mo i-approve.
-              </p>
-              <p id="topic-link-hint" className="mt-1.5 text-xs text-cream/60">
-                May video kang gustong gawan ng sariling bersyon? Isama ang link, hal. “gayahin mo ang kwentong ito https://… pero
-                ibang tauhan”. Pakikinggan ito ng PC mo at isusulat muli ang kwento na may bagong tauhan at sariling linya.
-                Dapat public ang video.
-              </p>
-            </>
-          )}
         </div>
 
         <div>
@@ -151,7 +156,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
             aria-describedby="notes-hint" />
           <p id="notes-hint" className="mt-1.5 text-xs text-cream/60" aria-live="polite">
             {own ? 'Para sa mga larawan at sa video; hindi nito babaguhin ang script mo.'
-              : chosen ? chosen.hint
+              : chosen ? `${chosen.hint} I-tap ulit ang ${chosen.label} para si Claude ang huhusga.`
               : 'Kung walang napiling uri, si Claude ang huhusga mula sa topic mo.'}
           </p>
         </div>
@@ -259,7 +264,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
         <div className="space-y-2">
           <button type="submit" disabled={pending} className="btn-gold w-full py-3 text-base">
             <Sparkles aria-hidden="true" className="size-4 shrink-0" />
-            {pending ? 'Ipinapadala…' : own ? 'Gawin ang video mula sa script ko' : 'Isulat ang kwento'}
+            {pending ? 'Ipinapadala…' : own ? 'Gawing video ang script ko' : 'Isulat ang kwento'}
           </button>
           {own && (
             <p className="text-xs text-cream/60">
@@ -276,7 +281,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
             <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border border-white/15 text-xs font-semibold text-cream/80">{i + 1}</span>
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-sm font-semibold">
-                <s.icon aria-hidden="true" className="size-4 shrink-0 text-gold" /><span>{s.title}</span>
+                <s.icon aria-hidden="true" className="size-4 shrink-0 text-cream/70" /><span>{s.title}</span>
               </p>
               <p className="mt-1 text-xs text-cream/60">{s.note}</p>
             </div>

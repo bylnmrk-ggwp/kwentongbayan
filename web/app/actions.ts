@@ -177,11 +177,12 @@ export async function requestChanges(id: string, feedback: string): Promise<Form
   return null;
 }
 
+// A reel tried again no longer shows where it stopped (failed_step): the PC starts it again from retryStatus.
 export async function retryReel(id: string): Promise<FormState> {
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels').select('script,feedback,own_script,hook_index').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
-  const { data, error } = await supabase.from('reels').update({ status: retryStatus(reel), error: null })
+  const { data, error } = await supabase.from('reels').update({ status: retryStatus(reel), error: null, failed_step: null })
     .eq('id', id).eq('status', 'failed').select('id');
   if (error) return { error: error.message };
   if (!data.length) return { error: 'This reel is not failed any more. Reload the page.' };

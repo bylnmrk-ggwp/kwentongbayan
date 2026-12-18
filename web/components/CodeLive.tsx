@@ -108,7 +108,7 @@ function Message({ run, steps, images, now, spinner }: {
           <span aria-hidden="true" className="inline-block w-4">{spinner}</span>
           {run.stop_requested_at ? 'Inihihinto…' : `${(run.activity ?? 'Nag-iisip').replace(/…$/, '')}…`}
           {now > 0 && run.started_at && (
-            <span className="text-cream/45"> ({elapsed(now - Date.parse(run.started_at))} · Ihinto para tumigil)</span>
+            <span className="text-cream/55"> ({elapsed(now - Date.parse(run.started_at))} · Ihinto para tumigil)</span>
           )}
         </p>
       )}
@@ -129,7 +129,7 @@ function Message({ run, steps, images, now, spinner }: {
             ))}
           </div>
         )}
-        <p className="mt-1 text-right text-xs text-cream/45">{when.format(new Date(run.created_at))}</p>
+        <p className="mt-1 text-right text-xs text-cream/55">{when.format(new Date(run.created_at))}</p>
       </div>
 
       {(shown.length > 0 || working) && (

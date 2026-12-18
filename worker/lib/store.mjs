@@ -24,11 +24,12 @@ export function supabaseStore(db, { owner } = {}) {
     },
 
     // Takes the oldest reel in one of the `from` states. The update only matches while the reel is still in one of
-    // those states, so two takers (or a double tap on the website) can never both get it.
+    // those states, so two takers (or a double tap on the website) can never both get it. A reel taken again starts
+    // with no failed step (the one an earlier video stopped on, see stages.mjs runRenderStage).
     async claim(from, to) {
       const next = must(await reels().select('id').eq('owner', owner).in('status', from).order('created_at').limit(1), 'claim');
       if (!next.length) return null;
-      const rows = must(await reels().update({ status: to }).eq('id', next[0].id).eq('owner', owner).in('status', from).select(), 'claim');
+      const rows = must(await reels().update({ status: to, failed_step: null }).eq('id', next[0].id).eq('owner', owner).in('status', from).select(), 'claim');
       return rows[0] ?? null;
     },
 
@@ -38,8 +39,9 @@ export function supabaseStore(db, { owner } = {}) {
 
     // After a crash or a restart, work that was in progress goes back in line.
     async recover() {
-      const a = must(await reels().update({ status: 'queued', step: null }).eq('owner', owner).eq('status', 'scripting').select('id'), 'recover');
-      const b = must(await reels().update({ status: 'approved', step: null }).eq('owner', owner).eq('status', 'rendering').select('id'), 'recover');
+      const back = { step: null, failed_step: null };
+      const a = must(await reels().update({ status: 'queued', ...back }).eq('owner', owner).eq('status', 'scripting').select('id'), 'recover');
+      const b = must(await reels().update({ status: 'approved', ...back }).eq('owner', owner).eq('status', 'rendering').select('id'), 'recover');
       return a.length + b.length;
     },
 

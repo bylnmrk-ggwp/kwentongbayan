@@ -24,12 +24,12 @@ function Bar({ percent, label, className }: { percent: number; label: string; cl
 }
 
 // A check when done, a spinner round the number while the PC works on it (a still gold ring when it is the owner's
-// turn), the number in a ring next, a cross where it stopped.
-function Mark({ row }: { row: PipelineRow }) {
+// turn, or the PC is off), the number in a ring next, a cross where it stopped.
+function Mark({ row, still }: { row: PipelineRow; still: boolean }) {
   const base = 'relative grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums';
   if (row.state === 'done') return <span className={`${base} bg-gold/15 text-gold`}><Check aria-hidden="true" className="size-4" strokeWidth={3} /></span>;
   if (row.state === 'failed') return <span className={`${base} bg-banig/40 text-[#f0a49b]`}><X aria-hidden="true" className="size-4" strokeWidth={3} /></span>;
-  if (row.state === 'now' && row.badge === 'Ikaw') return <span className={`${base} border-2 border-gold text-gold`}>{row.n}</span>;
+  if (row.state === 'now' && (row.badge === 'Ikaw' || still)) return <span className={`${base} border-2 border-gold text-gold`}>{row.n}</span>;
   if (row.state === 'now') {
     return (
       <span className={`${base} text-gold`}>
@@ -47,9 +47,10 @@ const time = (row: PipelineRow) =>
     : row.ago !== null ? (row.ago === 0 ? 'kasisimula' : `${row.ago} min na`) : null;
 
 // The reel page: every step of making the reel, numbered, from the script to the upload. `children` goes under the
-// steps (whether the PC is on, while it works).
-export function RenderProgress({ reel, children }: { reel: Reel; children?: ReactNode }) {
+// steps (whether the PC is on, while it works). With the PC off (pcOnline false) nothing moves: the reel only waits.
+export function RenderProgress({ reel, pcOnline, children }: { reel: Reel; pcOnline?: boolean; children?: ReactNode }) {
   const p = pipeline(reel, now());
+  const off = pcOnline === false;
   return (
     <section aria-labelledby="mga-hakbang" className="card space-y-4">
       <div className="flex items-center justify-between gap-3">
@@ -62,7 +63,9 @@ export function RenderProgress({ reel, children }: { reel: Reel; children?: Reac
       <Bar percent={p.percent} label="Paggawa ng reel" className="h-1" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${TONE[reel.status] ?? 'border-white/10 bg-white/5 text-cream/85'}`}>
-          {!TONE[reel.status] && <span aria-hidden="true" className="size-1.5 rounded-full bg-gold motion-safe:animate-pulse" />}
+          {!TONE[reel.status] && (
+            <span aria-hidden="true" className={`size-1.5 rounded-full ${off ? 'bg-cream/50' : 'bg-gold motion-safe:animate-pulse'}`} />
+          )}
           {p.status}
         </p>
         {p.minutesLeft !== null && <p className="text-sm text-cream/70">mga {p.minutesLeft} minuto pa</p>}
@@ -71,7 +74,7 @@ export function RenderProgress({ reel, children }: { reel: Reel; children?: Reac
         {p.rows.map(row => (
           <li key={row.n} className={`flex items-start gap-3 rounded-xl px-2.5 py-2 ${
             row.state === 'now' ? 'bg-white/[0.04] ring-1 ring-gold/30' : row.state === 'failed' ? 'bg-banig/10 ring-1 ring-banig/60' : ''}`}>
-            <Mark row={row} />
+            <Mark row={row} still={off} />
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className={`font-semibold ${row.state === 'next' ? 'text-cream/60' : 'text-cream'}`}>

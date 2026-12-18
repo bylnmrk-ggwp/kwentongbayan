@@ -29,6 +29,7 @@ export type Reel = {
   error: string | null;
   step: Step | null;                                   // how far the video has got, while it is being made
   step_times: Partial<Record<Step, string>> | null;    // when each step started, stamped by the database
+  failed_step: Step | null;                            // the step a failed video stopped on; none on reels from before
   length: Length;                                      // how long the reel runs, picked on the website
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
@@ -403,11 +404,12 @@ export type Pipeline = {
   status: string;
   rows: PipelineRow[];
 };
-type Row = { label: string; note: string; badge: Badge };
+// `done` is what a row says once it is done, where its note says what to do or what is going on.
+type Row = { label: string; note: string; done?: string; badge: Badge };
 const SCRIPT_ROWS: Record<'claude' | 'own', [Row, Row]> = {
   claude: [
     { label: 'Script isinulat', note: 'Ang kwento, tatlong hook at ang script', badge: 'Auto' },
-    { label: 'Inaprubahan mo', note: 'Basahin, ayusin kung gusto mo, at i-approve', badge: 'Ikaw' },
+    { label: 'Inaprubahan mo', note: 'Basahin, ayusin kung gusto mo, at i-approve', done: 'Pinili mo ang hook at ang script', badge: 'Ikaw' },
   ],
   own: [
     { label: 'Isinulat mo ang script', note: 'Gagamitin nang buo, walang babaguhin', badge: 'Ikaw' },
@@ -416,8 +418,8 @@ const SCRIPT_ROWS: Record<'claude' | 'own', [Row, Row]> = {
 };
 const VIDEO_ROWS: Record<Step, Row> = {
   voice: { label: 'Boses', note: 'Ang narrator at ang boses ng mga tauhan', badge: 'Auto' },
-  animation: { label: 'Mga eksena', note: 'Gumagalaw ang mga tauhan at ang lugar', badge: 'Auto' },
-  frames: { label: 'Video', note: 'Iginuguhit ang bawat frame', badge: 'Auto' },
+  animation: { label: 'Mga eksena', note: 'Gumagalaw ang mga tauhan at ang lugar', done: 'Pinagalaw ang mga tauhan at ang lugar', badge: 'Auto' },
+  frames: { label: 'Video', note: 'Iginuguhit ang bawat frame', done: 'Iginuhit ang bawat frame', badge: 'Auto' },
   post: { label: 'Pamagat at caption', note: 'Mga pamagat, caption, hashtag at thumbnail', badge: 'Auto' },
   upload: { label: 'Na-upload', note: 'May logo na, handang i-download at i-share', badge: 'Auto' },
 };
@@ -429,22 +431,29 @@ const PIPELINE_STATUS: Record<Exclude<Status, 'scripting' | 'revise' | 'failed'>
   done: 'Tapos na',
 };
 const SCRIPT_TIME = ' · mga 2–5 minuto';
+const LINK_TIME = ' (isa o dalawa pa kung may link)';     // the first time the PC listens to a video link
 const FAILED_NOTE = 'Dito huminto; nasa ibaba kung bakit';
 
-// A failed video loses its step: the worker clears it with the failure (worker/lib/stages.mjs runRenderStage), and the
-// database the step's times with it. Where the worker's message names the step, the row is marked from it; any other
-// failure (Claude stopped or ran out of time, somewhere in the voice, scenes, video or post) marks none, rather than a
-// guess. A step the reel still has is used as it is.
-const FAILED_STEP: [RegExp, Step][] = [
-  [/^render: no video /, 'frames'],                                  // Claude ended without the video
-  [/^(render: no post kit |post: )/, 'post'],                        // or without a post kit the worker can use
+// The step a failed video stopped on. The worker clears step with the failure (and the database the step's times), so
+// it keeps the step in failed_step (worker/lib/stages.mjs runRenderStage). A reel that failed before that has only its
+// message: where the message names the step, the row is marked from it. "No video" doesn't (the video could have stopped
+// at the voice, the scenes or the frames), nor does Claude stopping or running out of time, so those mark none rather
+// than a guess. The worker's wording these read is checked in lib/reel.test.ts.
+const FAILED_STEP: [RegExp, Step | null][] = [
+  [/^render: no video at /, null],                                   // Claude ended without the video
+  [/^(render: no post kit at |post: )/, 'post'],                     // or without a post kit the worker can use
   [/^(upload |could not read the length |Command failed: )/, 'upload'],   // the logo, cover and upload (lib/media.mjs, lib/store.mjs)
 ];
-const failedStep = (r: Pick<Reel, 'step' | 'error'>): Step | null =>
-  r.step ?? FAILED_STEP.find(([re]) => re.test(r.error ?? ''))?.[1] ?? null;
+export const failedStep = (r: Pick<Reel, 'step' | 'error'> & Partial<Pick<Reel, 'failed_step'>>): Step | null =>
+  r.failed_step ?? r.step ?? FAILED_STEP.find(([re]) => re.test(r.error ?? ''))?.[1] ?? null;
 
 type PipelineReel = Pick<Reel, 'status' | 'step' | 'step_times' | 'length' | 'script' | 'feedback' | 'error'> &
-  Partial<Pick<Reel, 'own_script' | 'hook_index'>>;
+  Partial<Pick<Reel, 'own_script' | 'hook_index' | 'failed_step'>>;
+
+// Whether a failed reel stopped in the video rather than the script: the worker kept the step the video stopped on, or
+// the retry goes to the video. An owner's script with feedback is readied again on a retry, but if its video is what
+// failed, failed_step says so.
+const videoFailed = (r: PipelineReel) => !!r.failed_step || retryStatus(r) === 'approved';
 
 // The status pill: the script being written (a rewrite with the owner's notes, or their own script readied), and which
 // part a failed reel stopped in.
@@ -454,21 +463,21 @@ function pipelineStatus(r: PipelineReel): string {
       const own = !!r.own_script, again = !!r.feedback?.trim();
       return `${own ? 'Inihahanda' : 'Isinusulat'}${again ? ' ulit' : ''} ang script${own ? ' mo' : ''}`;
     }
-    case 'failed': return `Hindi natapos ang ${retryStatus(r) === 'approved' ? 'video' : 'script'}`;
+    case 'failed': return `Hindi natapos ang ${videoFailed(r) ? 'video' : 'script'}`;
     default: return PIPELINE_STATUS[r.status];
   }
 }
 
 export function pipeline(r: PipelineReel, now: number): Pipeline {
   const own = !!r.own_script;
-  const rows: PipelineRow[] = [...SCRIPT_ROWS[own ? 'own' : 'claude'], ...STEPS.map(s => VIDEO_ROWS[s.value])]
-    .map((row, i) => ({ ...row, n: i + 1, state: 'next', took: null, ago: null }));
+  const defs = [...SCRIPT_ROWS[own ? 'own' : 'claude'], ...STEPS.map(s => VIDEO_ROWS[s.value])];
+  const rows: PipelineRow[] = defs.map(({ label, note, badge }, i) => ({ n: i + 1, label, note, badge, state: 'next', took: null, ago: null }));
   const total = rows.length;
   const script = own ? 1 : 0;                    // the row where the PC writes, or readies, the script
   const again = !!r.feedback?.trim();              // a rewrite with the owner's notes
-  // Every row before `upto` is done; `upto` itself is now or failed, with its note for that moment.
+  // Every row before `upto` is done, saying so; `upto` itself is now or failed, with its note for that moment.
   const mark = (upto: number, state?: 'now' | 'failed', note?: string) => {
-    rows.forEach((row, i) => { if (i < upto) row.state = 'done'; });
+    rows.forEach((row, i) => { if (i < upto) Object.assign(row, { state: 'done', note: defs[i].done ?? defs[i].note }); });
     if (state) Object.assign(rows[upto], { state, ...(note && { note }) });
   };
   let share = 0, minutesLeft: number | null = null;
@@ -477,8 +486,8 @@ export function pipeline(r: PipelineReel, now: number): Pipeline {
   else if (r.status === 'scripting' || r.status === 'revise') {
     mark(script, 'now', again
       ? `${own ? 'Inihahanda ulit ayon sa feedback mo' : 'Isinusulat ulit ayon sa notes mo'}${SCRIPT_TIME}`
-      : `${rows[script].note}${SCRIPT_TIME}`);
-  } else if (r.status === 'script_ready') mark(1, 'now', 'Basahin ang script sa ibaba at i-approve');
+      : `${rows[script].note}${SCRIPT_TIME}${own ? '' : LINK_TIME}`);
+  } else if (r.status === 'script_ready') mark(1, 'now', 'Basahin ang script sa itaas at i-approve');
   else if (r.status === 'approved') mark(2, 'now', 'Magsisimula pag libre na ang PC mo');
   else if (r.status === 'rendering') {
     const video = renderProgress(r.step, r.step_times, now, r.length);
@@ -486,7 +495,7 @@ export function pipeline(r: PipelineReel, now: number): Pipeline {
     video.steps.forEach((s, i) => Object.assign(rows[2 + i], { took: s.took, ago: s.ago }));
     ({ share, minutesLeft } = video);
   } else if (r.status === 'done') mark(total);
-  else if (retryStatus(r) !== 'approved') mark(script, 'failed', FAILED_NOTE);
+  else if (!videoFailed(r)) mark(script, 'failed', FAILED_NOTE);
   else {
     const step = failedStep(r);
     if (step) mark(2 + STEPS.findIndex(s => s.value === step), 'failed', FAILED_NOTE);

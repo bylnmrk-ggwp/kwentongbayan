@@ -48,7 +48,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
         </div>
         {lines.map((line, i) => (
           <div key={i} className="flex gap-3">
-            <span className="w-6 pt-2 text-right text-xs text-cream/40">{i + 1}</span>
+            <span className="w-6 pt-2 text-right text-xs text-cream/55">{i + 1}</span>
             <textarea value={line} rows={2} aria-label={`Line ${i + 1}`}
               onChange={e => setLines(ls => ls.map((l, j) => (j === i ? e.target.value : l)))}
               className="field resize-y [field-sizing:content]" />

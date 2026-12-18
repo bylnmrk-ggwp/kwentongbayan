@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, LENGTH_CHIPS, lengthChip, type Step } from './reel.ts';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, failedStep, LENGTH_CHIPS, lengthChip, type Step } from './reel.ts';
 import { parseOwnScript } from './script.ts';
 
 test('estimateSeconds reads at 2.75 words a second in English and 3.3 in Tagalog (the worker tables), 2.9 at the slowest', () => {
@@ -374,7 +374,7 @@ test('a reel longer than 5 minutes gets lines, time and making time in proportio
 // The pipeline on a reel's page: the reel's real steps, numbered, from the script to the upload.
 type PipelineInput = Parameters<typeof pipeline>[0];
 const at = (o: Partial<PipelineInput>): PipelineInput => ({ status: 'queued', step: null, step_times: null, length: 'short',
-  script: null, feedback: null, error: null, own_script: false, hook_index: null, ...o });
+  script: null, feedback: null, error: null, own_script: false, hook_index: null, failed_step: null, ...o });
 const LINES = ['Isang linya.', 'Isa pa.'];
 const states = (p: ReturnType<typeof pipeline>) => p.rows.map(r => r.state);
 // The times a render stamps: each step two minutes after the one before, up to and including `upto`.
@@ -412,7 +412,7 @@ test("pipeline: a script waiting for approval has row 2 now, and it is the owner
   const p = pipeline(at({ status: 'script_ready', script: LINES, hook_index: 0 }), T);
   assert.deepEqual(states(p), ['done', 'now', 'next', 'next', 'next', 'next', 'next']);
   assert.equal(p.rows[1].badge, 'Ikaw');
-  assert.match(p.rows[1].note, /sa ibaba/, 'it points at the script under it');
+  assert.match(p.rows[1].note, /sa itaas/, 'it points at the script above it: on this page the steps come after the script');
   assert.deepEqual([p.done, p.percent, p.minutesLeft, p.status], [1, 14, null, 'Hinihintay ka']);
 });
 
@@ -477,7 +477,6 @@ test('pipeline: a script that failed, or a rewrite that failed, is marked failed
 test("pipeline: a failed video is marked on the step the worker's message names, the steps before it done", () => {
   const failed = (error: string, step: Step | null = null) =>
     states(pipeline(at({ status: 'failed', script: LINES, hook_index: 0, error, step }), T));
-  assert.deepEqual(failed('render: no video at reels/alamat/alamat.mp4'), ['done', 'done', 'done', 'done', 'failed', 'next', 'next']);
   assert.deepEqual(failed('post: need 3 titles'), ['done', 'done', 'done', 'done', 'done', 'failed', 'next']);
   assert.deepEqual(failed('post: reels/alamat/post.json is missing or is not valid JSON'), ['done', 'done', 'done', 'done', 'done', 'failed', 'next']);
   assert.deepEqual(failed('render: no post kit at reels/alamat/post.md'), ['done', 'done', 'done', 'done', 'done', 'failed', 'next']);
@@ -490,7 +489,7 @@ test("pipeline: a failed video is marked on the step the worker's message names,
 });
 
 test('pipeline: a failed video whose message names no step marks no row, rather than a guess; the status says it was the video', () => {
-  for (const error of ['Claude exited with code 124', 'Claude stopped: walang boses ang GPU']) {
+  for (const error of ['Claude exited with code 124', 'Claude stopped: walang boses ang GPU', 'render: no video at reels/alamat/alamat.mp4']) {
     const p = pipeline(at({ status: 'failed', script: LINES, hook_index: 0, error }), T);
     assert.deepEqual(states(p), ['done', 'done', 'next', 'next', 'next', 'next', 'next']);
     assert.deepEqual([p.done, p.status], [2, 'Hindi natapos ang video']);
@@ -542,4 +541,77 @@ test('the next episode keeps the story\'s Uri (selected and inserted)', () => {
   const next = actions.slice(actions.indexOf('export async function nextEpisode'), actions.indexOf('export async function approveReel'));
   assert.match(next, /select\('[^']*,uri'\)/);
   assert.match(next, /\.\.\.\(reel\.uri \? \{ uri: reel\.uri \} : \{\}\)/);
+});
+
+test('failedStep: the step the worker kept (failed_step) first, else the step the message names, else none', () => {
+  const r = (o: Partial<PipelineInput>) => at({ status: 'failed', script: LINES, hook_index: 0, ...o });
+  assert.equal(failedStep(r({ failed_step: 'animation', error: 'Claude exited with code 124' })), 'animation');
+  assert.equal(failedStep(r({ failed_step: 'voice', error: 'post: caption is empty' })), 'voice', 'what the worker kept beats the message');
+  // A reel that failed before the worker kept the step: its message, where it names one.
+  assert.equal(failedStep(r({ error: 'post: caption is empty' })), 'post');
+  assert.equal(failedStep(r({ error: 'render: no post kit at reels/alamat/post.md' })), 'post');
+  assert.equal(failedStep(r({ error: 'upload abc/reel.mp4: fetch failed' })), 'upload');
+  assert.equal(failedStep(r({ error: 'could not read the length of reels/alamat/alamat.mp4' })), 'upload');
+  // No video could have stopped at the voice, the scenes or the frames: no guess.
+  assert.equal(failedStep(r({ error: 'render: no video at reels/alamat/alamat.mp4' })), null);
+  assert.equal(failedStep(r({ error: 'Claude stopped: walang boses ang GPU' })), null);
+  assert.equal(failedStep(r({ error: null })), null);
+  assert.equal(failedStep({ step: null, error: 'post: caption is empty' }), 'post', 'a row read before the column existed');
+});
+
+test('pipeline: a failed video is marked on the step the worker kept, whatever the message says', () => {
+  for (const [step, row] of [['voice', 2], ['animation', 3], ['frames', 4], ['post', 5], ['upload', 6]] as const) {
+    const p = pipeline(at({ status: 'failed', script: LINES, hook_index: 0, failed_step: step, error: 'Claude exited with code 124' }), T);
+    assert.deepEqual(states(p), p.rows.map((_, i) => (i < row ? 'done' : i === row ? 'failed' : 'next')), step);
+    assert.deepEqual([p.done, p.status], [row, 'Hindi natapos ang video'], step);
+  }
+});
+
+test("pipeline: an owner's script with feedback whose video failed marks the video's row, not the readying", () => {
+  const own = { status: 'failed' as const, own_script: true, script: LINES, hook_index: 0, feedback: 'Mas madilim ang bahay' };
+  const video = pipeline(at({ ...own, failed_step: 'frames', error: 'Claude exited with code 1' }), T);
+  assert.deepEqual(states(video), ['done', 'done', 'done', 'done', 'failed', 'next', 'next']);
+  assert.equal(video.status, 'Hindi natapos ang video');
+  // Readying it again with the feedback is what failed: no step kept, so row 2.
+  const readying = pipeline(at({ ...own, error: 'draft: "title" must be text' }), T);
+  assert.deepEqual(states(readying), ['done', 'failed', 'next', 'next', 'next', 'next', 'next']);
+  assert.equal(readying.status, 'Hindi natapos ang script');
+});
+
+test('pipeline: a done row says what was done, not what to do', () => {
+  const ready = pipeline(at({ status: 'script_ready', script: LINES, hook_index: 0 }), T);
+  const approval = ready.rows[1].note;
+  for (const status of ['approved', 'rendering', 'done'] as const) {
+    const p = pipeline(at({ status, script: LINES, hook_index: 0, step: status === 'rendering' ? 'post' : null }), T);
+    assert.equal(p.rows[1].state, 'done', status);
+    assert.notEqual(p.rows[1].note, approval, `${status}: not "read it and approve it"`);
+    assert.doesNotMatch(p.rows[1].note, /^Basahin|i-approve$/, status);
+  }
+  const done = pipeline(at({ status: 'done', script: LINES, hook_index: 0 }), T);
+  const making = pipeline(at({ status: 'rendering', script: LINES, step: 'frames', step_times: stamped(2) }), T + 5 * m);
+  assert.notEqual(done.rows[4].note, making.rows[4].note, 'the video row: drawn, once it is done');
+  assert.equal(pipeline(at({ status: 'queued' }), T).rows[1].note, pipeline(at({ status: 'scripting' }), T).rows[1].note,
+    'a step still to come says what it will be');
+});
+
+test('pipeline: writing a script still says a video link adds a minute or two; a rewrite and an own script do not', () => {
+  assert.match(pipeline(at({ status: 'scripting' }), T).rows[0].note, /2–5 minuto.*isa o dalawa pa kung may link/);
+  assert.doesNotMatch(pipeline(at({ status: 'scripting', script: LINES, feedback: 'Mas maikli' }), T).rows[0].note, /link/);
+  assert.doesNotMatch(pipeline(at({ status: 'scripting', own_script: true, script: LINES }), T).rows[1].note, /link/);
+});
+
+test("the worker's error messages still start the way failedStep reads them", () => {
+  const worker = ['stages.mjs', 'reel.mjs', 'media.mjs', 'store.mjs']
+    .map(f => readFileSync(new URL(`../../worker/lib/${f}`, import.meta.url), 'utf8')).join('\n');
+  // Each starts a string the worker makes its error from (upload's through store.mjs must(): "upload <path>: <reason>").
+  for (const prefix of ['render: no video at ', 'render: no post kit at ', 'post: ', 'upload ', 'could not read the length ']) {
+    assert.ok(worker.includes(`\`${prefix}`) || worker.includes(`'${prefix}`), `the worker still makes "${prefix}…"`);
+  }
+  assert.match(worker, /failed_step: /, 'and the worker keeps the step');
+});
+
+test('trying a failed reel again clears the step it stopped on', () => {
+  const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
+  const retry = actions.slice(actions.indexOf('export async function retryReel'), actions.indexOf('const BUSY'));
+  assert.match(retry, /\.update\(\{ status: retryStatus\(reel\), error: null, failed_step: null \}\)/);
 });

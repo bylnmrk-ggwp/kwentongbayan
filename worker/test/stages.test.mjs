@@ -203,6 +203,59 @@ test('render stage: a failed render clears the step', async () => {
   assert.equal(steps.at(-1), null);
 });
 
+// The step a failed video stopped on stays in failed_step for the website, though step itself is cleared: the last
+// step saved, or what the folder shows when the render ends, if that is further (the folder is read only every 10 s).
+const failedAt = async (claudeRun, { media = fakeMedia(), upload } = {}) => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  if (upload) store.upload = upload;
+  await runRenderStage(store.rows[0], { store, claude: claudeRun, media, root, retryMs: [0, 0, 0] });
+  return store.rows[0];
+};
+const renderDir = () => join(root, 'reels', 'alamat-ng-pinya-abcdef');
+
+test('render stage: a failed render keeps the step it stopped on in failed_step, from the folder', async () => {
+  const voice = await failedAt(fakeClaude(writeRender({ failed: 'Voicebox is not open' })));
+  assert.deepEqual([voice.status, voice.step, voice.failed_step], ['failed', null, 'voice']);
+
+  const scenes = await failedAt(fakeClaude(() => {
+    mkdirSync(join(renderDir(), 'audio'), { recursive: true });
+    writeFileSync(join(renderDir(), 'audio', 'lines.json'), '[]');
+  }, { code: 124 }));
+  assert.deepEqual([scenes.status, scenes.failed_step], ['failed', 'animation'], 'Claude ran out of time in the scenes');
+  assert.match(scenes.error, /^Claude exited with code 124/);
+
+  const frames = await failedAt(fakeClaude(() => {
+    mkdirSync(join(renderDir(), 'seg'), { recursive: true });
+    writeFileSync(join(renderDir(), 'FAILED.txt'), 'a render keeps failing');
+  }));
+  assert.equal(frames.failed_step, 'frames');
+  assert.match(frames.error, /^Claude stopped: a render keeps failing/);
+
+  const post = await failedAt(fakeClaude(writeRender({ post: { ...POST, hashtags: [] } })));
+  assert.deepEqual([post.failed_step, post.error.slice(0, 6)], ['post', 'post: ']);
+});
+
+test('render stage: a failure after the video is made (the logo, the cover, the upload) stops on the upload', async () => {
+  const media = fakeMedia();
+  media.duration = async file => { throw new Error(`could not read the length of ${file}`); };
+  const length = await failedAt(fakeClaude(writeRender()), { media });
+  assert.deepEqual([length.status, length.failed_step], ['failed', 'upload']);
+
+  const refused = await failedAt(fakeClaude(writeRender()),
+    { upload: async objectPath => { throw new Error(`upload ${objectPath}: fetch failed`); } });
+  assert.deepEqual([refused.status, refused.failed_step], ['failed', 'upload']);
+});
+
+test('render stage: a reel that never started its video has no failed step, and a done one has none left', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: null, failed_step: 'frames' })]);
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(), media: fakeMedia(), root });
+  assert.deepEqual([store.rows[0].status, store.rows[0].failed_step], ['failed', null]);
+
+  const again = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, failed_step: 'frames' })]);
+  await runRenderStage(again.rows[0], { store: again, claude: fakeClaude(writeRender()), media: fakeMedia(), root });
+  assert.deepEqual([again.rows[0].status, again.rows[0].failed_step], ['done', null]);
+});
+
 test('render stage: the result waits for a slow step save, so no step lands after it', async () => {
   for (const [render, status] of [[writeRender(), 'done'], [writeRender({ video: false }), 'failed']]) {
     root = mkdtempSync(join(tmpdir(), 'kb-worker-'));
