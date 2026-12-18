@@ -3,7 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Bayan people walk toward, away from, sideways and diagonally to the camera with planted feet. The engine
+**Goal:** Bayan people walk toward, away from, sideways and diagonally to the camera with planted feet,
+and sit down, stand up, lie down and get up as smooth moves (Part 2). The engine
 picks the drawing from the walk heading and the camera. Six walk shots join `kamera.js`. All of it is shown in
 references and a test reel before reels are told to use it.
 
@@ -456,6 +457,144 @@ Capture the baseline from the engine as it is on `main`, before any change.
 - [ ] **Step 4:** Run `node --test test/`. Expected: all PASS.
 - [ ] **Step 5:** Commit `feat(bayan): lakadKuha, camera shots for walks`.
 
+### Task 7A: Sitting down and standing up, drawn (`lakad.js`, `tauhan.js`)
+
+This task and Tasks 7B and 7C implement spec Part 2.
+
+**Files:**
+- Modify: `$ENG/src/lakad.js`, adding `upoTayo` and `upoY`.
+- Modify: `$ENG/src/tauhan.js`. `pose.upo` may be a fraction. `true` stays exactly as now.
+- Modify: `$ENG/test/lakad.test.mjs`.
+- Modify: `$LAB/src/sheet.js`, adding the kind `upo`.
+
+**Interfaces:**
+- Produces:
+  - `upoTayo(k, { istilo } = {})` → a pose `{ legs, arms, lean, upo: k, lakad: true }`:
+    - k 0 is standing (`tayo`'s legs) and k 1 seated (`upo`'s legs `[1.45, −1.45]`).
+    - The legs are front-to-back swings, so `draw()` projects them with `walkLimb` in non-side views. Seated
+      front-view foreshortening still comes from `upo`.
+  - `upoY(binti, k, sahig, upuan, upoTaas)` → the root's y:
+    - while the feet carry the weight, the in-card foot point sits on `sahig`;
+    - at k 1 it is `upuan − upoTaas`;
+    - it is continuous in k.
+
+- [ ] **Step 1: Write the failing tests** (node):
+  - `upoTayo(0)` legs equal `POSES.tayo` legs, and `upoTayo(1)` legs equal `POSES.upo` legs. Copy both into the test
+    as literals.
+  - `lean` is 0 at k 0 and k 1, and peaks between k .3 and .7.
+  - For k in 0..1 step .01, the foot's height under the hip changes continuously. No jump above .01 body units per
+    .01 k.
+  - `upoY` is continuous, equals `sahig` at k 0 (feet on the floor, standing) and `upuan − upoTaas` at k 1.
+- [ ] **Step 2:** Run `node --test test/`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - `tauhan.js` reads `pose.upo` as `u = pose.upo === true ? 1 : +pose.upo || 0`.
+  - The seat drop is `.2·u`.
+  - The front-view thigh is `l1 = th·(1 − .65·u)`, with `a1 = .12` while `u > 0`.
+  - The hem test uses `u > .5`.
+  - Every place that tests `pose.upo` keeps its exact output for `true`.
+- [ ] **Step 4:** Add a sheet `node sheet.mjs upo <out.png>`: rows `harap`, `gilid`, `likod`; columns k 0, .1, …, 1.
+  Render it to `$ROOT/references/bayan-assets/tauhan/upo/upo.png` and look at it:
+  - the feet stay level;
+  - the hips go back and down;
+  - the torso leans forward mid-move;
+  - nothing snaps.
+- [ ] **Step 5:** Run `compare`, `regress` and `node --test test/`. Expected: 0 differ, 0 differ, all pass.
+- [ ] **Step 6:** Commit `feat(bayan): sitting down and standing up as a smooth move`.
+
+### Task 7B: Lying, drawn (`tauhan.js`)
+
+**Files:**
+- Modify: `$ENG/src/tauhan.js`, in `set()`, `harap(camera)` and `draw()`.
+- Modify: `$ENG/src/lakad.js`, adding `higaAnyo`.
+- Modify: `$ENG/test/lakad.test.mjs`.
+- Modify: `$KLAB/demo_shots.js`, adding a lying demo.
+
+**Interfaces:**
+- Produces:
+  - `set({ higa, panig, ulo })`:
+    - `higa` 0..1 (0 upright, 1 flat);
+    - `panig` is `'tihaya'` (on the back, the default) or `'tagilid'` (on the side, knees bent about .4 rad);
+    - `ulo` is the head's heading on the ground, the same convention as `papunta`.
+  - `higaAnyo(ulo, saKamera, taasKamera)` → `'profile' | 'flat'`. It is pure, in `lakad.js`. It gives `'flat'` when
+    the camera's elevation is above 55°, or when the ground angle between the body's axis and the camera is under
+    30°.
+- Behaviour:
+  - With `higa > 0`, `harap(camera)` composes, after its yaw (and its pitch for a profile), a roll of the card about
+    the hip point. The hip stays where the root's hip would be, as the hack at
+    `reels/ang-tiyong-tambay-…/src/shots.js:77` did.
+  - At `higa` 1:
+    - in `'profile'` the drawing lies along the body's axis with the head at `ulo`;
+    - in `'flat'` the card lies face up like `banyo.js`'s `higa()`, with the head at `ulo` and the contact shadow
+      hidden.
+  - In the profile form, the legs are counter-swung, `a1 = (1 − higa)·π/2` forward, so they stay along the bed while
+    the torso rolls.
+  - `higa` 0 (the default) changes nothing: `compare` stays at 0 differ.
+
+- [ ] **Step 1: Write the failing node tests for `higaAnyo`:**
+  - camera beside the body (90°) and low gives `profile`;
+  - camera along the body (10°) gives `flat`;
+  - camera at 70° elevation gives `flat`;
+  - the angle wraps at ±180°.
+- [ ] **Step 2:** Run them (FAIL), implement `higaAnyo` (PASS).
+- [ ] **Step 3:** Implement the drawing.
+  - Add a lying demo to `$KLAB/demo_shots.js`: a `papag` with a person at `higa` 0, .5 and 1, seen from beside, from
+    the foot and from above.
+  - Render the stills with the kamera lab (`lab.sh`: `sync_demo`, `rend`) and look at them:
+    - the body lies on the bed surface, not in it or floating;
+    - the head is on the pillow end;
+    - the forms switch at the limits;
+    - `tagilid` reads.
+- [ ] **Step 4:** Run `compare`, `regress`, `auto` and `node --test test/`. Expected: 0 differ, 0 differ, 0 fail, all
+  pass.
+- [ ] **Step 5:** Commit `feat(bayan): people lie down in profile or flat by the camera`.
+
+### Task 7C: The sequences (`kilos.js`)
+
+**Files:**
+- Create: `$ENG/src/kilos.js`. It imports only `./lakad.js`.
+- Create: `$ENG/test/kilos.test.mjs`.
+
+**Interfaces:**
+- Consumes:
+  - from Task 3: `lakadSa`, `daanSa`;
+  - from Task 7A: `upoTayo`, `upoY`;
+  - from Task 7B: `set({ higa, panig, ulo })`.
+- Produces. Every function is pure in `t`, uses `p.set`, `p.root.position`, `p.binti` and `p.upoTaas`, and returns
+  `{ tapos, at(time) → { x, z, papunta } }`:
+  - `umupo(p, t, { daan, upuan: [x, y, z], harap, simula = 0, istilo, bilis, sahig = 0 })`:
+    - walks `daan`. Its last point should be about .3 m in front of the seat along `harap`; if it is not, the walk
+      ends there.
+    - turns in place to `harap` with small steps (`lakad` at k ≤ .35, phase from the turned angle; about .5 s per
+      half turn);
+    - sits over ~.9 s, scaled by `bilis`, with `upoY` lowering the root onto the seat point.
+  - `tumayo(p, t, { upuan, harap, daan, simula = 0, istilo, bilis, sahig = 0 })`:
+    - leans and shifts forward (.25 s);
+    - rises over ~1 s;
+    - turns to `daan`'s first heading;
+    - walks `daan` (optional).
+  - `humiga(p, t, { daan, higaan: [x, y, z], ulo, panig, simula = 0, bilis })`:
+    - optionally walks `daan`;
+    - sits on the bed's edge (as `umupo`);
+    - turns along the bed, with the legs up, ending in `gilid` (~.5 s);
+    - lies back, `higa` 0 → 1 (~1.1 s).
+  - `bumangon(p, t, { higaan, ulo, panig, daan, wakas = 'tayo', simula = 0, bilis })`: the reverse of `humiga`. It
+    ends sitting on the edge (`wakas: 'upo'`), or standing and then walking `daan`.
+
+- [ ] **Step 1: Write the failing tests.** Use a fake person as in Task 3, plus `upoTaas: .25`. For each sequence:
+  - Purity: t = 5, 1, 5 gives deep-equal `p.set` arguments and positions.
+  - The joins are continuous. Sample every 1/120 s: the root moves under .05 m between samples, the heading
+    (`papunta` or `ulo`) under .1 rad, and `higa` and `upo` change under .05.
+  - At the end:
+    - `umupo` leaves the root at `upuan.y − upoTaas` over the seat point, facing `harap`, with pose `upo` 1;
+    - `tumayo` leaves the root on `sahig` at the end of `daan`;
+    - `humiga` leaves `higa` 1 with `ulo`;
+    - `bumangon` with `wakas: 'upo'` ends seated on the edge.
+  - Before `simula`, each stands in its start state. After `tapos`, each holds its end state.
+- [ ] **Step 2:** Run `node --test test/`. Expected: FAIL.
+- [ ] **Step 3:** Implement. Durations are the spec's defaults, divided by `bilis` (default 1).
+- [ ] **Step 4:** Run `node --test test/`. Expected: all pass.
+- [ ] **Step 5:** Commit `feat(bayan): kilos.js, walk to a seat or bed, sit, lie down, get up`.
+
 ### Task 8: References and docs
 
 **Files:**
@@ -466,6 +605,10 @@ Capture the baseline from the engine as it is on `main`, before any change.
     and joined with ffmpeg at 30 fps.
   - `kamera/lakad_<anggulo>.png`: 6 strips, start → middle → end, made with the kamera lab's `strip`.
   - `kamera/_sheet.jpg`, made again.
+  - `tauhan/upo/`: `upo.png` (Task 7A), and the clips `umupo_<view>.mp4` and `tumayo_<view>.mp4` (with the walk in
+    and out).
+  - `tauhan/higa/`: stills from beside, the foot and above, for `tihaya` and `tagilid`, and the clips
+    `humiga_<form>.mp4` and `bumangon_<form>.mp4`.
 - Modify `$KLAB/demo_shots.js` with one demo shot per `anggulo` in the barangay, using `lakadSa` and `lakadKuha`. Its
   `sync_demo` also copies `tauhan.js` and `lakad.js`.
 - Modify, committed:
@@ -475,19 +618,25 @@ Capture the baseline from the engine as it is on `main`, before any change.
     - `lakadSa` and its options;
     - the styles;
     - pose `views`;
+    - `upo` as a fraction, `upoTayo` and `upoY`;
+    - `set({ higa, panig, ulo })` and the two lying forms;
+    - `kilos.js` (`umupo`, `tumayo`, `humiga`, `bumangon`);
     - the reference files above.
   - `$WT/.claude/skills/bayan/docs/kamera.md`: a `## Walking` section with `lakadKuha`, the six angles and the
     strips.
 
 - [ ] **Step 1:** Render all of it. Look at every sheet, at one clip per style, and at every strip.
 - [ ] **Step 2:** Write the two doc sections. Use no absolute paths: `$ROOT/references/…` as the docs already do.
-- [ ] **Step 3:** Commit `docs(bayan): walking and walk shots`.
+- [ ] **Step 3:** Commit `docs(bayan): walking, sitting, lying and the walk shots`.
 
 ### Task 9: The test reel and PR 1
 
 **Files:** `$ROOT/reels/lakad-test` (gitignored).
 - Copy `$ENG` there and link `node_modules`, as SKILL.md step 1 says.
-- Its `src/shots.js` runs about 15 s, with no voice and no captions, and covers every `anggulo` and every style.
+- Its `src/shots.js` runs about 25 s, with no voice and no captions, and covers:
+  - every `anggulo` and every style;
+  - a person who walks to a bench, turns, sits, then stands and walks off (`umupo`, `tumayo`);
+  - a person who lies down on a `papag` and gets up again (`humiga`, `bumangon`), seen from beside and from above.
 - It uses one person per shot, or two for `salubong`, plus the worked example: one person in three cuts,
   `pahilis` → `salubong` → `sunod`.
 
@@ -497,7 +646,7 @@ Capture the baseline from the engine as it is on `main`, before any change.
   - Then render `node render.mjs video silent.mp4 30` and scale it to 1080×1920 as in SKILL.md step 7, without
     audio.
 - [ ] **Step 2:** Make a frame strip per walk shot and look at it. Feet must not slide, views must not flicker, and
-  the shot must have no wrong mirror jump. Fix the engine (back to the owning task) until clean.
+  the shot must have no wrong mirror jump. Sitting and lying must not snap, sink into the seat or bed, or float. Fix the engine (back to the owning task) until clean.
 - [ ] **Step 3:** Copy the video to `$ROOT/Kwentong Bayan Videos/lakad-test.mp4`.
 - [ ] **Step 4:** Run `node --test test/`, `compare`, `regress` and `auto` one last time, all green. Then:
   - push `feat/lakad-bawat-direksyon`;
@@ -514,7 +663,8 @@ Capture the baseline from the engine as it is on `main`, before any change.
   - "The people": walking uses `lakadSa`; the five views; `papunta`.
   - Step 5: the walk rule from the spec, "Rules for reels".
 - Modify `engine/src/shots.js`: import `lakadSa` and `lakadKuha`, and add the worked walk: one person, three cuts
-  (`pahilis` → `salubong` → `sunod`).
+  (`pahilis` → `salubong` → `sunod`). Import `kilos.js`. A seated or lying person who gets up or settles uses
+  `tumayo`, `umupo`, `bumangon` and `humiga`, never a pose snap.
 - Modify `docs/kamera.md`: add the walk shots and the rule to the camera grammar.
 - Update the memory note `bayan-engine.md`, and its index line, for the walk.
 
