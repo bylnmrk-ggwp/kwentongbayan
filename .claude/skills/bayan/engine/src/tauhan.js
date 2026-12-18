@@ -16,6 +16,7 @@
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
+import { limbPts } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -55,11 +56,6 @@ function shadow(c, path, x0, y0, w, h, k = .16) {
   c.fillStyle = `rgba(40,20,50,${k})`;
   c.beginPath(); c.ellipse(x0 + w * 1.05, y0 + h * .5, w * .55, h * .9, 0, 0, TAU); c.fill();
   c.restore();
-}
-function limbPts(ox, oy, side, a1, a2, l1, l2) {
-  const ex = ox + side * Math.sin(a1) * l1, ey = oy + Math.cos(a1) * l1;
-  const b = a1 + a2; const hx = ex + side * Math.sin(b) * l2, hy = ey + Math.cos(b) * l2;
-  return [[ox, oy], [ex, ey], [hx, hy], b];
 }
 // two-bone IK in limb space: the angles that put the end of a limb from (sx, sy) at (tx, ty)
 export function ik(side, sx, sy, tx, ty, l1, l2, bend = 1) {
@@ -112,25 +108,7 @@ export const POSES = {
   karga: { arms: { L: { ik: [.11, -.44], ikGilid: [.17, -.45] }, R: { ik: [-.07, -.53], ikGilid: [.13, -.54] } }, legs: { L: [.06, 0], R: [.06, 0] } },
   sigaw: t => { const a = Math.sin(t * 7.5); return { arms: { L: [2.62 + .1 * a, .22], R: [2.62 - .1 * a, .22] }, legs: { L: [.17, 0], R: [.17, 0] } }; },
 };
-// side view walk (gilid): p is the walk phase in radians (one stride per 2 PI), k 0..1 how hard
-export function lakad(p, k = 1) {
-  const s = Math.sin(p), c = Math.cos(p);
-  const leg = (s, c) => [.42 * s * k, -.85 * Math.max(0, c) * k];
-  return {
-    legs: { L: leg(s, c), R: leg(-s, -c) },
-    arms: { L: [-.45 * s * k, .3], R: [.45 * s * k, .3] },
-    bob: (1 - Math.cos(.42 * k * Math.max(Math.abs(s), 0))) * .33,
-  };
-}
-export function takbo(p, k = 1) {
-  const s = Math.sin(p), c = Math.cos(p);
-  const leg = (s, c) => [.72 * s * k, -1.5 * Math.max(0, c) * k - .2];
-  return {
-    legs: { L: leg(s, c), R: leg(-s, -c) },
-    arms: { L: [-.85 * s * k, 1.3], R: [.85 * s * k, 1.3] },
-    bob: (1 - Math.cos(.72 * k * Math.abs(s))) * .3 - .02 * Math.abs(c), lean: .12 * k,
-  };
-}
+export { lakad, takbo } from './lakad.js';
 
 // ---------- looks ----------
 // A few ready people. Spread one into tao() and override what differs: tao({ ...LOOKS.tindera, kulay: '#5a8fd6' }).
