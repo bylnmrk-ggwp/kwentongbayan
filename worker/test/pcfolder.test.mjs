@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { FOLDER_NAME, TITLE_MAX, captionText, chooseBase, desktopFolder, desktopVideo, exportBase, exportNew, filesFor, madeOn,
+import { FOLDER_NAME, TITLE_MAX, captionText, chooseBase, desktopVideo, exportBase, exportNew, filesFor, madeOn,
   pcStats, runExports, safeName, takenBy, titleMax, videoFolder } from '../lib/pcfolder.mjs';
 import { cloudStore } from './fakes-cloud.mjs';
 
@@ -72,15 +72,12 @@ test('unique names: the first free one of "x", "x (2)", "x (3)" …, any case, a
   assert.deepEqual(filesFor('a'), { video: 'a.mp4', thumb: 'a.jpg', caption: 'a - caption.txt' });
 });
 
-test('where the folder is: VIDEO_FOLDER, else on the Desktop, or on the OneDrive Desktop when that is the only one', () => {
-  const home = 'C:\\Users\\someone';
-  const only = (...dirs) => p => dirs.includes(p);
-  assert.equal(videoFolder({}, { home, exists: only(join(home, 'Desktop')) }), join(home, 'Desktop', 'Kwentong Bayan Videos'));
-  assert.equal(videoFolder({ VIDEO_FOLDER: 'D:\\Mga Video' }, { home }), 'D:\\Mga Video');
-  assert.equal(videoFolder({ VIDEO_FOLDER: '  Videos\\KB ' }, { home }), join(home, 'Videos', 'KB'));
-  assert.equal(desktopFolder({ OneDrive: 'C:\\Users\\someone\\OneDrive' }, { home, exists: only(join(home, 'OneDrive', 'Desktop')) }),
-    join(home, 'OneDrive', 'Desktop'));
-  assert.equal(desktopFolder({}, { home, exists: () => false }), join(home, 'Desktop'), 'neither: the plain one is made');
+test('where the folder is: VIDEO_FOLDER, else inside the project folder, never beside it on the Desktop', () => {
+  const project = 'C:\\Users\\someone\\Desktop\\TEST';
+  assert.equal(videoFolder({}, project), join(project, 'Kwentong Bayan Videos'));
+  assert.equal(videoFolder({ VIDEO_FOLDER: '  ' }, project), join(project, 'Kwentong Bayan Videos'), 'blank: the default');
+  assert.equal(videoFolder({ VIDEO_FOLDER: 'D:\\Mga Video' }, project), 'D:\\Mga Video');
+  assert.equal(videoFolder({ VIDEO_FOLDER: '  Videos\\KB ' }, project), join(project, 'Videos', 'KB'));
 });
 
 test('the caption file: caption and hashtags first, then the titles and the first comment; else the post kit', () => {

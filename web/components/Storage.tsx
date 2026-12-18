@@ -71,7 +71,7 @@ export async function StorageCard() {
           </>
         ) : (
           <p className="text-sm text-cream/60">
-            Bawat tapos na video ay kinokopya ng PC sa folder na Kwentong Bayan Videos sa Desktop. Lalabas dito ang bilang pagbukas ng PC.
+            Bawat tapos na video ay kinokopya ng PC sa folder na Kwentong Bayan Videos sa loob ng folder ng studio. Lalabas dito ang bilang pagbukas ng PC.
           </p>
         )}
       </div>

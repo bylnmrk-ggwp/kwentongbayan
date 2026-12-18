@@ -45,9 +45,9 @@ const claude = async (prompt, { stage, timeoutMs }) => {
 // The nightly page report runs only once the owner has connected the page (docs/facebook-page-token.md).
 const page = FB_PAGE_ID && FB_PAGE_TOKEN ? () => readPage({ pageId: FB_PAGE_ID, token: FB_PAGE_TOKEN }) : null;
 // The PC is where the videos live (lib/pcfolder.mjs): every finished reel is copied to this folder, VIDEO_FOLDER or
-// "Kwentong Bayan Videos" on the Desktop. The cloud keeps at most CLOUD_VIDEO_BUDGET_MB of video (lib/room.mjs). The
-// render and the chores share one guard, so only one of them changes the bucket at a time.
-const videoDir = videoFolder(process.env);
+// "Kwentong Bayan Videos" in the project folder. The cloud keeps at most CLOUD_VIDEO_BUDGET_MB of video (lib/room.mjs).
+// The render and the chores share one guard, so only one of them changes the bucket at a time.
+const videoDir = videoFolder(process.env, root);
 const budget = budgetBytes(process.env.CLOUD_VIDEO_BUDGET_MB);
 const guard = cloudGuard();
 const deps = { store, claude, media, root, log, listen: url => listen(url, { root }), readPage: page, videoDir, budget, guard };
