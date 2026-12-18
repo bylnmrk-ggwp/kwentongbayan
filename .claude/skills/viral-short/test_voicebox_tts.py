@@ -388,12 +388,12 @@ class QuickBreathe(unittest.TestCase):
         texts = self.texts[:2]
         spans = vt.split_take(take, RATE, texts)
         out, moved = vt.breathe(array.array('h', take), RATE, spans, texts, 3, hinto='mabilis')
-        tenth = int(.1 * RATE)
-        at = out.tobytes().find(breath[:tenth].tobytes())                         # the breath survives whole...
+        whole = int(.15 * RATE)
+        at = out.tobytes().find(breath[:whole].tobytes())                         # the whole breath survives...
         self.assertGreaterEqual(at, 0)
         self.assertEqual(at % 2, 0)
-        gap = int(moved[1][0] * RATE) - (at // 2 + tenth)                         # ...and sits right before line 2
-        self.assertTrue(0 <= gap <= int(.06 * RATE), gap)
+        gap = int(moved[1][0] * RATE) - (at // 2 + whole)                         # ...and sits right before line 2
+        self.assertTrue(-int(.001 * RATE) <= gap <= int(.01 * RATE), gap)      # spans are rounded to 1 ms
         self.assertLess(len(out), len(take))
         short = join(sound(1.0, .3, 4), sound(.13, 0), sound(1.0, .3, 5))
         sp = vt.split_take(short, RATE, texts)

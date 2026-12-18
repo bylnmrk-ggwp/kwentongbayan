@@ -32,29 +32,33 @@ const styleOf = engine => {
 // like the lively first-person storytellers the owner likes, and an everyday story is read with the quick pauses
 // (--hinto mabilis --speed 1.15): about 3.3 words a second (a 43-word test ran 3.42; the same voice with the slow
 // pauses ran 3.23, and 2.94 over 102 words; the older voxcpm:lalaki 2.35; English about 2.75), so more Tagalog words
-// fill the same time. The words are for that 3.3: short is 100 to 125 words, 30 to 38 s. A scary story keeps the
-// slow pauses (about 2.9 a second) and aims at the lower end of its range (scriptPrompt says so), which still lands
-// inside the seconds. scale is how much longer than a short reel the video takes to make.
+// fill the same time. The words are for that 3.3, and their tops stay within 95% of the seconds' window (90s: at most
+// 313 words): short is 100 to 125 words, 30 to 38 s. A scary story keeps the slow pauses and reads about 2.9 a second,
+// so it has words of its own ("scary", also within 95% of the window; the script prompt asks for them instead) and
+// the render prompt moves a scary story that still runs past the window to the quick pace. scale is how much longer
+// than a short reel the video takes to make.
 export const LENGTHS = {
-  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '100 to 125', english: '85 to 110' }, scale: 1 },
-  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '180 to 225', english: '150 to 180' }, scale: 1.6 },
-  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '280 to 330', english: '225 to 265' }, scale: 2.4 },
-  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '400 to 590', english: '340 to 480' }, scale: 4 },
+  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '100 to 125', scary: '90 to 110', english: '85 to 110' }, scale: 1 },
+  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '180 to 215', scary: '160 to 190', english: '150 to 180' }, scale: 1.6 },
+  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '280 to 310', scary: '250 to 275', english: '225 to 265' }, scale: 2.4 },
+  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '400 to 560', scary: '380 to 490', english: '340 to 480' }, scale: 4 },
 };
 // Or the minutes the owner typed, kept in seconds like '60s' and '90s': 30 s or more in half minutes, with no longest
 // (a video too big for one upload goes up in pieces, lib/pieces.mjs). At most 6 digits (about 277 hours) only so the
 // database's check can never overflow its number. They aim within 10% of the time, with words for the same pace as
-// the list's lengths. The same numbers as web/lib/reel.ts.
+// the list's lengths (the tops within 95% of the window). The same numbers as web/lib/reel.ts.
 const typedSeconds = length => {
   const m = /^(\d{2,6})s$/.exec(length ?? '');
   const s = m ? Number(m[1]) : NaN;
   return s >= 30 && s % 30 === 0 ? s : null;
 };
 const tens = n => Math.round(n / 10) * 10;
+const tensDown = n => Math.floor(n / 10) * 10;
 function typedLength(s) {
   const lo = Math.round((s * 9) / 10), hi = Math.round((s * 11) / 10);
   return { seconds: [lo, hi], lines: [Math.max(6, Math.floor(lo / 8)), Math.ceil((hi * 2) / 5)],
-    words: { tagalog: `${tens((lo * 33) / 10)} to ${tens((hi * 33) / 10)}`, english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
+    words: { tagalog: `${tens((lo * 33) / 10)} to ${tensDown((hi * 95 * 33) / 1000)}`, scary: `${tens((lo * 29) / 10)} to ${tensDown((hi * 95 * 29) / 1000)}`,
+      english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
     scale: Math.max(1, Math.round((s * 10) / 37.5) / 10) };
 }
 export const lengthOf = reel => {
@@ -342,10 +346,10 @@ const OWN_LENGTH = "\nOwn script: the owner wrote these lines themselves, not Cl
 // kind (Uri) and this reads that instead. English keeps the skill's own pace.
 const isTagalog = reel => languageOf(reel) === LANGUAGES.tagalog;
 const paceLine = reel => (isTagalog(reel)
-  ? '\nPace: read the narrator with `--hinto mabilis --speed 1.15` (the quicker pauses: 0.18 to 0.32 s between sentences). The one exception is a scary story told for dread (horror, aswang, multo and the like, judged from the story): it keeps `--hinto kuwento` at `--speed 1.1`, the slow pauses. Whichever you use, the speed never goes past 1.2, including after any atempo.'
+  ? `\nPace: read the narrator with \`--hinto mabilis --speed 1.15\` (the quicker pauses: 0.18 to 0.32 s between sentences). The one exception is a scary story told for dread (horror, aswang, multo and the like, judged from the story): it keeps \`--hinto kuwento\` at \`--speed 1.1\`, the slow pauses, about 2.9 words a second. But if the script's words at that slow pace would run past ${lengthOf(reel).seconds[1]} s (more than about ${Math.floor(lengthOf(reel).seconds[1] * 2.9)} words), voice it at the quick pace even if it is scary. Whichever you use, the speed never goes past 1.2, including after any atempo.`
   : '');
 const scaryLine = reel => (isTagalog(reel)
-  ? '\nIf the story is a scary one told for dread (horror, aswang, multo and the like), it is read with the slow pauses, so aim at the lower end of the words.'
+  ? `\nIf the story is a scary one told for dread (horror, aswang, multo and the like), it is read with the slow pauses (about 2.9 words a second): write ${lengthOf(reel).words.scary} words instead of ${lengthOf(reel).words.tagalog}.`
   : '');
 
 // A longer reel: the owner's length replaces the skill's 30 to 40 s limits.

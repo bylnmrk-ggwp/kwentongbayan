@@ -2,13 +2,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, statusLabel, isVoice, VOICES, durationText } from './reel.ts';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, statusLabel, isVoice, VOICES, durationText } from './reel.ts';
 import { parseOwnScript } from './script.ts';
 
-test('estimateSeconds reads at 2.75 words a second', () => {
-  assert.equal(estimateSeconds(['one two three', 'four five']), 2);
-  assert.equal(estimateSeconds(Array(11).fill('one two three four five six seven eight nine ten')), 40);
-  assert.equal(estimateSeconds([]), 0);
+test('estimateSeconds reads at 2.75 words a second in English and 3.3 in Tagalog (the worker tables), 2.9 at the slowest', () => {
+  assert.equal(estimateSeconds(['one two three', 'four five'], 'english'), 2);
+  assert.equal(estimateSeconds(Array(11).fill('one two three four five six seven eight nine ten'), 'english'), 40);
+  assert.equal(estimateSeconds([], 'english'), 0);
+  const w = (n: number) => [Array.from({ length: n }, (_, i) => `w${i}`).join(' ')];
+  assert.equal(estimateSeconds(w(330), 'tagalog'), 100);
+  assert.equal(estimateSeconds(w(310), 'tagalog'), 94, 'the top of a 90s Tagalog script is inside 80 to 100 s');
+  assert.equal(estimateSeconds(w(280), 'tagalog'), 85);
+  assert.equal(estimateSlowSeconds(w(250), 'tagalog'), 86, 'a scary 90s script is not short either');
+  assert.equal(estimateSlowSeconds(w(275), 'english'), 100);
+  assert.equal(estimateSeconds(['[lola] Sino ’yan?'], 'tagalog'), 1, 'a voice tag is not a word');
 });
 
 test('retryStatus restarts from the script when there is none, else from the video', () => {
