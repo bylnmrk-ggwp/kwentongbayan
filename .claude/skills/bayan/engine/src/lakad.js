@@ -233,3 +233,73 @@ export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, p
   const at = time => { const { x, z, papunta } = kalagayan(time); return { x, z, papunta }; };
   return { tapos, layo, papunta: now.papunta, at, p };
 }
+
+// ---- sitting down and standing up ----
+
+// POSES.tayo's and POSES.upo's legs and arms (tauhan.js): a sit move starts and ends on them
+const TAYO_BINTI = [.05, 0], UPO_BINTI = [1.45, -1.45], TAYO_BRASO = [.13, -.1], UPO_BRASO = [.25, -.5];
+// the front and back views of a person at upo u (0 standing, 1 seated): the knees' spread, tayo's .05 to the seated .12,
+// and the thigh's share of its length as it comes toward us, all of it to .35. tauhan.js draws these; at u 1 they are
+// the seated drawing's own numbers
+export const upoHarap = u => [.05 * (1 - u) + .12 * u, 1 - .65 * u];
+const UPO_TIKLOP = .7;                 // from this k the side view's thigh folds on to the seated angle
+const UPO_HILIG = .3, UPO_TUHOD = .2;  // the lean at mid-move (rad); how far the shin tips forward then (rad)
+const UPO_ABOT = [.5, .2];             // the arms' reach forward at mid-move (upper arm, elbow; rad)
+const umbok = k => (4 * k * (1 - k)) ** 2;   // 0 at k 0 and 1, flat there, 1 at k .5
+
+// a sit move at k (0 standing, tayo; 1 seated, upo), to pass as a pose; standing up is the same move backward,
+// upoTayo(1 - k). Its legs are front-to-back swings (lakad: true). In the side view the thigh swings forward and the
+// shin stays near upright, tipped forward a little mid-move; until k .7 the leg is as tall as the front view draws it
+// (upoHarap), so one root height (upoY) keeps the feet on the floor in every view, and after it the thigh folds on to
+// the seated angle. The body leans forward about the hips, most at k .5, and the arms reach forward (tauhan.js draws
+// the lean at the hips, not the legs). istilo: a walk style's own lean adds to the lean (tired, old: more), and pasan
+// keeps its load. The legs do not depend on it, so upoY needs no style
+export function upoTayo(k, { istilo = 'karaniwan' } = {}) {
+  const st = ISTILO[istilo];
+  if (!st) throw new Error(`upoTayo: unknown istilo '${istilo}'`);
+  k = Math.min(1, Math.max(0, +k || 0));
+  let leg = k === 0 ? TAYO_BINTI : k === 1 ? UPO_BINTI : null;
+  if (!leg) {
+    // the shin's angle from straight down: tayo's .05 to upright, tipped forward mid-move; the thigh's from the front
+    // view's leg height (cos(buka) times the shortened thigh and the shin), then folded on to the seated 1.45
+    const shin = .05 * (1 - k) + UPO_TUHOD * umbok(k), [buka, hita] = upoHarap(k);
+    const harap = Math.cos(buka) * (TH * hita + SH);
+    const tugma = Math.acos(Math.min(1, Math.max(-1, (harap - SH * Math.cos(shin)) / TH)));
+    const w = smooth((k - UPO_TIKLOP) / (1 - UPO_TIKLOP)), a1 = tugma * (1 - w) + UPO_BINTI[0] * w;
+    leg = [a1, shin - a1];
+  }
+  const b = umbok(k), braso = i => TAYO_BRASO[i] * (1 - k) + UPO_BRASO[i] * k + UPO_ABOT[i] * b;
+  return {
+    legs: { L: [...leg], R: [...leg] },
+    arms: st.arms ? { L: kopya(st.arms.L), R: kopya(st.arms.R) } : { L: [braso(0), braso(1)], R: [braso(0), braso(1)] },
+    lean: (UPO_HILIG + st.lean) * b, upo: k, lakad: true, istilo,
+  };
+}
+
+// the root's y for a sit move at k (upoTayo) by a person with legs binti metres long (P.binti), from the floor sahig
+// onto a seat whose top is at upuan, its hips upoTaas over the root when seated (P.upoTaas). The higher of:
+// - the feet on the floor: the card lowers the body .2 u of its height (the seat drop) and the bent leg lifts the foot
+//   toward the hip; the drawn foot (the side view's; the front view's is as low while on the feet) stays on sahig;
+// - the hips on the seat: they do not go below upuan.
+// A seat too low for the seated legs (their feet would end under the floor) is reached by sinking over the last half
+// of the move; a seat above the standing hips (a child on a grown-up's chair) by climbing over the first half. k 0
+// gives sahig, k 1 upuan - upoTaas, and it is continuous.
+// sukat: the person's measures, as lakadSa reads them: taas (P.taas), hita (P.hita), hilig (P.hilig, an old person's
+// stoop, which turns the legs too); without them an adult's
+export function upoY(binti, k, sahig, upuan, upoTaas, sukat = {}) {
+  const { taas = binti / (TH + SH), hita = binti * TH / (TH + SH), hilig = 0 } = sukat;
+  k = Math.min(1, Math.max(0, +k || 0));
+  if (k === 0) return sahig;
+  if (k === 1) return upuan - upoTaas;
+  // the drawn foot below the root (metres, + down; up to a constant): the seat drop, then the leg turned by hilig
+  const paa = q => {
+    const p = upoTayo(q), [a1, a2] = p.legs.L, sh = binti - hita;
+    const f = hita * Math.sin(a1) + sh * Math.sin(a1 + a2), y = hita * Math.cos(a1) + sh * Math.cos(a1 + a2);
+    return .2 * p.upo * taas + f * Math.sin(hilig) + y * Math.cos(hilig);
+  };
+  const p0 = paa(0), saSahig = q => sahig + paa(q) - p0;           // the root with the feet on the floor
+  const saUpuan = q => upuan - upoTaas - .2 * (1 - q) * taas;     // the root with the hips on the seat
+  const lubog = Math.max(0, saSahig(1) - saUpuan(1));             // how far a low seat is below the seated feet
+  const akyat = Math.max(0, saUpuan(0) - sahig);                  // how far a high seat is above the standing hips
+  return Math.max(saSahig(k) - lubog * smooth((k - .5) / .5), saUpuan(k) - akyat * (1 - smooth(k / .5)));
+}
