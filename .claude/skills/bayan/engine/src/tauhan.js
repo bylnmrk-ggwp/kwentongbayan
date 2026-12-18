@@ -16,12 +16,14 @@
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
-import { limbPts } from './lakad.js';
+import { limbPts, walkLimb, PSI, ISTILO } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
 const IRIS = ['#4a230f', '#a5602a'];   // the 'kinang' eyes: brown, darker at the top
 const TAU = Math.PI * 2;
+const WALK_SWAY = .012;            // a walk's sideways sway at mid-stance, front and back views (body units)
+const WALK_HAWAK = .4;             // a hand holding a prop swings this much of the walk's arm swing
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 // Blinks as measured on viral cartoon shorts: every 0.5 to 2.3 s, 4 frames (half, shut, shut, half), each person on a
 // rhythm of their own (seed). Depends only on t, so a render can start mid-shot. Returns 0 open, .5 half, 1 shut.
@@ -243,6 +245,10 @@ export function tao(look = {}) {
     // 'pahilisLikod'), whose face checks are skipped
     P.pose = pose; P.view = view; P.alpha = s.alpha ?? 1; P.likod = view === 'likod' || view === 'pahilisLikod';
     const side = view === 'gilid', back = view === 'likod';
+    const psi = PSI[view] ?? 0;                    // the view's angle from the walk: 0 harap, PI/2 gilid, PI likod
+    // a walk (lakad, takbo) seen from any view but the side: its limb angles are front-to-back swings, projected by
+    // psi (walkLimb), and its forward lean shows only as much as the view is side-on. gilid keeps limbPts as it was.
+    const walk = !!pose.lakad && !side;
     const turn = side ? 1 : clamp(s.mukha?.lingon ?? 0, -1, 1);
     P.ilawPunto = null;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, CW, CH);
@@ -251,9 +257,13 @@ export function tao(look = {}) {
     if (s.alpha != null) c.globalAlpha = s.alpha;
     const seat = pose.upo ? .2 : 0;                // a seated body drops by about a thigh
     c.translate(0, (pose.bob || 0) + (s.bob || 0) + seat);
-    c.rotate((pose.lean || 0) + (s.lean || 0) + (old ? .05 : 0));
+    const poseLean = walk ? (pose.lean || 0) * Math.sin(psi) : (pose.lean || 0);
+    c.rotate(poseLean + (s.lean || 0) + (old ? .05 : 0));
     const BT = c.getTransform();                   // the body's transform, for the shadow's eyes below
     const legs = pose.legs || POSES.tayo.legs, arms = pose.arms || POSES.tayo.arms;
+    // in a projected walk the hips and shoulders sway over the stance foot (R while its knee is the straighter one),
+    // most at mid-stance and none with both feet down; the head stays put and the feet stay where they stand
+    const sway = walk ? clamp((legs.R[1] - legs.L[1]) / (ISTILO[pose.istilo] || ISTILO.karaniwan).tuhod, -1, 1) * WALK_SWAY : 0;
     const tw = (side ? .2 : .27) * wide * (kid ? .95 : 1), hw = (side ? .18 : .235) * wide;
     const dress = L.damit === 'duster' || L.damit === 'bestida' || LONG;
     // the legs as points first: a long skirt ends just above the feet
@@ -265,6 +275,10 @@ export function tao(look = {}) {
       if (pose.upo && !side) { a1 = .12; a2 = 0; }        // seen from the front, the thighs come toward us: short
       const th = TH - (BUT ? .03 : 0);                     // a bean's legs start a little lower, inside its round bottom
       const l1 = pose.upo && !side ? th * .35 : th;
+      if (walk) {                                          // the hip swayed, the foot not: the leg leans a little
+        const [h, n, f, b] = walkLimb(hipX(k), HIP + (BUT ? .03 : 0), a1, a2, l1, SH, psi);
+        return [[[h[0] + sway, h[1]], [n[0] + sway * SH / (l1 + SH), n[1]], f, b], sd, dim, k];
+      }
       return [limbPts(hipX(k), HIP + (BUT ? .03 : 0), sd, a1, a2, l1, SH), sd, dim, k];
     });
     const footY = Math.max(...legPts.map(([p]) => p[2][1]));
@@ -279,6 +293,7 @@ export function tao(look = {}) {
     if (!side && !back && (L.buhok === 'mahaba')) hairBack(true);
     if (!back) behind();
     for (const [p, sd, dim, k] of legPts) drawLeg(p, sd, dim, k);
+    if (sway) c.translate(sway, 0);                // the body sways from here to the head
     // torso
     const torso = () => {
       c.beginPath();
@@ -337,6 +352,7 @@ export function tao(look = {}) {
     const nearArms = side ? ['R'] : ['L', 'R'];
     for (const k of nearArms) drawArm(k, arms, side, 1);
     afterArms();
+    if (sway) c.translate(-sway, 0);               // the head does not sway
     // head
     drawHead(view, turn, t);
     c.restore();
@@ -716,13 +732,29 @@ export function tao(look = {}) {
       if (BIL) for (const sx of side ? [1] : [-1, 1]) { ell(c, hx + (side ? .018 : sx * .022), hy + .016, .009, .005); c.fillStyle = 'rgba(236,110,130,.4)'; c.fill(); }
       c.beginPath(); c.arc(hx + (side ? .016 : 0), hy + .018, .005, 0, Math.PI); c.stroke();
     }
+    // a projected walk's arm swing (a1): a cane (tungkod) in the slow walk swings with the L leg, in phase, so it lands
+    // when the L foot does; any other hand holding a prop swings less, so the prop stays in the hand
+    function walkSwing(k, a1) {
+      if (k === 'R' && state.hawak === 'tungkod' && pose.istilo === 'mabagal') return legs.L[0];
+      return (k === 'R' ? state.hawak : state.hawakKaliwa) ? a1 * WALK_HAWAK : a1;
+    }
+    // a projected walk's arm: swung front to back (walkLimb), and hanging out from the body at tayo's angles (upper arm
+    // .13 rad, forearm .03) turned about the forward axis, so in the front and back the arm clears the torso as tayo's does
+    function walkArm(k, sd, sx, sy, a1, a2) {
+      const [s0, e, h, b] = walkLimb(sx, sy, walkSwing(k, a1), a2, UA, LA, psi);
+      const [o1, o2] = POSES.tayo.arms.L, u = sd * Math.abs(Math.cos(psi));
+      const e2 = [e[0] + u * Math.sin(o1) * (e[1] - s0[1]), s0[1] + Math.cos(o1) * (e[1] - s0[1])];
+      const h2 = [e2[0] + h[0] - e[0] + u * Math.sin(o1 + o2) * (h[1] - e[1]), e2[1] + Math.cos(o1 + o2) * (h[1] - e[1])];
+      return [s0, e2, h2, b];
+    }
     function drawArm(k, arms, side, dim) {
       const sd = side ? 1 : (k === 'L' ? -1 : 1);
       const sx = side ? 0 : BUT ? sd * tw * .4 : sd * (tw / 2 - .025), sy = SY + (BUT ? .065 : .03);
       const spec = arms[k] || [.13, -.1];
       const tgt = spec.ik ? (side && spec.ikGilid ? spec.ikGilid : spec.ik) : null;
       const [a1, a2] = tgt ? ik(sd, sx, sy, tgt[0], tgt[1], UA, LA, spec.bend || 1) : spec;
-      const p = limbPts(sx, sy, sd, a1, a2, UA, LA);
+      // a projected walk swings its arms front to back; an IK hand (pasan) is a point on the screen, so it keeps limbPts
+      const p = walk && !tgt ? walkArm(k, sd, sx, sy, a1, a2) : limbPts(sx, sy, sd, a1, a2, UA, LA);
       const tone = col => dim < 1 ? shade(col, -.22) : col;
       const sleeve = { tshirt: .7, polo: .7, blusa: .55, jacket: 2, barong: 2, duster: .35, bestida: 2, sando: 0, wala: 0, kamisa: 1.62, baro: 0, sotana: 2, coat: 2, uniporme: .72, terno: .45 }[L.damit] ?? .6;
       const sleeveCol = L.damit === 'coat' ? COAT : L.kulay;
@@ -1460,6 +1492,8 @@ export function tao(look = {}) {
   P.punto = (x, y) => new THREE.Vector3(x * L.taas * (state.flip || 1), -y * L.taas, 0);
   // seated ('upo', 'sakay'), the hips are this many metres above root: root.y = seat height - upoTaas
   P.upoTaas = (Math.abs(HIP) - .2) * L.taas;
+  // the leg's length in metres, hip to foot (lakadSa fits the stride to it)
+  P.binti = (TH - (BUT ? .03 : 0) + SH) * L.taas;
   // the head's centre as a fraction of the card's height from its top (siwang.js ulo(): pass cy: P.uloCy)
   P.uloCy = (FOOT + HY * PXH) / CH;
   P.set({});
