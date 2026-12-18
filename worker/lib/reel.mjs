@@ -381,7 +381,7 @@ const feedbackLine = reel => (reel.own_script && nonEmpty(reel.feedback)
 // The time the worker gives the whole job (minutes, from stages.mjs's renderMs): past it Claude is stopped and a retry
 // starts again from an empty folder, so the skills' check-and-fix rounds stop with about 15 minutes to spare.
 const timeLine = minutes => (minutes > 0
-  ? `\nTime: you have about ${minutes} minutes for the whole job, counted from now (note the clock with \`date\` when you start). After that the worker stops you and a retry starts again from an empty folder, so the reel must be finished inside it. The check-and-fix rounds (the engine's check before its render, and step 6's audit) stop when fewer than about 15 minutes would be left: list what is still wrong under "Hindi naayos" in post.md and deliver the reel.`
+  ? `\nTime: you have about ${minutes} minutes for the whole job, counted from now (note the clock with \`date\` when you start). After that the worker stops you and a retry starts again from an empty folder, so the reel must be finished inside it. The check-and-fix rounds (the engine's check before its render, and step 6's audit) stop when the next fix would leave fewer than about 15 minutes (a re-render takes about as long as the first render did): list what is still wrong under "Hindi naayos" in post.md and deliver the reel.`
   : '');
 
 export function renderPrompt(reel, dir, { minutes } = {}) {

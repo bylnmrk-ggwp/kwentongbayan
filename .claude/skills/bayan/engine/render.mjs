@@ -87,10 +87,13 @@ if (SURI) {
   }
   await page.waitForTimeout(300);                       // a late one (a texture that failed to load) goes on the last moment
   for (const m of pageErrors.splice(0)) samples.at(-1)?.findings.push({ check: 'error', who: 'page', value: m, mali: true });
-  // a pass that checked nothing is not a clean reel: every moment broke the check, or no moment that posed found anyone
-  if (failed === samples.length) suriFail(`the check failed at every moment (${samples[0]?.findings[0]?.value ?? 'no moments'})`);
+  // a pass that checked nothing is not a clean pass: every moment broke the check, or no moment that posed found anyone
+  // (a tauhan.js without the mark, or a reel that really has no people). Its ranges are still reported, a MALI among
+  // them still exits 1, and only then does the error exit 2.
   const posed = samples.filter(s => typeof s.tao === 'number');
-  if (posed.length && !posed.some(s => s.tao > 0)) suriFail('no people found (tauhan.js without the mark?)');
+  const none = failed === samples.length ? `the check failed at every moment (${samples[0]?.findings[0]?.value ?? 'no moments'})`
+    : posed.length && !posed.some(s => s.tao > 0) ? 'no people found: if this reel really has none, that is fine (if it has, its tauhan.js is without the mark)'
+    : null;
   const ranges = pagsamahin(samples, step);
   const mali = ranges.filter(r => r.level === 'MALI').length;
   try {
@@ -99,6 +102,7 @@ if (SURI) {
   console.log(buod(ranges));
   console.log(`(${samples.length} moments in ${((Date.now() - T0) / 1000).toFixed(1)} s)`);
   if (mali) process.exitCode = 1;
+  else if (none) { console.log(`suri: error: ${none}`); process.exitCode = 2; }
 } else if (mode === 'stills') {
   fs.mkdirSync(b, { recursive: true });
   for (const t of a.split(',').map(Number)) {

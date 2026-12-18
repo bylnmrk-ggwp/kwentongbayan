@@ -108,14 +108,27 @@ The pure parts (picking the times, parsing ffmpeg's output, the rules) have unit
 
 ## 3. The steps
 
-- bayan `SKILL.md` step 6 (Stills) gains: run `node render.mjs suri`; fix every `MALI` in the shots, take a still at
-  each `MALI` and `BABALA` time and look at it, re-run; at most 3 rounds, then render.
-- viral-short `SKILL.md` step 6 (Check): `suri_video.py` replaces the `anim.py sheet` line. Look at `audit_sheet.jpg`
-  with a short list (the hook's subject in the first frame; faces and props inside the red frame and above the
-  captions; nobody floating, cut, doubled or inside a wall; no broken or blank picture; the last frame is a striking
-  picture). Fix, re-render, re-audit: at most 3 rounds.
-- What is still `MALI` after 3 rounds of either goes in `post.md` under "Hindi naayos" with its time, and the reel is
-  still delivered.
+- bayan `SKILL.md` step 6 (Stills) gains: run `node render.mjs suri`. Exit 1 is a `MALI`; exit 2 (`suri: error: …`)
+  is the check failing, not the reel: note it in `post.md` and render (a reel with no people at all gets "no people
+  found" and just renders, with nothing in post.md; a reel made before 2026-12-18 has no check and skips it). Take a
+  still at every `MALI`, and for the `BABALA` one per shot and person (none for `side`), only for new ranges in later
+  rounds. Fix every `MALI`; one the still shows is staged on purpose (a jump, a ghost that floats, a face behind a
+  held-up book) is marked instead (a pose with `lipad: true`, or `p.root.userData.suri = false` with the reason in a
+  comment) and counts as fixed. Re-run; at most 3 rounds, then render.
+- viral-short `SKILL.md` step 6 (Check): `suri_video.py` replaces the `anim.py sheet` line. Exit 2 is the tool failing;
+  check lines printed before it still count. Look at `audit_sheet.jpg` with a short list (the hook's subject in the
+  first frame; faces and props inside the red frame and above the captions; nobody floating, cut, doubled or inside a
+  wall; no broken or blank picture; the last frame is a striking picture). Fix and re-audit: at most 3 rounds. A sound
+  or size `MALI` (true peak, no audio, picture size) and a length mismatch are fixed by a re-mux only; a re-render is
+  only for a picture `MALI` or something clearly broken in the sheet.
+- The time stop: the worker's render prompt says how many minutes the whole job has (the same as its timeout, capped at
+  Node's longest timer). The rounds of either check stop early when the next fix would leave fewer than about 15
+  minutes: for bayan's check, the render still to come (about 0.3 s a frame) plus 15 minutes; for the audit, a re-mux
+  needs only the 15 minutes and a re-render as long as the first render took.
+- What is still `MALI` when the rounds stop goes in `post.md` under "Hindi naayos" with its time, with a check that
+  failed (exit 2), and the reel is still delivered.
+- The face checks skip a person drawn from behind by tauhan.js's pixel-free mark `P.likod` (`likod`, and the
+  three-quarter back view `pahilisLikod` of the walking branch).
 
 ## Left to the builder
 

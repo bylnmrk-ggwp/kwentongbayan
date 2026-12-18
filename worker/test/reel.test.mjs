@@ -77,7 +77,7 @@ test('renderPrompt carries the minutes the job has, so the check-and-fix rounds 
   const base = { id: ID, slug: 's', engine: 'bayan', voice: '', notes: '', script: ['Isa.'] };
   const p = renderPrompt(base, 'reels/s', { minutes: 144 });
   assert.match(p, /\nTime: you have about 144 minutes for the whole job, counted from now/);
-  assert.match(p, /stop when fewer than about 15 minutes would be left: list what is still wrong under "Hindi naayos" in post\.md and deliver the reel/);
+  assert.match(p, /stop when the next fix would leave fewer than about 15 minutes \(a re-render takes about as long as the first render did\): list what is still wrong under "Hindi naayos" in post\.md and deliver the reel/);
   assert.doesNotMatch(renderPrompt(base, 'reels/s'), /\nTime:/, 'no minutes given, no time line');
 });
 
