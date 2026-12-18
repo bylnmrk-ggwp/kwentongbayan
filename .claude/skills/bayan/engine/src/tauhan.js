@@ -1128,7 +1128,7 @@ export function tao(look = {}) {
         else c.fillRect(hx - HR * 1.1, hy - HR * 1.15, HR * 2.2, HR * (st === 'maikli' || st === 'spiky' || st === 'hawi' ? 1.6 : 2.25));
         // pahilisLikod: a sliver of cheek shows at the edge toward the heading, from the temple to the jaw
         // (in the head's clip: the hair's edge curves from the temple to the jaw, everything beyond it is cheek)
-        if (view === 'pahilisLikod' && st !== 'gusot') { const w = DIAG_SILIP; c.beginPath(); c.moveTo(hx + HR * .86, hy - HR * .52); c.quadraticCurveTo(hx + HR * (1.02 - w * 1.6), hy + HR * .2, hx + HR * .56, hy + HR * .86); c.lineTo(hx + HR * 2, hy + HR * 2); c.lineTo(hx + HR * 2, hy - HR * .52); c.closePath(); c.fillStyle = BIL ? FACE : skin; c.fill(); }
+        if (view === 'pahilisLikod' && st !== 'gusot') { const w = DIAG_SILIP; c.beginPath(); c.moveTo(hx + HR * .86, hy - HR * .52); c.quadraticCurveTo(hx + HR * (1.02 - w * 1.6), hy + HR * .2, hx + HR * .56, hy + HR * .86); c.lineTo(hx + HR * 2, hy + HR * 2); c.lineTo(hx + HR * 2, hy - HR * .52); c.closePath(); c.fillStyle = BIL ? FACEC : skin; c.fill(); }
         c.restore();
         gloss(clip);
         if (!BIL) { ell(c, hx, hy, HR, HR); fs(c, null, LW); }
