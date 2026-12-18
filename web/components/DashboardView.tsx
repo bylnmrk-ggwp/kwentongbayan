@@ -71,7 +71,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
       </section>
 
       <section className="card space-y-3">
-        <h2 className="font-serif text-xl font-bold text-gold">Ano ang dapat ayusin</h2>
+        <h2 className="text-xl font-bold text-gold">Ano ang dapat ayusin</h2>
         {todo.length ? (
           <ul className="space-y-3">
             {todo.map(f => (
@@ -127,7 +127,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
 
       {report && (
         <section className="card space-y-4">
-          <h2 className="font-serif text-xl font-bold text-gold">Mula sa huling report</h2>
+          <h2 className="text-xl font-bold text-gold">Mula sa huling report</h2>
           {report.plan
             ? <NicheSuggestion plan={report.plan} />
             : report.niche && <p><span className="font-semibold text-gold">Niche: </span>{report.niche}</p>}
@@ -137,7 +137,7 @@ export function DashboardView({ data: { now, rows, latest, older, report } }: { 
       )}
 
       <section className="card space-y-3">
-        <h2 className="font-serif text-xl font-bold text-gold">Mga reel</h2>
+        <h2 className="text-xl font-bold text-gold">Mga reel</h2>
         <p className="text-xs text-cream/50">
           <Weak /> = mahina (wala pang {pct(WEAK_WATCH)} ang napanood, o wala pang {pct(WEAK_HOOK)} ang nanonood pa sa {HOOK_AT} segundo),
           kapag may {MIN_PLAYS}+ plays na.
@@ -226,7 +226,7 @@ function Tile({ label, value, note }: { label: string; value: string; note: stri
   return (
     <div className="card p-3 sm:p-4">
       <p className="text-xs text-cream/60">{label}</p>
-      <p className="font-serif text-2xl font-bold text-cream sm:text-3xl">{value}</p>
+      <p className="text-2xl font-bold text-cream sm:text-3xl">{value}</p>
       {note && <p className="text-[11px] leading-snug text-cream/60 sm:text-xs">{note}</p>}
     </div>
   );

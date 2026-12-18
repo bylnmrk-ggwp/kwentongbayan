@@ -46,7 +46,7 @@ const ROWS = [
 export function NicheSuggestion({ plan }: { plan: NichePlan }) {
   return (
     <section className="space-y-2 rounded-lg border border-gold/40 bg-gold/10 p-3">
-      <h3 className="font-serif text-lg font-bold text-gold">Suggestion ko: magandang niche</h3>
+      <h3 className="text-lg font-bold text-gold">Suggestion ko: magandang niche</h3>
       <dl className="space-y-2">
         {ROWS.map(({ key, label, tone }) => {
           const pick = plan[key];
@@ -72,7 +72,7 @@ export function Suggestions({ report }: { report: Pick<Report, 'id' | 'suggestio
   if (!report.suggestions) return null;
   return (
     <section className="space-y-2">
-      <h3 className="font-serif text-lg font-bold text-gold">Gawin bukas</h3>
+      <h3 className="text-lg font-bold text-gold">Gawin bukas</h3>
       <ol className="space-y-2">
         {report.suggestions.map((s, i) => (
           <li key={i} className="space-y-2 rounded-lg bg-night/60 p-3">

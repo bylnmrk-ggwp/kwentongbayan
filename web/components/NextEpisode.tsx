@@ -19,7 +19,7 @@ export function NextEpisode({ id, episode }: { id: string; episode: number }) {
   });
   return (
     <div className="card space-y-3">
-      <h2 className="font-serif text-lg font-bold text-gold">Susunod na episode</h2>
+      <h2 className="text-lg font-bold text-gold">Susunod na episode</h2>
       <p className="text-sm text-cream/70">
         Itutuloy ni Claude ang kwento mula sa bitin ng Episode {episode}, pareho ang mga tauhan, ang istilo at ang boses.
         Makikita mo muna ang script bago gawin ang video.

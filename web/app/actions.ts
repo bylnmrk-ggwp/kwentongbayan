@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
+import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
 import { parseOwnScript, scriptTopic } from '@/lib/script';
 import { reelFiles } from '@/lib/pieces';
 
@@ -48,8 +48,8 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
 // Haba picker is not sent.
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
   const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
-    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), script = String(form.get('script') ?? '');
-  const values = { topic, engine, language, voice, notes, length, kind, script };
+    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), uri = text(form, 'uri'), script = String(form.get('script') ?? '');
+  const values = { topic, engine, language, voice, notes, length, kind, uri, script };
   let lines: string[] | undefined;
   if (script.trim()) {
     try {
@@ -58,19 +58,20 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
       return { error: (e as Error).message, values };
     }
   }
-  const lang = parseLanguage(language), len = parseLength(length), how = parseKind(kind);
+  const lang = parseLanguage(language), len = parseLength(length), how = parseKind(kind), story = uri ? parseUri(uri) : null;
   const problem = !topic && !lines ? 'Write a topic first.'
     : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
     : !lang ? 'Pick the voiceover language.'
     : !len && !lines ? LENGTH_PROBLEM
     : !how ? 'Pick one story or episodes.'
+    : uri && !story ? 'Pick the kind of story from the list.'
     : voice.length > 100 ? tooLong('The voice name', 100)
     : null;
   if (problem) return { error: problem, values };
   const supabase = await createClient();
   const { id, error } = await queueReel(supabase, { topic: topic || scriptTopic(lines!), engine: engine as Engine, language: lang!,
-    voice, notes, length: len ?? undefined, kind: how!, script: lines });
+    voice, notes, length: len ?? undefined, kind: how!, uri: story, script: lines });
   if (error) return { error, values };
   redirect(`/reels/${id}`);
 }
@@ -125,14 +126,16 @@ export async function nextEpisode(id: string, notes: string, length: string): Pr
   const len = parseLength(String(length ?? ''));
   if (!len) return { error: LENGTH_PROBLEM };
   const supabase = await createClient();
-  const { data: reel } = await supabase.from('reels')
-    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder').eq('id', id).maybeSingle();
+  const { data: reel, error: readError } = await supabase.from('reels')
+    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder,uri').eq('id', id).maybeSingle();
+  if (readError) return { error: readError.message };
   if (!reel) return { error: 'This reel no longer exists.' };
   if (!canContinue(reel)) return { error: 'Approve this episode\'s script first.' };
   const episode = reel.episode + 1;
   const { data, error } = await supabase.from('reels').insert(newReel({
     topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
     voice: reel.voice, length: len, notes: note, series: reel.series, episode, folder: reel.folder,
+    ...(reel.uri ? { uri: reel.uri } : {}),
   })).select('id').single();
   if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };
   redirect(`/reels/${data.id}`);
@@ -175,11 +178,12 @@ export async function requestChanges(id: string, feedback: string): Promise<Form
   return null;
 }
 
+// A reel tried again no longer shows where it stopped (failed_step): the PC starts it again from retryStatus.
 export async function retryReel(id: string): Promise<FormState> {
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels').select('script,feedback,own_script,hook_index').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
-  const { data, error } = await supabase.from('reels').update({ status: retryStatus(reel), error: null })
+  const { data, error } = await supabase.from('reels').update({ status: retryStatus(reel), error: null, failed_step: null })
     .eq('id', id).eq('status', 'failed').select('id');
   if (error) return { error: error.message };
   if (!data.length) return { error: 'This reel is not failed any more. Reload the page.' };

@@ -19,7 +19,7 @@ export default function CodePage() {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">Code</h1>
+        <h1 className="text-2xl font-bold text-gold sm:text-3xl">Code</h1>
         <p className="text-sm text-cream/60">
           Sabihin kay Claude ang babaguhin sa studio, maliit man o malaki: gagawin niya ito sa PC mo, susuriin, at ipu-push
           sa main. Pagkalipas ng 1 o 2 minuto, nasa website na ang pagbabago.
@@ -42,7 +42,7 @@ async function Threads() {
   if (!threads.length) return <p className="text-sm text-cream/50">Wala pang usapan.</p>;
   return (
     <section aria-labelledby="threads-title" className="space-y-3">
-      <h2 id="threads-title" className="font-serif text-lg font-bold text-gold">Mga usapan</h2>
+      <h2 id="threads-title" className="text-lg font-bold text-gold">Mga usapan</h2>
       <ul className="space-y-2">
         {threads.map(t => (
           <li key={t.thread}>

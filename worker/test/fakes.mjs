@@ -11,14 +11,14 @@ export function memoryStore(rows = []) {
     async claim(from, to) {
       const r = rows.filter(r => from.includes(r.status)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
       if (!r) return null;
-      r.status = to;
+      Object.assign(r, { status: to, failed_step: null });
       return { ...r };
     },
     async update(id, fields) { Object.assign(rows.find(r => r.id === id), fields); },
     async recover() {
       const back = { scripting: 'queued', rendering: 'approved' };
       const stuck = rows.filter(r => back[r.status]);
-      for (const r of stuck) Object.assign(r, { status: back[r.status], step: null });
+      for (const r of stuck) Object.assign(r, { status: back[r.status], step: null, failed_step: null });
       return stuck.length;
     },
     async upload(objectPath, localFile, contentType, range = null) {

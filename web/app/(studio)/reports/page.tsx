@@ -6,7 +6,7 @@ import type { Report } from '@/lib/reel';
 export default function ReportsPage() {
   return (
     <div className="space-y-6">
-      <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">Mga report ng page</h1>
+      <h1 className="text-2xl font-bold text-gold sm:text-3xl">Mga report ng page</h1>
       <p className="text-sm text-cream/60">
         Gabi-gabi pagkalipas ng 9 PM (o pagbukas ng PC kung patay ito noon), binabasa ng PC ang Facebook page at isinusulat
         ni Claude kung aling mga kwento ang nagdadala ng views at followers, at kung ano ang susunod na gagawin.

@@ -56,7 +56,7 @@ async function Conversation({ params }: { params: Promise<{ thread: string }> })
 
   return (
     <>
-      <h1 className="font-serif text-xl font-bold text-gold line-clamp-2 sm:text-2xl">{runs[0].prompt}</h1>
+      <h1 className="text-xl font-bold text-gold line-clamp-2 sm:text-2xl">{runs[0].prompt}</h1>
       {/* A new message (sent from here) loads the conversation anew. */}
       <CodeLive key={runs.map(r => r.id).join()} thread={thread} runs={runs} steps={steps} images={images} />
       <CodeComposer thread={thread} />

@@ -41,7 +41,7 @@ export function ReelBrowser({ current, folders, reels, placed, thumbs, found }: 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-serif text-xl font-bold text-gold">Mga reel</h2>
+        <h2 className="text-xl font-bold text-gold">Mga reel</h2>
         <NewFolderButton key={here ?? 'top'} parent={here} />
       </div>
 
@@ -168,7 +168,7 @@ function ReelCards({ reels, options, thumbs, label, showFolder = false }: {
                     : <><House aria-hidden="true" className="icon mr-1" />Lahat (walang folder)</>}
                 </p>
               )}
-              <p className="text-xs text-cream/45">{when.format(new Date(r.created_at))}</p>
+              <p className="text-xs text-cream/55">{when.format(new Date(r.created_at))}</p>
             </div>
           </Link>
           {options.length > 0 && <FolderPicker id={r.id} folder={r.folder} options={options} />}

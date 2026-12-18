@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, statusLabel, isVoice, VOICES, durationText } from './reel.ts';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, failedStep, LENGTH_CHIPS, lengthChip, type Step } from './reel.ts';
 import { parseOwnScript } from './script.ts';
 
 test('estimateSeconds reads at 2.75 words a second in English and 3.3 in Tagalog (the worker tables), 2.9 at the slowest', () => {
@@ -331,6 +331,26 @@ test('the owner can type the minutes: 30 s or more in half minutes, with no long
   assert.equal(lengthMinutes('60s'), null);
 });
 
+test('the Haba chips are 30–45 s (first, the default), 1, 1½, 2 and 3 minutes and Iba, each a length the PC takes', () => {
+  assert.deepEqual(LENGTH_CHIPS.map(c => c.label), ['30–45 s', '1 min', '1½ min', '2 min', '3 min', 'Iba']);
+  assert.deepEqual(LENGTH_CHIPS.map(c => c.value), ['short', '60s', '90s', '120s', '180s', 'iba']);
+  for (const c of LENGTH_CHIPS.slice(0, -1)) assert.equal(parseLength(c.value), c.value, `${c.label} posts a length`);
+  assert.equal(makingMinutes('120s') > makingMinutes('90s') && makingMinutes('180s') > makingMinutes('120s'), true);
+});
+
+test('lengthChip picks the chip a length was posted with, so a failed submit shows the same chip again', () => {
+  for (const c of LENGTH_CHIPS.slice(0, -1)) assert.deepEqual(lengthChip(c.value), { chip: c.value, minutes: '' }, c.label);
+  assert.deepEqual(lengthChip('150s'), { chip: 'iba', minutes: '2.5' }, 'typed minutes open Iba with them');
+  assert.deepEqual(lengthChip('30s'), { chip: 'iba', minutes: '0.5' });
+  assert.deepEqual(lengthChip('600s'), { chip: 'iba', minutes: '10' });
+  assert.deepEqual(lengthChip('999990s'), { chip: 'iba', minutes: '16666.5' });
+  // 2 typed in Iba posts 120s, which is the 2 min chip: the same length, shown as the chip.
+  assert.deepEqual(lengthChip(minutesLength(2)!), { chip: '120s', minutes: '' });
+  // Nothing posted (the chips step aside for an own script), a value no chip or typed minutes has, or the old 2-3
+  // minutes no chip offers: the default.
+  for (const other of [undefined, null, '', 'long', 'custom', '45s', 'iba']) assert.deepEqual(lengthChip(other), { chip: 'short', minutes: '' }, String(other));
+});
+
 test('typed minutes get their own seconds, lines and making time; the list keeps its own', () => {
   assert.deepEqual(lengthOf('150s'), { value: '150s', label: '~2.5 minuto', seconds: [135, 165], lines: [16, 66], scale: 4 });
   assert.deepEqual(lengthOf('30s'), { value: '30s', label: '~30 segundo', seconds: [27, 33], lines: [6, 14], scale: 1 });
@@ -349,4 +369,249 @@ test('a reel longer than 5 minutes gets lines, time and making time in proportio
   assert.throws(() => cleanScript(Array(250).fill('x'), '300s'), /33 to 132 lines/);
   assert.equal(makingMinutes('600s'), 320);
   assert.equal(renderProgress(null, null, 0, '3600s').minutesLeft, 20 * 96);
+});
+
+// The pipeline on a reel's page: the reel's real steps, numbered, from the script to the upload.
+type PipelineInput = Parameters<typeof pipeline>[0];
+const at = (o: Partial<PipelineInput>): PipelineInput => ({ status: 'queued', step: null, step_times: null, length: 'short',
+  script: null, feedback: null, error: null, own_script: false, hook_index: null, failed_step: null, ...o });
+const LINES = ['Isang linya.', 'Isa pa.'];
+const states = (p: ReturnType<typeof pipeline>) => p.rows.map(r => r.state);
+// The times a render stamps: each step two minutes after the one before, up to and including `upto`.
+const stamped = (upto: number) => Object.fromEntries(STEPS.slice(0, upto + 1).map((s, i) => [s.value, iso(T + 2 * i * m)]));
+
+test('pipeline: seven numbered rows, the real steps in order, the approval the only one that is yours', () => {
+  const p = pipeline(at({ status: 'scripting' }), T);
+  assert.deepEqual(p.rows.map(r => r.n), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(p.rows.map(r => r.label),
+    ['Script isinulat', 'Inaprubahan mo', 'Boses', 'Mga eksena', 'Video', 'Pamagat at caption', 'Na-upload']);
+  assert.deepEqual(p.rows.map(r => r.badge), ['Auto', 'Ikaw', 'Auto', 'Auto', 'Auto', 'Auto', 'Auto']);
+  assert.ok(p.rows.every(r => r.note.trim().length > 0), 'a one-line note on every row');
+  assert.equal(p.total, 7);
+});
+
+test('pipeline: a reel writing its script has row 1 now, nothing done, no minutes left yet', () => {
+  for (const status of ['queued', 'scripting', 'revise'] as const) {
+    const p = pipeline(at({ status }), T);
+    assert.deepEqual(states(p), ['now', 'next', 'next', 'next', 'next', 'next', 'next'], status);
+    assert.deepEqual([p.done, p.percent, p.minutesLeft], [0, 0, null], status);
+  }
+  assert.equal(pipeline(at({ status: 'queued' }), T).status, 'Naghihintay sa PC');
+  assert.match(pipeline(at({ status: 'queued' }), T).rows[0].note, /PC/, 'it waits for the PC to come on');
+  assert.equal(pipeline(at({ status: 'scripting' }), T).status, 'Isinusulat ang script');
+  assert.match(pipeline(at({ status: 'scripting' }), T).rows[0].note, /2–5 minuto/);
+  // A rewrite with the owner's notes, waiting for the PC (revise) or being written (scripting with the feedback still on).
+  for (const p of [pipeline(at({ status: 'revise', script: LINES, feedback: 'Mas nakakatawa' }), T),
+    pipeline(at({ status: 'scripting', script: LINES, feedback: 'Mas nakakatawa' }), T)]) {
+    assert.equal(p.status, 'Isinusulat ulit ang script');
+    assert.match(p.rows[0].note, /ulit/);
+  }
+});
+
+test("pipeline: a script waiting for approval has row 2 now, and it is the owner's (Ikaw)", () => {
+  const p = pipeline(at({ status: 'script_ready', script: LINES, hook_index: 0 }), T);
+  assert.deepEqual(states(p), ['done', 'now', 'next', 'next', 'next', 'next', 'next']);
+  assert.equal(p.rows[1].badge, 'Ikaw');
+  assert.match(p.rows[1].note, /sa itaas/, 'it points at the script above it: on this page the steps come after the script');
+  assert.deepEqual([p.done, p.percent, p.minutesLeft, p.status], [1, 14, null, 'Hinihintay ka']);
+});
+
+test('pipeline: an approved script waits for the PC on the voice; a render with no step yet is on the voice too', () => {
+  const waiting = pipeline(at({ status: 'approved', script: LINES, hook_index: 0 }), T);
+  assert.deepEqual(states(waiting), ['done', 'done', 'now', 'next', 'next', 'next', 'next']);
+  assert.match(waiting.rows[2].note, /PC/);
+  assert.deepEqual([waiting.done, waiting.minutesLeft, waiting.status], [2, null, 'Naghihintay sa PC']);
+  const started = pipeline(at({ status: 'rendering', script: LINES }), T);
+  assert.deepEqual(states(started), ['done', 'done', 'now', 'next', 'next', 'next', 'next']);
+  assert.deepEqual([started.rows[2].ago, started.minutesLeft, started.status], [null, 20, 'Ginagawa ang video']);
+});
+
+test('pipeline: recording the voice, rows 1–2 done and row 3 now, with the minutes left of renderProgress', () => {
+  const times = { voice: iso(T) };
+  const p = pipeline(at({ status: 'rendering', script: LINES, step: 'voice', step_times: times }), T + m);
+  assert.deepEqual(states(p), ['done', 'done', 'now', 'next', 'next', 'next', 'next']);
+  assert.deepEqual([p.rows[2].ago, p.rows[2].took], [1, null]);
+  assert.equal(p.minutesLeft, renderProgress('voice', times, T + m).minutesLeft);
+  assert.equal(p.done, 2);
+});
+
+test('pipeline: each later step is now in its turn, the ones before done with how long they took', () => {
+  STEPS.forEach((s, i) => {
+    for (const length of ['short', 'long', '150s'] as const) {
+      const times = stamped(i), now = T + 2 * i * m + m;
+      const p = pipeline(at({ status: 'rendering', script: LINES, step: s.value, step_times: times, length }), now);
+      const want = p.rows.map((_, r) => (r < 2 + i ? 'done' : r === 2 + i ? 'now' : 'next'));
+      assert.deepEqual(states(p), want, `${s.value} ${length}`);
+      assert.deepEqual(p.rows.slice(2, 2 + i).map(r => r.took), Array(i).fill(2), `${s.value}: each step took 2 min`);
+      assert.equal(p.rows[2 + i].ago, 1);
+      assert.equal(p.minutesLeft, renderProgress(s.value, times, now, length).minutesLeft, `${s.value} ${length}`);
+      assert.equal(p.done, 2 + i);
+    }
+  });
+});
+
+test('pipeline: the bar fills by rows, the step being made by its time up to 90%, and is never full before done', () => {
+  const halfway = pipeline(at({ status: 'rendering', script: LINES, step: 'animation', step_times: stamped(1) }), T + 2 * m + 6 * m);
+  assert.equal(halfway.percent, Math.round((100 * (3 + 0.5)) / 7));
+  const late = pipeline(at({ status: 'rendering', script: LINES, step: 'upload', step_times: stamped(4) }), T + 8 * m + 60 * m);
+  assert.equal(late.percent, 99);
+  assert.equal(late.minutesLeft, 1);
+});
+
+test('pipeline: a done reel has every row done, 7 / 7 and a full bar', () => {
+  const p = pipeline(at({ status: 'done', script: LINES, hook_index: 0 }), T);
+  assert.deepEqual(states(p), Array(7).fill('done'));
+  assert.deepEqual([p.done, p.total, p.percent, p.minutesLeft, p.status], [7, 7, 100, null, 'Tapos na']);
+});
+
+test('pipeline: a script that failed, or a rewrite that failed, is marked failed on row 1', () => {
+  for (const r of [at({ status: 'failed', error: 'draft: need 3 hooks' }),
+    at({ status: 'failed', script: LINES, feedback: 'Mas maikli', error: 'Claude exited with code 1' })]) {
+    const p = pipeline(r, T);
+    assert.deepEqual(states(p), ['failed', 'next', 'next', 'next', 'next', 'next', 'next']);
+    assert.deepEqual([p.done, p.percent, p.status], [0, 0, 'Hindi natapos ang script']);
+    assert.match(p.rows[0].note, /ibaba/, 'the reason is in the card under it');
+  }
+});
+
+test("pipeline: a failed video is marked on the step the worker's message names, the steps before it done", () => {
+  const failed = (error: string, step: Step | null = null) =>
+    states(pipeline(at({ status: 'failed', script: LINES, hook_index: 0, error, step }), T));
+  assert.deepEqual(failed('post: need 3 titles'), ['done', 'done', 'done', 'done', 'done', 'failed', 'next']);
+  assert.deepEqual(failed('post: reels/alamat/post.json is missing or is not valid JSON'), ['done', 'done', 'done', 'done', 'done', 'failed', 'next']);
+  assert.deepEqual(failed('render: no post kit at reels/alamat/post.md'), ['done', 'done', 'done', 'done', 'done', 'failed', 'next']);
+  assert.deepEqual(failed('upload abc/reel.mp4: The object exceeded the maximum allowed size'), ['done', 'done', 'done', 'done', 'done', 'done', 'failed']);
+  assert.deepEqual(failed('Command failed: ffmpeg -v error -y -i reels/alamat/alamat.mp4'), ['done', 'done', 'done', 'done', 'done', 'done', 'failed']);
+  assert.deepEqual(failed('Claude exited with code 1', 'animation'), ['done', 'done', 'done', 'failed', 'next', 'next', 'next'],
+    'a step the reel kept is used as it is');
+  const p = pipeline(at({ status: 'failed', script: LINES, hook_index: 0, error: 'post: caption is empty' }), T);
+  assert.deepEqual([p.done, p.percent, p.minutesLeft, p.status], [5, 71, null, 'Hindi natapos ang video']);
+});
+
+test('pipeline: a failed video whose message names no step marks no row, rather than a guess; the status says it was the video', () => {
+  for (const error of ['Claude exited with code 124', 'Claude stopped: walang boses ang GPU', 'render: no video at reels/alamat/alamat.mp4']) {
+    const p = pipeline(at({ status: 'failed', script: LINES, hook_index: 0, error }), T);
+    assert.deepEqual(states(p), ['done', 'done', 'next', 'next', 'next', 'next', 'next']);
+    assert.deepEqual([p.done, p.status], [2, 'Hindi natapos ang video']);
+  }
+});
+
+test("pipeline: an owner's own script is theirs from the start (row 1, Ikaw), and the PC readies it in row 2", () => {
+  const own = (o: Partial<PipelineInput>) => pipeline(at({ own_script: true, script: LINES, ...o }), T);
+  const readying = own({ status: 'scripting' });
+  assert.deepEqual(readying.rows.slice(0, 2).map(r => [r.label, r.badge]), [['Isinulat mo ang script', 'Ikaw'], ['Inihanda ng PC', 'Auto']]);
+  assert.deepEqual(readying.rows.slice(2).map(r => r.label), ['Boses', 'Mga eksena', 'Video', 'Pamagat at caption', 'Na-upload']);
+  assert.deepEqual(states(readying), ['done', 'now', 'next', 'next', 'next', 'next', 'next']);
+  assert.equal(readying.status, 'Inihahanda ang script mo');
+  assert.deepEqual(states(own({ status: 'queued' })), ['done', 'now', 'next', 'next', 'next', 'next', 'next']);
+  assert.deepEqual(states(own({ status: 'approved', hook_index: 0 })), ['done', 'done', 'now', 'next', 'next', 'next', 'next']);
+  assert.deepEqual(states(own({ status: 'rendering', hook_index: 0, step: 'frames', step_times: stamped(2) })),
+    ['done', 'done', 'done', 'done', 'now', 'next', 'next']);
+  assert.deepEqual(states(own({ status: 'done', hook_index: 0 })), Array(7).fill('done'));
+  // Readying it failed (it never reached the video): row 2. The video failed after it was readied: the video's rows.
+  assert.deepEqual(states(own({ status: 'failed', error: 'draft: "title" must be text' })), ['done', 'failed', 'next', 'next', 'next', 'next', 'next']);
+  assert.equal(own({ status: 'failed', error: 'draft: "title" must be text' }).status, 'Hindi natapos ang script');
+  assert.equal(own({ status: 'revise', hook_index: 0, feedback: 'Boses ni lola sa linya 2' }).status, 'Inihahanda ulit ang script mo');
+  assert.deepEqual(states(own({ status: 'failed', hook_index: 0, error: 'post: caption is empty' })), ['done', 'done', 'done', 'done', 'done', 'failed', 'next']);
+});
+
+test('URI are the four kinds of story, and parseUri accepts only those', () => {
+  assert.deepEqual(URI.map(u => u.value), ['araw-araw', 'misteryo', 'nakakatakot', 'paliwanag']);
+  assert.deepEqual(URI.map(u => u.label), ['Araw-araw', 'Misteryo', 'Nakakatakot', 'Paliwanag (totoo)']);
+  assert.ok(URI.every(u => u.hint.length > 0));
+  for (const u of URI) assert.equal(parseUri(u.value), u.value);
+  for (const bad of ['', 'Misteryo', 'horror', 'araw araw']) assert.equal(parseUri(bad), null);
+});
+
+test('a queued reel carries its Uri, and one without a Uri has no uri field (as before)', () => {
+  assert.equal(queuedReel({ ...NEW, length: 'short', uri: 'misteryo' }).uri, 'misteryo');
+  assert.equal('uri' in queuedReel({ ...NEW, length: 'short', uri: null }), false);
+  assert.equal('uri' in queuedReel({ ...NEW, length: 'short' }), false);
+});
+
+test('createReel reads the form field uri (empty is none) and passes it on', () => {
+  const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
+  assert.match(actions, /text\(form, 'uri'\)/);
+  assert.match(actions, /parseUri\(uri\)/);
+  assert.match(actions, /Pick the kind of story/);
+});
+
+test('the next episode keeps the story\'s Uri (selected and inserted)', () => {
+  const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
+  const next = actions.slice(actions.indexOf('export async function nextEpisode'), actions.indexOf('export async function approveReel'));
+  assert.match(next, /select\('[^']*,uri'\)/);
+  assert.match(next, /\.\.\.\(reel\.uri \? \{ uri: reel\.uri \} : \{\}\)/);
+});
+
+test('failedStep: the step the worker kept (failed_step) first, else the step the message names, else none', () => {
+  const r = (o: Partial<PipelineInput>) => at({ status: 'failed', script: LINES, hook_index: 0, ...o });
+  assert.equal(failedStep(r({ failed_step: 'animation', error: 'Claude exited with code 124' })), 'animation');
+  assert.equal(failedStep(r({ failed_step: 'voice', error: 'post: caption is empty' })), 'voice', 'what the worker kept beats the message');
+  // A reel that failed before the worker kept the step: its message, where it names one.
+  assert.equal(failedStep(r({ error: 'post: caption is empty' })), 'post');
+  assert.equal(failedStep(r({ error: 'render: no post kit at reels/alamat/post.md' })), 'post');
+  assert.equal(failedStep(r({ error: 'upload abc/reel.mp4: fetch failed' })), 'upload');
+  assert.equal(failedStep(r({ error: 'could not read the length of reels/alamat/alamat.mp4' })), 'upload');
+  // No video could have stopped at the voice, the scenes or the frames: no guess.
+  assert.equal(failedStep(r({ error: 'render: no video at reels/alamat/alamat.mp4' })), null);
+  assert.equal(failedStep(r({ error: 'Claude stopped: walang boses ang GPU' })), null);
+  assert.equal(failedStep(r({ error: null })), null);
+  assert.equal(failedStep({ step: null, error: 'post: caption is empty' }), 'post', 'a row read before the column existed');
+});
+
+test('pipeline: a failed video is marked on the step the worker kept, whatever the message says', () => {
+  for (const [step, row] of [['voice', 2], ['animation', 3], ['frames', 4], ['post', 5], ['upload', 6]] as const) {
+    const p = pipeline(at({ status: 'failed', script: LINES, hook_index: 0, failed_step: step, error: 'Claude exited with code 124' }), T);
+    assert.deepEqual(states(p), p.rows.map((_, i) => (i < row ? 'done' : i === row ? 'failed' : 'next')), step);
+    assert.deepEqual([p.done, p.status], [row, 'Hindi natapos ang video'], step);
+  }
+});
+
+test("pipeline: an owner's script with feedback whose video failed marks the video's row, not the readying", () => {
+  const own = { status: 'failed' as const, own_script: true, script: LINES, hook_index: 0, feedback: 'Mas madilim ang bahay' };
+  const video = pipeline(at({ ...own, failed_step: 'frames', error: 'Claude exited with code 1' }), T);
+  assert.deepEqual(states(video), ['done', 'done', 'done', 'done', 'failed', 'next', 'next']);
+  assert.equal(video.status, 'Hindi natapos ang video');
+  // Readying it again with the feedback is what failed: no step kept, so row 2.
+  const readying = pipeline(at({ ...own, error: 'draft: "title" must be text' }), T);
+  assert.deepEqual(states(readying), ['done', 'failed', 'next', 'next', 'next', 'next', 'next']);
+  assert.equal(readying.status, 'Hindi natapos ang script');
+});
+
+test('pipeline: a done row says what was done, not what to do', () => {
+  const ready = pipeline(at({ status: 'script_ready', script: LINES, hook_index: 0 }), T);
+  const approval = ready.rows[1].note;
+  for (const status of ['approved', 'rendering', 'done'] as const) {
+    const p = pipeline(at({ status, script: LINES, hook_index: 0, step: status === 'rendering' ? 'post' : null }), T);
+    assert.equal(p.rows[1].state, 'done', status);
+    assert.notEqual(p.rows[1].note, approval, `${status}: not "read it and approve it"`);
+    assert.doesNotMatch(p.rows[1].note, /^Basahin|i-approve$/, status);
+  }
+  const done = pipeline(at({ status: 'done', script: LINES, hook_index: 0 }), T);
+  const making = pipeline(at({ status: 'rendering', script: LINES, step: 'frames', step_times: stamped(2) }), T + 5 * m);
+  assert.notEqual(done.rows[4].note, making.rows[4].note, 'the video row: drawn, once it is done');
+  assert.equal(pipeline(at({ status: 'queued' }), T).rows[1].note, pipeline(at({ status: 'scripting' }), T).rows[1].note,
+    'a step still to come says what it will be');
+});
+
+test('pipeline: writing a script still says a video link adds a minute or two; a rewrite and an own script do not', () => {
+  assert.match(pipeline(at({ status: 'scripting' }), T).rows[0].note, /2–5 minuto.*isa o dalawa pa kung may link/);
+  assert.doesNotMatch(pipeline(at({ status: 'scripting', script: LINES, feedback: 'Mas maikli' }), T).rows[0].note, /link/);
+  assert.doesNotMatch(pipeline(at({ status: 'scripting', own_script: true, script: LINES }), T).rows[1].note, /link/);
+});
+
+test("the worker's error messages still start the way failedStep reads them", () => {
+  const worker = ['stages.mjs', 'reel.mjs', 'media.mjs', 'store.mjs']
+    .map(f => readFileSync(new URL(`../../worker/lib/${f}`, import.meta.url), 'utf8')).join('\n');
+  // Each starts a string the worker makes its error from (upload's through store.mjs must(): "upload <path>: <reason>").
+  for (const prefix of ['render: no video at ', 'render: no post kit at ', 'post: ', 'upload ', 'could not read the length ']) {
+    assert.ok(worker.includes(`\`${prefix}`) || worker.includes(`'${prefix}`), `the worker still makes "${prefix}…"`);
+  }
+  assert.match(worker, /failed_step: /, 'and the worker keeps the step');
+});
+
+test('trying a failed reel again clears the step it stopped on', () => {
+  const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
+  const retry = actions.slice(actions.indexOf('export async function retryReel'), actions.indexOf('const BUSY'));
+  assert.match(retry, /\.update\(\{ status: retryStatus\(reel\), error: null, failed_step: null \}\)/);
 });

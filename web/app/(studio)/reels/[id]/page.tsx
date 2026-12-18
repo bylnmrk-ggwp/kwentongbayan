@@ -2,9 +2,9 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Download, Folder as FolderIcon, PenLine, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, statusLabel, type Folder, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, URI, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
-import { PcStatus } from '@/components/PcStatus';
+import { PcStatus, readPcState } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { RenderProgress } from '@/components/RenderProgress';
 import { ScriptEditor } from '@/components/ScriptEditor';
@@ -34,20 +34,6 @@ export default function ReelPage({ params }: PageProps<'/reels/[id]'>) {
   );
 }
 
-const WAITING: Partial<Record<Reel['status'], string>> = {
-  queued: 'Your PC will start writing the script as soon as it is on.',
-  scripting: 'Claude is choosing or checking the story and writing the script. This takes 2 to 5 minutes, a minute or two more when it first listens to a video link.',
-  revise: 'Claude is rewriting the script with your notes. This takes 2 to 5 minutes.',
-  approved: 'Your PC will start making the video as soon as it is free.',
-};
-// The owner's own script: no script is written and nothing waits for approval.
-const OWN_WAITING: Partial<Record<Reel['status'], string>> = {
-  queued: 'Gagawin ng PC mo ang video mula sa script mo pagbukas nito. Hindi na ito magsusulat ng bagong script.',
-  scripting: 'Inihahanda ng PC ang script mo: pinapangalanan ang kwento at pinipili ang istilo kung ipinaubaya mo. Walang salitang binabago. Mga 2 hanggang 5 minuto ito, tapos gagawin na ang video.',
-  revise: 'Inihahanda ulit ng PC ang script mo ayon sa feedback mo, tapos gagawin na ang video.',
-  approved: 'Ginagawa na ang video mula sa script mo. Magsisimula ito pag libre na ang PC mo.',
-};
-
 async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
@@ -68,16 +54,33 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const own = !!reel.own_script && Array.isArray(reel.script);
   // An owner's script is as long as its words take to read, whatever length the PC plans its time by.
   const length = own ? `mga ${readSeconds(reel.script!, reel.language)} segundo` : lengthOf(reel.length).label;
+  // Whether the PC is on, read once while it has work on this reel: said under the steps, and with it off they don't move.
+  const pc = working ? await readPcState(supabase) : null;
+  // Every step of the reel, numbered, with the one it is at (lib/reel.ts pipeline): at the top while it is being made or
+  // has failed; under the script while it waits for the owner's approval, so on a phone the approval comes first; under
+  // the video once it is done.
+  const steps = (
+    <RenderProgress reel={reel} pcOnline={pc?.online}>
+      {pc && (
+        <>
+          <PcStatus pc={pc} />
+          <p className="text-xs text-cream/55">This page updates by itself.</p>
+          <AutoRefresh every={reel.status === 'rendering' ? 5_000 : 10_000} />
+        </>
+      )}
+    </RenderProgress>
+  );
 
   return (
     <article className="space-y-6">
       <header className="space-y-2">
         <p className="text-sm text-cream/50">
           {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
+          {reel.uri && <>{' · '}{URI.find(u => u.value === reel.uri)?.label}</>}
           {' · '}{length}{' · '}{when.format(new Date(reel.created_at))}
         </p>
-        <h1 className="font-serif text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
-          {reel.episode && <span className="mr-2 rounded-md bg-gold px-2 py-0.5 align-middle text-base text-night">EPISODE {reel.episode}</span>}
+        <h1 className="text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
+          {reel.episode && <span className="mr-2 rounded-md border border-gold/60 px-2 py-0.5 align-middle text-base">EPISODE {reel.episode}</span>}
           {headline(reel).title}
         </h1>
         {own && (
@@ -94,37 +97,28 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           </nav>
         )}
         {headline(reel).prompt && !own && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
-        <p className="text-sm font-semibold">{statusLabel(reel)}</p>
         {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center gap-1.5 text-sm text-cream/60 hover:text-gold touch:min-h-11"><FolderIcon aria-hidden="true" className="icon" /><span className="min-w-0 truncate">{inFolder.label}</span></Link>}
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
 
-      {working && (
-        <div className="card space-y-3">
-          {reel.status === 'rendering' ? <RenderProgress step={reel.step} times={reel.step_times} length={reel.length} /> : (
-            <p className="flex items-center gap-3">
-              <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent" />
-              {(own && OWN_WAITING[reel.status]) || WAITING[reel.status]}
-            </p>
-          )}
-          <PcStatus />
-          <p className="text-xs text-cream/45">This page updates by itself.</p>
-          <AutoRefresh every={reel.status === 'rendering' ? 5_000 : 10_000} />
-        </div>
-      )}
+      {reel.status !== 'done' && reel.status !== 'script_ready' && steps}
 
       {reel.status === 'script_ready' && reel.hooks && reel.script && (
         <ScriptEditor id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} engine={reel.engine}
           length={reel.length} language={reel.language} />
       )}
 
+      {reel.status === 'script_ready' && steps}
+
       {reel.status === 'done' && <Done reel={reel} />}
 
       {reel.episode && canContinue(reel) && latest && <NextEpisode id={reel.id} episode={reel.episode} />}
 
+      {reel.status === 'done' && steps}
+
       {reel.status === 'failed' && (
         <div className="card space-y-3 border-banig/60">
-          <h2 className="font-serif text-lg font-bold text-[#f0a49b]">What went wrong</h2>
+          <h2 className="text-lg font-bold text-[#f0a49b]">What went wrong</h2>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80 wrap-anywhere">{reel.error}</pre>
           <ActionButton action={retryReel.bind(null, reel.id)} className="btn-gold">
             {retryStatus(reel) === 'approved' ? 'Try the video again' : own ? 'Subukan ulit' : 'Try the script again'}
@@ -233,18 +227,18 @@ async function Done({ reel }: { reel: Reel }) {
       {post && (
         <div className="card space-y-5">
           <section className="space-y-2">
-            <h2 className="font-serif text-lg font-bold text-gold">Titles</h2>
+            <h2 className="text-lg font-bold text-gold">Titles</h2>
             <ol className="space-y-2">
               {post.titles.map((t, i) => (
                 <li key={i} className="flex items-center justify-between gap-3 rounded-lg bg-night/60 p-3">
-                  <span className="min-w-0 wrap-anywhere"><span className="mr-2 text-cream/40">{i + 1}.</span>{t}</span>
+                  <span className="min-w-0 wrap-anywhere"><span className="mr-2 text-cream/55">{i + 1}.</span>{t}</span>
                   <CopyButton text={t} />
                 </li>
               ))}
             </ol>
           </section>
           <section className="space-y-2">
-            <h2 className="font-serif text-lg font-bold text-gold">Caption</h2>
+            <h2 className="text-lg font-bold text-gold">Caption</h2>
             <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
               <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{post.caption}</p>
               <CopyButton text={post.caption} />
@@ -252,7 +246,7 @@ async function Done({ reel }: { reel: Reel }) {
           </section>
           {post.first_comment && (
             <section className="space-y-2">
-              <h2 className="font-serif text-lg font-bold text-gold">Unang comment (i-pin)</h2>
+              <h2 className="text-lg font-bold text-gold">Unang comment (i-pin)</h2>
               <p className="text-xs text-cream/50">Pagka-post, i-comment ito sa reel mo at i-pin, para may masagot agad ang nanonood.</p>
               <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
                 <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{post.first_comment}</p>
@@ -261,7 +255,7 @@ async function Done({ reel }: { reel: Reel }) {
             </section>
           )}
           <section className="space-y-2">
-            <h2 className="font-serif text-lg font-bold text-gold">Hashtags</h2>
+            <h2 className="text-lg font-bold text-gold">Hashtags</h2>
             <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
               <p className="min-w-0 text-gold/90 wrap-anywhere">{tags}</p>
               <CopyButton text={tags} />
@@ -290,7 +284,7 @@ async function PostingPace() {
     <p role={pace.warn ? 'alert' : undefined}
       className={`rounded-lg border p-3 text-sm ${pace.warn ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 text-cream/70'}`}>
       {pace.warn ? <TriangleAlert aria-hidden="true" className="icon mr-1.5" /> : <CalendarDays aria-hidden="true" className="icon mr-1.5" />}{pace.text}
-      {data && <span className="block text-xs text-cream/45">Ayon sa basa ng page, {time.format(new Date(data.taken_at))}.</span>}
+      {data && <span className="block text-xs text-cream/55">Ayon sa basa ng page, {time.format(new Date(data.taken_at))}.</span>}
     </p>
   );
 }

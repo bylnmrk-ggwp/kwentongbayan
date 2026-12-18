@@ -30,7 +30,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
   return (
     <div className="space-y-6">
       <fieldset className="card space-y-2">
-        <legend className="font-serif text-lg font-bold text-gold">Pick the hook (the first line)</legend>
+        <legend className="text-lg font-bold text-gold">Pick the hook (the first line)</legend>
         {hooks.map((h, i) => (
           <label key={i} className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${hook === i ? 'border-gold bg-gold/10' : 'border-white/10'}`}>
             <input type="radio" name="hook" checked={hook === i} onChange={() => pickHook(i)} className="mt-1 accent-[#ecbd52]" />
@@ -41,14 +41,14 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
 
       <div className="card space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-serif text-lg font-bold text-gold">Script</h2>
+          <h2 className="text-lg font-bold text-gold">Script</h2>
           <span className={`text-sm ${off ? 'text-[#f0a49b]' : 'text-cream/60'}`}>
             {wordCount(lines)} words · about {seconds} s {off ? `(aim for ${lo} to ${hi} s)` : ''}
           </span>
         </div>
         {lines.map((line, i) => (
           <div key={i} className="flex gap-3">
-            <span className="w-6 pt-2 text-right text-xs text-cream/40">{i + 1}</span>
+            <span className="w-6 pt-2 text-right text-xs text-cream/55">{i + 1}</span>
             <textarea value={line} rows={2} aria-label={`Line ${i + 1}`}
               onChange={e => setLines(ls => ls.map((l, j) => (j === i ? e.target.value : l)))}
               className="field resize-y [field-sizing:content]" />
@@ -71,7 +71,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
       </div>
 
       <div className="card space-y-3">
-        <h2 className="font-serif text-lg font-bold text-gold">Or ask for a new version</h2>
+        <h2 className="text-lg font-bold text-gold">Or ask for a new version</h2>
         <textarea value={feedback} onChange={e => setFeedback(e.target.value)} rows={2} maxLength={2000} className="field"
           placeholder="Mas nakakatakot, mas maikli, dagdagan ng Tagalog…" aria-label="What to change" />
         <button type="button" disabled={pending || !feedback.trim()} onClick={() => run(() => requestChanges(id, feedback))} className="btn-ghost w-full sm:w-auto">

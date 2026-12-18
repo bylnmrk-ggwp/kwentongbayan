@@ -131,6 +131,22 @@ test('recover clears the step of a reel it puts back', { skip }, async () => {
     { status: 'approved', step: null, step_times: null });
 });
 
+test('a failed video keeps the step it stopped on, until the reel is taken again or put back in line', { skip }, async () => {
+  const row = async id => (await admin.from('reels').select('status,step,failed_step').eq('id', id).single()).data;
+  const r = await insert('rendering');
+  await store.update(r.id, { step: 'frames' });
+  await store.update(r.id, { status: 'failed', step: null, failed_step: 'frames' });
+  assert.deepEqual(await row(r.id), { status: 'failed', step: null, failed_step: 'frames' });
+  await admin.from('reels').update({ status: 'approved' }).eq('id', r.id);
+  // Older approved reels of this test user (put back by the recover tests) are taken first.
+  for (let i = 0; i < 20 && (await store.claim(['approved'], 'rendering'))?.id !== r.id; i++);
+  assert.equal((await row(r.id)).failed_step, null, 'claim clears it');
+  await store.update(r.id, { failed_step: 'upload' });
+  await store.recover();
+  assert.deepEqual(await row(r.id), { status: 'approved', step: null, failed_step: null });
+  await assert.rejects(store.update(r.id, { failed_step: 'dancing' }), { message: /violates check constraint/ });
+});
+
 test("pastStories lists the owner's other reels, newest first, by the story Claude chose or the topic, without failed ones", { skip }, async () => {
   const add = async (o, owner = user.id) => (await admin.from('reels').insert({ owner, ...o }).select().single()).data;
   const a = await add({ topic: 'Alamat ng Pinya', status: 'done', created_at: '2026-12-01T00:00:00Z' });

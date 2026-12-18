@@ -4,6 +4,7 @@ export type Status = 'queued' | 'scripting' | 'script_ready' | 'revise' | 'appro
 export type Engine = 'auto' | 'stick-figure' | 'zach-d-films' | 'bayan' | 'pinta';
 export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
+export type Uri = 'araw-araw' | 'misteryo' | 'nakakatakot' | 'paliwanag';
 export type Length = 'short' | 'long' | `${number}s`;       // '60s' and '90s' from the list, or minutes the owner typed
 
 export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string; first_comment?: string };
@@ -28,12 +29,14 @@ export type Reel = {
   error: string | null;
   step: Step | null;                                   // how far the video has got, while it is being made
   step_times: Partial<Record<Step, string>> | null;    // when each step started, stamped by the database
+  failed_step: Step | null;                            // the step a failed video stopped on; none on reels from before
   length: Length;                                      // how long the reel runs, picked on the website
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
   folder: string | null;                               // the folder the owner put it in, or none
   music: boolean;                                      // background music under the voice: off for every new reel (newReel)
   own_script: boolean;                                 // the owner wrote the script (the form's Script box), not Claude
+  uri: Uri | null;                                     // the story's kind picked on the form; reels from before have none
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -105,6 +108,28 @@ export const lengthMinutes = (value: string): number | null => {
   const s = preset(value) ? null : typedSeconds(value);
   return s === null ? null : s / 60;
 };
+// The Haba chips on the form (components/LengthField.tsx), in order: 30–45 s first, the page's best length and the
+// default, then 1, 1½, 2 and 3 minutes (2 and 3 are typed minutes, '120s' and '180s'), and Iba, which opens a box for
+// any other half minute. The old '~2–3 minuto' choice ('long') has no chip; reels made with it keep it.
+export const OTHER_LENGTH = 'iba';
+export type LengthChip = Length | typeof OTHER_LENGTH;
+export const LENGTH_CHIPS: { value: LengthChip; label: string }[] = [
+  { value: 'short', label: '30–45 s' },
+  { value: '60s', label: '1 min' },
+  { value: '90s', label: '1½ min' },
+  { value: '120s', label: '2 min' },
+  { value: '180s', label: '3 min' },
+  { value: OTHER_LENGTH, label: 'Iba' },
+];
+// The chip a posted length picks, and the minutes Iba holds: a chip's own value, or minutes typed in Iba (2.5 opens
+// Iba with 2.5; 2 typed is '120s', the 2 min chip). Anything else, such as nothing posted because the chips stepped
+// aside for an own script, picks the default.
+export function lengthChip(value: string | null | undefined): { chip: LengthChip; minutes: string } {
+  const chip = LENGTH_CHIPS.find(c => c.value === value && c.value !== OTHER_LENGTH);
+  if (chip) return { chip: chip.value, minutes: '' };
+  const minutes = value ? lengthMinutes(value) : null;
+  return minutes === null ? { chip: 'short', minutes: '' } : { chip: OTHER_LENGTH, minutes: String(minutes) };
+}
 export const lengthOf = (value: Length | null | undefined): LengthSpec => {
   const s = value ? typedSeconds(value) : null;
   return (value && preset(value)) ?? (s !== null ? typedLength(s) : LENGTHS[0]);
@@ -120,6 +145,16 @@ export const durationText = (minutes: number) => {
 // reels goes through here, so none can forget it; the column stays, so reels made before keep what they had and the
 // worker still reads it (worker/lib/reel.mjs musicLine).
 export const newReel = <T extends object>(fields: T): T & { music: false } => ({ ...fields, music: false });
+
+// The story's kind (Uri), picked on the form and sent to the PC with the reel (worker/lib/reel.mjs writes the script and
+// picks the narrator's pace from it). The hint is the helper line under "Gusto mo". A reel from before has none.
+export const URI: { value: Uri; label: string; hint: string }[] = [
+  { value: 'araw-araw', label: 'Araw-araw', hint: 'Kwentong madalas mangyari sa atin: tawa muna, tapos damdamin o isang twist.' },
+  { value: 'misteryo', label: 'Misteryo', hint: 'May tanong na hindi masasagot hanggang sa dulo.' },
+  { value: 'nakakatakot', label: 'Nakakatakot', hint: 'Takot na paunti-unting lumalakas; mabagal ang basa.' },
+  { value: 'paliwanag', label: 'Paliwanag (totoo)', hint: 'Totoong paliwanag kung bakit o paano: mga totoong datos lang, may pinagmulan.' },
+];
+export const parseUri = (value: string): Uri | null => URI.find(u => u.value === value)?.value ?? null;
 
 // A single story, or a story told in episodes: Episode 1 stops at a real turn, and each next episode is made from the
 // reel page and picks up where the last one stopped.
@@ -137,17 +172,19 @@ export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value
 export type QueueReel = {
   id: string; topic: string; engine: Engine; language: Language; voice: string; notes: string; kind: Kind;
   length?: Length;                                     // the Haba the owner picked; ignored with a script
+  uri?: Uri | null;                                    // the story's kind, if the owner picked one
   script?: string[];                                   // the owner's own script, already parsed
 };
 export type QueuedRow = Pick<Reel, 'id' | 'topic' | 'engine' | 'language' | 'voice' | 'notes' | 'length'> & {
-  status: 'queued'; music: false; series?: string; episode?: number; script?: string[]; own_script?: true;
+  status: 'queued'; music: false; series?: string; episode?: number; script?: string[]; own_script?: true; uri?: Uri;
 };
 export function queuedReel(r: QueueReel): QueuedRow {
   const series: { series?: string; episode?: number } = r.kind === 'series' ? { series: r.id, episode: 1 } : {};
   const own: { script?: string[]; own_script?: true } = r.script ? { script: r.script, own_script: true } : {};
   const length = r.script ? scriptLength(r.script, r.language) : r.length ?? 'short';
+  const kind: { uri?: Uri } = r.uri ? { uri: r.uri } : {};
   return newReel({ id: r.id, topic: r.topic, engine: r.engine, language: r.language, voice: r.voice, notes: r.notes, length,
-    status: 'queued' as const, ...series, ...own });
+    status: 'queued' as const, ...series, ...own, ...kind });
 }
 
 // The next episode can be started once this one's script is approved: the worker writes it from the scripts before it.
@@ -320,6 +357,7 @@ export const makingMinutes = (length: Length) => Math.round(TOTAL * lengthOf(len
 export type Progress = {
   percent: number;
   minutesLeft: number;
+  share: number;                   // how much of the current step is done, by its usual time, at most 0.9
   steps: { label: string; state: 'done' | 'now' | 'next'; took: number | null; ago: number | null }[];
 };
 
@@ -341,11 +379,132 @@ export function renderProgress(step: Step | null, times: Reel['step_times'], now
   return {
     percent: Math.min(99, Math.round((100 * (before + Math.min(elapsed, 0.9 * current))) / total)),
     minutesLeft: Math.max(1, Math.ceil(Math.max(0, current - elapsed) + after)),
+    share: Math.min(elapsed, 0.9 * current) / current,
     steps: plan.map((s, i) => {
       const from = start(i), to = start(i + 1);
       return i < at
         ? { label: s.done, state: 'done', took: from !== null && to !== null ? minutes(to - from) : null, ago: null }
         : { label: s.doing, state: i === at ? 'now' : 'next', took: null, ago: i === at && begun !== null ? minutes(now - begun) : null };
     }),
+  };
+}
+
+// The reel's page shows every step of making it as numbered rows, from the script to the upload: what each is, whose it
+// is (the PC's, or the owner's: approving Claude's script, or writing their own), and where the reel is now. Only the
+// video's steps have times (the worker's steps, renderProgress).
+type Badge = 'Auto' | 'Ikaw';
+export type PipelineRow = {
+  n: number; label: string; note: string; badge: Badge; state: 'done' | 'now' | 'next' | 'failed';
+  took: number | null; ago: number | null;
+};
+export type Pipeline = {
+  done: number; total: number;
+  percent: number;                 // the bar: a share for each row, the video step being made filled by its time
+  minutesLeft: number | null;      // only while the video is being made
+  status: string;
+  rows: PipelineRow[];
+};
+// `done` is what a row says once it is done, where its note says what to do or what is going on.
+type Row = { label: string; note: string; done?: string; badge: Badge };
+const SCRIPT_ROWS: Record<'claude' | 'own', [Row, Row]> = {
+  claude: [
+    { label: 'Script isinulat', note: 'Ang kwento, tatlong hook at ang script', badge: 'Auto' },
+    { label: 'Inaprubahan mo', note: 'Basahin, ayusin kung gusto mo, at i-approve', done: 'Pinili mo ang hook at ang script', badge: 'Ikaw' },
+  ],
+  own: [
+    { label: 'Isinulat mo ang script', note: 'Gagamitin nang buo, walang babaguhin', badge: 'Ikaw' },
+    { label: 'Inihanda ng PC', note: 'Pangalan at istilo; walang salitang binabago', badge: 'Auto' },
+  ],
+};
+const VIDEO_ROWS: Record<Step, Row> = {
+  voice: { label: 'Boses', note: 'Ang narrator at ang boses ng mga tauhan', badge: 'Auto' },
+  animation: { label: 'Mga eksena', note: 'Gumagalaw ang mga tauhan at ang lugar', done: 'Pinagalaw ang mga tauhan at ang lugar', badge: 'Auto' },
+  frames: { label: 'Video', note: 'Iginuguhit ang bawat frame', done: 'Iginuhit ang bawat frame', badge: 'Auto' },
+  post: { label: 'Pamagat at caption', note: 'Mga pamagat, caption, hashtag at thumbnail', badge: 'Auto' },
+  upload: { label: 'Na-upload', note: 'May logo na, handang i-download at i-share', badge: 'Auto' },
+};
+const PIPELINE_STATUS: Record<Exclude<Status, 'scripting' | 'revise' | 'failed'>, string> = {
+  queued: 'Naghihintay sa PC',
+  script_ready: 'Hinihintay ka',
+  approved: 'Naghihintay sa PC',
+  rendering: 'Ginagawa ang video',
+  done: 'Tapos na',
+};
+const SCRIPT_TIME = ' · mga 2–5 minuto';
+const LINK_TIME = ' (isa o dalawa pa kung may link)';     // the first time the PC listens to a video link
+const FAILED_NOTE = 'Dito huminto; nasa ibaba kung bakit';
+
+// The step a failed video stopped on. The worker clears step with the failure (and the database the step's times), so
+// it keeps the step in failed_step (worker/lib/stages.mjs runRenderStage). A reel that failed before that has only its
+// message: where the message names the step, the row is marked from it. "No video" doesn't (the video could have stopped
+// at the voice, the scenes or the frames), nor does Claude stopping or running out of time, so those mark none rather
+// than a guess. The worker's wording these read is checked in lib/reel.test.ts.
+const FAILED_STEP: [RegExp, Step | null][] = [
+  [/^render: no video at /, null],                                   // Claude ended without the video
+  [/^(render: no post kit at |post: )/, 'post'],                     // or without a post kit the worker can use
+  [/^(upload |could not read the length |Command failed: )/, 'upload'],   // the logo, cover and upload (lib/media.mjs, lib/store.mjs)
+];
+export const failedStep = (r: Pick<Reel, 'step' | 'error'> & Partial<Pick<Reel, 'failed_step'>>): Step | null =>
+  r.failed_step ?? r.step ?? FAILED_STEP.find(([re]) => re.test(r.error ?? ''))?.[1] ?? null;
+
+type PipelineReel = Pick<Reel, 'status' | 'step' | 'step_times' | 'length' | 'script' | 'feedback' | 'error'> &
+  Partial<Pick<Reel, 'own_script' | 'hook_index' | 'failed_step'>>;
+
+// Whether a failed reel stopped in the video rather than the script: the worker kept the step the video stopped on, or
+// the retry goes to the video. An owner's script with feedback is readied again on a retry, but if its video is what
+// failed, failed_step says so.
+const videoFailed = (r: PipelineReel) => !!r.failed_step || retryStatus(r) === 'approved';
+
+// The status pill: the script being written (a rewrite with the owner's notes, or their own script readied), and which
+// part a failed reel stopped in.
+function pipelineStatus(r: PipelineReel): string {
+  switch (r.status) {
+    case 'scripting': case 'revise': {
+      const own = !!r.own_script, again = !!r.feedback?.trim();
+      return `${own ? 'Inihahanda' : 'Isinusulat'}${again ? ' ulit' : ''} ang script${own ? ' mo' : ''}`;
+    }
+    case 'failed': return `Hindi natapos ang ${videoFailed(r) ? 'video' : 'script'}`;
+    default: return PIPELINE_STATUS[r.status];
+  }
+}
+
+export function pipeline(r: PipelineReel, now: number): Pipeline {
+  const own = !!r.own_script;
+  const defs = [...SCRIPT_ROWS[own ? 'own' : 'claude'], ...STEPS.map(s => VIDEO_ROWS[s.value])];
+  const rows: PipelineRow[] = defs.map(({ label, note, badge }, i) => ({ n: i + 1, label, note, badge, state: 'next', took: null, ago: null }));
+  const total = rows.length;
+  const script = own ? 1 : 0;                    // the row where the PC writes, or readies, the script
+  const again = !!r.feedback?.trim();              // a rewrite with the owner's notes
+  // Every row before `upto` is done, saying so; `upto` itself is now or failed, with its note for that moment.
+  const mark = (upto: number, state?: 'now' | 'failed', note?: string) => {
+    rows.forEach((row, i) => { if (i < upto) Object.assign(row, { state: 'done', note: defs[i].done ?? defs[i].note }); });
+    if (state) Object.assign(rows[upto], { state, ...(note && { note }) });
+  };
+  let share = 0, minutesLeft: number | null = null;
+
+  if (r.status === 'queued') mark(script, 'now', 'Magsisimula pagbukas ng PC mo');
+  else if (r.status === 'scripting' || r.status === 'revise') {
+    mark(script, 'now', again
+      ? `${own ? 'Inihahanda ulit ayon sa feedback mo' : 'Isinusulat ulit ayon sa notes mo'}${SCRIPT_TIME}`
+      : `${rows[script].note}${SCRIPT_TIME}${own ? '' : LINK_TIME}`);
+  } else if (r.status === 'script_ready') mark(1, 'now', 'Basahin ang script sa itaas at i-approve');
+  else if (r.status === 'approved') mark(2, 'now', 'Magsisimula pag libre na ang PC mo');
+  else if (r.status === 'rendering') {
+    const video = renderProgress(r.step, r.step_times, now, r.length);
+    mark(2 + video.steps.findIndex(s => s.state === 'now'), 'now');
+    video.steps.forEach((s, i) => Object.assign(rows[2 + i], { took: s.took, ago: s.ago }));
+    ({ share, minutesLeft } = video);
+  } else if (r.status === 'done') mark(total);
+  else if (!videoFailed(r)) mark(script, 'failed', FAILED_NOTE);
+  else {
+    const step = failedStep(r);
+    if (step) mark(2 + STEPS.findIndex(s => s.value === step), 'failed', FAILED_NOTE);
+    else mark(2);                                // somewhere in the video: the script's rows are done, none is marked
+  }
+
+  const done = rows.filter(row => row.state === 'done').length;
+  return {
+    done, total, minutesLeft, status: pipelineStatus(r), rows,
+    percent: done === total ? 100 : Math.min(99, Math.round((100 * (done + share)) / total)),
   };
 }

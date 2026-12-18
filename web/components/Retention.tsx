@@ -2,7 +2,7 @@
 const W = 80, H = 28;
 
 export function Retention({ graph }: { graph: number[] }) {
-  if (graph.length < 2) return <span className="text-cream/40">—</span>;
+  if (graph.length < 2) return <span className="text-cream/55">—</span>;
   const pct = (i: number) => `${Math.round(graph[i] * 100)}%`;
   const d = graph.map((v, i) => `${i ? 'L' : 'M'}${((i / (graph.length - 1)) * W).toFixed(1)},${(2 + (1 - v) * (H - 4)).toFixed(1)}`).join('');
   const summary = `Nanonood pa: ${pct(0)} sa simula, ${pct(Math.round((graph.length - 1) / 2))} sa gitna, ${pct(graph.length - 1)} sa dulo`;

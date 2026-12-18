@@ -13,6 +13,16 @@ function ago(ms: number) {
 // A server component renders once per request, so the clock is read once.
 const now = () => Date.now();
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+export type PcNow = ReturnType<typeof pcState>;
+
+// Whether the PC is on now, from the worker's heartbeat: read once by a page that also needs it elsewhere (the reel
+// page's steps don't pulse while the PC is off), and handed to PcStatus.
+export async function readPcState(supabase: Supabase): Promise<PcNow> {
+  const { data } = await supabase.from('worker_status').select('seen_at').maybeSingle();
+  return pcState(data?.seen_at, now());
+}
+
 // Whether the PC that makes the reels is on: the worker's heartbeat in worker_status.seen_at, said for what waits on
 // it: the reels, a video for "Kunin mula sa PC" (sent only while the PC is on), or a message on the Code page.
 const TEXT = {
@@ -24,10 +34,8 @@ const TEXT = {
     never: 'PC offline: hindi pa tumatakbo ang worker. Buksan ito sa PC mo.' },
 };
 
-export async function PcStatus({ about = 'reels' }: { about?: keyof typeof TEXT }) {
-  const supabase = await createClient();
-  const { data } = await supabase.from('worker_status').select('seen_at').maybeSingle();
-  const pc = pcState(data?.seen_at, now());
+export async function PcStatus({ about = 'reels', pc: known }: { about?: keyof typeof TEXT; pc?: PcNow }) {
+  const pc = known ?? await readPcState(await createClient());
   const t = TEXT[about];
   const text = pc.online ? t.online : pc.ago !== null ? t.offline(ago(pc.ago)) : t.never;
   return (
