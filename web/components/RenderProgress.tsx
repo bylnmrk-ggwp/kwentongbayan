@@ -68,7 +68,7 @@ export function RenderProgress({ reel, pcOnline, children }: { reel: Reel; pcOnl
           )}
           {p.status}
         </p>
-        {p.minutesLeft !== null && <p className="text-sm text-cream/70">mga {p.minutesLeft} minuto pa</p>}
+        {!off && p.minutesLeft !== null && <p className="text-sm text-cream/70">mga {p.minutesLeft} minuto pa</p>}
       </div>
       <ol className="space-y-1">
         {p.rows.map(row => (

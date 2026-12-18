@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Download, Folder as FolderIcon, PenLine, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, URI, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus, readPcState } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -76,6 +76,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
       <header className="space-y-2">
         <p className="text-sm text-cream/50">
           {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
+          {reel.uri && <>{' · '}{URI.find(u => u.value === reel.uri)?.label}</>}
           {' · '}{length}{' · '}{when.format(new Date(reel.created_at))}
         </p>
         <h1 className="text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">

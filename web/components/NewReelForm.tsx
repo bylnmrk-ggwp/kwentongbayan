@@ -156,7 +156,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
             aria-describedby="notes-hint" />
           <p id="notes-hint" className="mt-1.5 text-xs text-cream/60" aria-live="polite">
             {own ? 'Para sa mga larawan at sa video; hindi nito babaguhin ang script mo.'
-              : chosen ? `${chosen.hint} I-tap ulit ang ${chosen.label} para si Claude ang huhusga.`
+              : chosen ? `${chosen.hint} I-tap ulit ang ${chosen.label} para si Claude ang humusga.`
               : 'Kung walang napiling uri, si Claude ang huhusga mula sa topic mo.'}
           </p>
         </div>
