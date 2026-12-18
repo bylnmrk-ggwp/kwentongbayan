@@ -13,9 +13,9 @@ export const metadata: Metadata = { title: 'Settings' };
 export default function AccountPage() {
   return (
     <div className="max-w-md space-y-6">
-      <h1 className="font-serif text-2xl font-bold text-gold">Settings</h1>
+      <h1 className="text-2xl font-bold text-gold">Settings</h1>
       <section className="space-y-3" aria-labelledby="account-title">
-        <h2 id="account-title" className="font-serif text-lg font-bold text-gold"><UserRound aria-hidden="true" className="icon mr-1.5" />Account</h2>
+        <h2 id="account-title" className="text-lg font-bold text-gold"><UserRound aria-hidden="true" className="icon mr-1.5" />Account</h2>
         <Suspense fallback={null}><SignedInAs /></Suspense>
         <PasswordForm />
       </section>

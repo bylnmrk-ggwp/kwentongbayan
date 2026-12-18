@@ -97,7 +97,7 @@ export function PushToggle({ pushKey, pcOnline }: { pushKey: string | null; pcOn
 
   return (
     <section className="card space-y-4" aria-labelledby="push-title">
-      <h2 id="push-title" className="font-serif text-lg font-bold text-gold"><Bell aria-hidden="true" className="icon mr-1.5" />Abiso sa phone</h2>
+      <h2 id="push-title" className="text-lg font-bold text-gold"><Bell aria-hidden="true" className="icon mr-1.5" />Abiso sa phone</h2>
       <p className="text-sm text-cream/75">{view ? PUSH_TEXT[view] : 'Tinitingnan ang phone…'}</p>
       {view === 'off' && (
         <button type="button" onClick={on} disabled={pending} className="btn-gold w-full sm:w-auto">

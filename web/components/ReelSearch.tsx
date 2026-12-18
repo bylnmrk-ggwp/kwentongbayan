@@ -62,7 +62,7 @@ export function ReelSearch({ q, folder }: { q: string; folder: string | null }) 
       {text && (
         <button type="button" aria-label="Burahin ang hinahanap"
           onClick={() => { setText(''); search(''); input.current?.focus(); }}
-          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg text-cream/60 hover:text-gold">
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-cream/60 hover:text-gold">
           <X aria-hidden="true" className="size-5" />
         </button>
       )}

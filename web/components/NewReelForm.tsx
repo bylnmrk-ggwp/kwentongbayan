@@ -39,7 +39,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
   return (
     <form action={action} className="card space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-serif text-xl font-bold text-gold">Bagong reel</h2>
+        <h2 className="text-xl font-bold text-gold">Bagong reel</h2>
         <button type="button" onClick={() => setOpen(false)} disabled={pending} aria-label="Isara ang form"
           className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-cream/60 hover:bg-white/10 hover:text-gold"><X aria-hidden="true" className="size-5" /></button>
       </div>

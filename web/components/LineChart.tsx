@@ -3,7 +3,8 @@ import { useRef, useState } from 'react';
 
 type P = { at: string; value: number };
 
-const W = 320, H = 150, L = 44, R = 8, T = 10, B = 22;
+// L leaves room for a six-digit tick like 101,950 in Plus Jakarta Sans; a longer one may run into the card's padding.
+const W = 320, H = 150, L = 52, R = 8, T = 10, B = 22;
 const num = new Intl.NumberFormat('en-PH');
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
 const date = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
@@ -39,7 +40,7 @@ export function LineChart({ points, label }: { points: P[]; label: string }) {
     <figure className="space-y-2">
       <figcaption className="text-sm font-semibold text-cream/80">{label}</figcaption>
       <div className="relative">
-        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="w-full touch-pan-y select-none" role="img"
+        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="w-full touch-pan-y overflow-visible select-none" role="img"
           aria-label={`${label}: mula ${num.format(ys[0])} hanggang ${num.format(ys.at(-1)!)}`}
           onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
           {ticks.map((t, i) => (
@@ -52,12 +53,12 @@ export function LineChart({ points, label }: { points: P[]; label: string }) {
           <text x={W - R} y={H - 6} textAnchor="end" className="fill-cream/50 text-[11px]">{date.format(new Date(x1))}</text>
           <path d={path} fill="none" stroke="#ecbd52" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {hover === null && (
-            <circle cx={sx(xs.at(-1)!)} cy={sy(ys.at(-1)!)} r={4} fill="#ecbd52" stroke="#13173f" strokeWidth={2} />
+            <circle cx={sx(xs.at(-1)!)} cy={sy(ys.at(-1)!)} r={4} strokeWidth={2} className="fill-gold stroke-dusk" />
           )}
           {hover !== null && (
             <g>
               <line x1={sx(xs[hover])} x2={sx(xs[hover])} y1={T} y2={H - B} stroke="currentColor" className="text-cream/30" />
-              <circle cx={sx(xs[hover])} cy={sy(ys[hover])} r={5} fill="#ecbd52" stroke="#13173f" strokeWidth={2} />
+              <circle cx={sx(xs[hover])} cy={sy(ys[hover])} r={5} strokeWidth={2} className="fill-gold stroke-dusk" />
             </g>
           )}
         </svg>

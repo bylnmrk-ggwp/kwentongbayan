@@ -58,7 +58,7 @@ export async function StorageCard() {
   const pc = pcLine(numbers);
   return (
     <section id="storage" className="card scroll-mt-20 space-y-5" aria-labelledby="storage-title">
-      <h2 id="storage-title" className="font-serif text-lg font-bold text-gold"><HardDrive aria-hidden="true" className="icon mr-1.5" />Saan nakatago ang mga video</h2>
+      <h2 id="storage-title" className="text-lg font-bold text-gold"><HardDrive aria-hidden="true" className="icon mr-1.5" />Saan nakatago ang mga video</h2>
 
       <div className="space-y-2">
         <h3 className="font-semibold"><Laptop aria-hidden="true" className="icon mr-1.5" />Sa PC mo: dito talaga nakatago</h3>

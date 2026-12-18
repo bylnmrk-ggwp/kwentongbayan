@@ -26,7 +26,7 @@ export function RenderProgress({ step, times, length }: Props) {
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-semibold">Making the video</p>
-        <p className="font-serif text-2xl font-bold text-gold">{p.percent}%</p>
+        <p className="text-2xl font-bold text-gold">{p.percent}%</p>
       </div>
       <Bar percent={p.percent} className="h-3" />
       <p className="text-sm text-cream/70">about {p.minutesLeft} min left</p>

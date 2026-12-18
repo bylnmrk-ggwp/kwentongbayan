@@ -24,7 +24,7 @@ export function StudioNav() {
       </header>
 
       <dialog id="studio-menu" ref={menu} aria-label="Menu" onClick={e => { if (e.target === e.currentTarget) close(); }}
-        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-white/10 bg-[#0d1033] p-0 text-cream transition-transform duration-200 ease-out backdrop:bg-black/60 starting:-translate-x-full lg:hidden">
+        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-white/10 bg-night p-0 text-cream transition-transform duration-200 ease-out backdrop:bg-black/60 starting:-translate-x-full lg:hidden">
         <div className="flex h-full flex-col gap-6 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
           <div className="flex items-center justify-between gap-2">
             <Brand size={44} onClick={close} />

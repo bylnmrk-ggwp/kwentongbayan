@@ -1,12 +1,16 @@
 @import "tailwindcss";
 
-/* Kwentong Bayan brand (brand/brand.html) */
+/* Kwentong Bayan Studio: near-black with our gold (2026-12-18, the owner's pick: "Itim, may ginto"). The names stay
+   from the old indigo theme so every page follows: night is the page, dusk a card, cream the text. Gold is for the
+   headings' key words, progress bars and links; the main button is white. */
 @theme {
-  --color-night: #090c29;
-  --color-dusk: #151a45;
+  --color-night: #09090b;
+  --color-dusk: #141417;
   --color-gold: #ecbd52;
-  --color-cream: #f7ead0;
+  --color-cream: #f4f4f6;
   --color-banig: #93302a;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  /* Only the Kwentong Bayan wordmark (Brand.tsx). */
   --font-serif: var(--font-lora), Georgia, serif;
 }
 
@@ -23,8 +27,7 @@
 
 body {
   background:
-    radial-gradient(1200px 500px at 85% -10%, rgb(236 189 82 / 0.10), transparent 60%),
-    radial-gradient(900px 600px at 0% 0%, rgb(60 50 140 / 0.35), transparent 60%),
+    radial-gradient(900px 420px at 100% -8%, rgb(236 189 82 / 0.07), transparent 65%),
     var(--color-night);
   background-attachment: fixed;
   color: var(--color-cream);
@@ -35,19 +38,42 @@ body {
 /* While a modal (the phone menu, the nightly report) is open, the page behind it stays put. */
 html:has(dialog:modal) { overflow: hidden; }
 
+/* Buttons are pills. btn-gold keeps its name but is the white primary button now; btn-ghost the dark one beside it. */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-semibold transition
+    focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60
     disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-11;
 }
-@utility btn-gold { @apply btn bg-gold text-night hover:bg-[#f5cf72]; }
-@utility btn-ghost { @apply btn border border-cream/25 text-cream hover:border-gold hover:text-gold; }
+@utility btn-gold {
+  @apply btn bg-white text-black hover:bg-white hover:shadow-[0_0_28px_-4px_rgb(255_255_255/0.45)] disabled:shadow-none;
+}
+@utility btn-ghost { @apply btn border border-white/10 bg-white/5 text-cream hover:border-white/25 hover:bg-white/10; }
 @utility btn-danger { @apply btn border border-banig text-[#f0a49b] hover:bg-banig hover:text-cream; }
-@utility card { @apply rounded-2xl border border-white/10 bg-dusk/70 p-5 shadow-lg shadow-black/20; }
+@utility card { @apply rounded-2xl border border-white/10 bg-dusk p-5; }
 @utility field {
-  @apply w-full rounded-lg border border-white/15 bg-night/70 px-3 py-2 text-base text-cream placeholder:text-cream/35
-    focus:border-gold focus:outline-none touch:min-h-11;
+  @apply w-full rounded-xl border border-white/10 bg-black/60 px-3.5 py-2.5 text-base text-cream placeholder:text-cream/35
+    focus:border-white/30 focus:ring-2 focus:ring-white/30 focus:outline-none touch:min-h-11;
 }
 @utility label { @apply mb-1 block text-sm font-medium text-cream/80; }
+
+/* One choice among a few, as a pill: a radio (or checkbox) inside a <label class="chip">, so a form still posts a
+   plain value, or a button with role="radio" and aria-checked. The chosen one turns white. */
+@utility chip {
+  @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-4
+    py-2 text-sm font-medium whitespace-nowrap text-cream/80 transition select-none hover:border-white/25 hover:text-cream
+    touch:min-h-11
+    has-checked:border-white has-checked:bg-white has-checked:text-black
+    aria-checked:border-white aria-checked:bg-white aria-checked:text-black
+    checked:border-white checked:bg-white checked:text-black
+    has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-white/60
+    has-disabled:cursor-not-allowed has-disabled:opacity-50;
+}
+/* A segmented row: chips side by side in one dark tray, the chosen one a white pill; it wraps on a narrow phone. */
+@utility seg {
+  @apply flex flex-wrap gap-1 rounded-3xl border border-white/10 bg-black/60 p-1;
+  & > .chip:not(:has(:checked), [aria-checked='true']) { @apply border-transparent bg-transparent; }
+}
+
 /* An icon (lucide-react) beside words: the size of the text around it, sitting on its line. An icon of another size
    gets its own classes (size-5 shrink-0 …) instead of this one. */
 @utility icon { @apply inline-block size-[1.15em] shrink-0 align-[-0.2em]; }

@@ -5,7 +5,7 @@ import { DashboardView, type DashboardData } from '@/components/DashboardView';
 export default function DashboardPage() {
   return (
     <div className="space-y-6">
-      <h1 className="font-serif text-2xl font-bold text-gold sm:text-3xl">Dashboard ng page</h1>
+      <h1 className="text-2xl font-bold text-gold sm:text-3xl">Dashboard ng page</h1>
       <p className="text-sm text-cream/60">
         Bawat oras habang bukas ang PC, binabasa nito ang Facebook page: followers, plays, at kung gaano katagal
         pinapanood ang bawat reel. Dito makikita kung umaangat ang page at kung ano ang dapat ayusin.

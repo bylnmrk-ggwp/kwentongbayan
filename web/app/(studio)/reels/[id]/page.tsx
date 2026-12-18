@@ -76,7 +76,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
           {' · '}{length}{' · '}{when.format(new Date(reel.created_at))}
         </p>
-        <h1 className="font-serif text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
+        <h1 className="text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
           {reel.episode && <span className="mr-2 rounded-md bg-gold px-2 py-0.5 align-middle text-base text-night">EPISODE {reel.episode}</span>}
           {headline(reel).title}
         </h1>
@@ -124,7 +124,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
 
       {reel.status === 'failed' && (
         <div className="card space-y-3 border-banig/60">
-          <h2 className="font-serif text-lg font-bold text-[#f0a49b]">What went wrong</h2>
+          <h2 className="text-lg font-bold text-[#f0a49b]">What went wrong</h2>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80 wrap-anywhere">{reel.error}</pre>
           <ActionButton action={retryReel.bind(null, reel.id)} className="btn-gold">
             {retryStatus(reel) === 'approved' ? 'Try the video again' : own ? 'Subukan ulit' : 'Try the script again'}
@@ -233,7 +233,7 @@ async function Done({ reel }: { reel: Reel }) {
       {post && (
         <div className="card space-y-5">
           <section className="space-y-2">
-            <h2 className="font-serif text-lg font-bold text-gold">Titles</h2>
+            <h2 className="text-lg font-bold text-gold">Titles</h2>
             <ol className="space-y-2">
               {post.titles.map((t, i) => (
                 <li key={i} className="flex items-center justify-between gap-3 rounded-lg bg-night/60 p-3">
@@ -244,7 +244,7 @@ async function Done({ reel }: { reel: Reel }) {
             </ol>
           </section>
           <section className="space-y-2">
-            <h2 className="font-serif text-lg font-bold text-gold">Caption</h2>
+            <h2 className="text-lg font-bold text-gold">Caption</h2>
             <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
               <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{post.caption}</p>
               <CopyButton text={post.caption} />
@@ -252,7 +252,7 @@ async function Done({ reel }: { reel: Reel }) {
           </section>
           {post.first_comment && (
             <section className="space-y-2">
-              <h2 className="font-serif text-lg font-bold text-gold">Unang comment (i-pin)</h2>
+              <h2 className="text-lg font-bold text-gold">Unang comment (i-pin)</h2>
               <p className="text-xs text-cream/50">Pagka-post, i-comment ito sa reel mo at i-pin, para may masagot agad ang nanonood.</p>
               <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
                 <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{post.first_comment}</p>
@@ -261,7 +261,7 @@ async function Done({ reel }: { reel: Reel }) {
             </section>
           )}
           <section className="space-y-2">
-            <h2 className="font-serif text-lg font-bold text-gold">Hashtags</h2>
+            <h2 className="text-lg font-bold text-gold">Hashtags</h2>
             <div className="flex items-start justify-between gap-3 rounded-lg bg-night/60 p-3">
               <p className="min-w-0 text-gold/90 wrap-anywhere">{tags}</p>
               <CopyButton text={tags} />
