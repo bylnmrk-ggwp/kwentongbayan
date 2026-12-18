@@ -16,7 +16,7 @@
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
-import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS } from './lakad.js';
+import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -32,6 +32,7 @@ const DIAG_PISIL = .55;            // pahilis: the far half of the chest (toward
 const DIAG_SILIP = .28;            // pahilisLikod: the cheek's sliver, its widest (head radii)
 const HIGA_UNAN = .12;             // lying flat: a pillow's height (m) the head is raised over, unless set({ unan })
 const HIGA_AGWAT = .01;            // lying flat: the card this far over the surface, clear of it (m)
+const HIGA_LALIM = .02;            // lying back flat: the drawn feet at most this far under the surface (m; the bed hides it)
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 // Blinks as measured on viral cartoon shorts: every 0.5 to 2.3 s, 4 frames (half, shut, shut, half), each person on a
 // rhythm of their own (seed). Depends only on t, so a render can start mid-shot. Returns 0 open, .5 half, 1 shut.
@@ -259,7 +260,8 @@ export function tao(look = {}) {
     if (higaNg(state) > 0) { higaHarap(camera, wp, parentQ, yaw, pitch); return; }
     if (inilipat) { card.position.set(0, 0, 0); inilipat = false; }       // up again: back on the root
     if (itinago) { blob.visible = aninoDati; itinago = false; }
-    if (state.papunta != null) piliAnyo(camera, wp, parentQ.clone());   // a copy: parentQ.invert() below changes it
+    if (state.hihiga) piliHihiga(camera, parentQ.clone(), yaw, pitch);   // a copy: parentQ.invert() below changes it
+    else if (state.papunta != null) piliAnyo(camera, wp, parentQ.clone());
     const want = new THREE.Quaternion().setFromEuler(new THREE.Euler(-clamp(pitch, 0, P.maxTilt), yaw, 0, 'YXZ'));
     card.quaternion.copy(parentQ.invert().multiply(want));
   };
@@ -271,7 +273,16 @@ export function tao(look = {}) {
     const saParent = v => [v.x * cy - v.z * sy, v.x * sy + v.z * cy];
     const saKamera = saParent(camera.getWorldPosition(new THREE.Vector3()).sub(wp));
     const tingin = saParent(camera.getWorldDirection(new THREE.Vector3()));
-    pinili = piliView(state.papunta, saKamera, { views: poseOf(state).views, flip: state.flip || 1, tingin });
+    const pose = poseOf(state);
+    // a sit move (upo a number: lakad.js upoTayo, kilos.js): seen from where it stood (the feet stay put while the root
+    // goes back onto the seat), so a camera near the edge of two views does not flip the drawing as it sits, and the
+    // move starts in the view the person stood in. The sit move's own feet, whatever the legs do (kilos.js swings them
+    // up onto a bed seated)
+    if (typeof pose.upo === 'number') {
+      const d = paaHarap(upoTayo(pose.upo), 'L', P.binti) - paaHarap(upoTayo(0), 'L', P.binti);
+      saKamera[0] -= Math.sin(state.papunta) * d; saKamera[1] -= Math.cos(state.papunta) * d;
+    }
+    pinili = piliView(state.papunta, saKamera, { views: pose.views, flip: state.flip || 1, tingin, pahilis: pose.pahilis });
     if (pinili.view !== P.anyo.view || pinili.flip !== P.anyo.flip) draw();
   }
 
@@ -281,6 +292,8 @@ export function tao(look = {}) {
   // where the engine's beds have their pillows). The root goes where a seated person's would (root.y = the surface -
   // P.upoTaas, for the pose 'upo'): the drawn hips stay over it while the body lies back about them
   const higaNg = s => clamp(+s.higa || 0, 0, 1);
+  // flat, the card's incline over a pillow (unan, m): the chin raised over it
+  const higaAlpha = s => Math.asin(clamp((s.unan ?? HIGA_UNAN) / ((1 - 2 * HR + .004) * L.taas), 0, .5));
   const uloNg = s => {
     const u = s.ulo ?? (s.papunta != null ? s.papunta + Math.PI : Math.PI);
     if (!Number.isFinite(u)) throw new Error(`higa: ulo is the head's heading, a number (radians), not ${s.ulo}`);
@@ -310,35 +323,8 @@ export function tao(look = {}) {
   // the head toward ulo, its feet on the surface and the chin raised over a pillow (unan, m; 0 lies flat as banyo.js's
   // higa()), its shadow hidden
   function higaHarap(camera, wp, parentQ, yaw, pitch) {
-    const s = state, h = higaNg(s), pose = poseOf(s), ulo = uloNg(s), p0 = clamp(pitch, 0, P.maxTilt);
-    const pq = parentQ.clone().invert(), pYaw = new THREE.Euler().setFromQuaternion(parentQ, 'YXZ').y, uloW = ulo + pYaw;
-    const cy = Math.cos(pYaw), sy = Math.sin(pYaw), saParent = v => [v.x * cy - v.z * sy, v.x * sy + v.z * cy];
-    // the root's hips: where the pose's own drawing has them (seated: P.upoTaas over the root)
-    const u0 = pose.upo === true ? 1 : +pose.upo || 0, hipH = -(HIP + (pose.bob || 0) + (s.bob || 0) + .2 * u0) * L.taas;
-    const hipW = root.localToWorld(new THREE.Vector3(0, hipH, 0)), dW = camera.getWorldPosition(new THREE.Vector3()).sub(hipW);
-    const saKamera = saParent(dW), anyo = higaAnyo(ulo, saKamera, dW.y);
-    let Y, X = -p0, roll = 0, k, alpha = 0;
-    if (anyo === 'profile') {
-      const f = piliView(ulo + Math.PI, saKamera, { views: ['gilid'] }).flip;
-      const Yb = [uloW + Math.PI / 2, uloW - Math.PI / 2].reduce((a, b) => Math.abs(ikot(b - yaw)) < Math.abs(ikot(a - yaw)) ? b : a);
-      Y = yaw + ikot(Yb - yaw) * h; roll = f * h * Math.PI / 2;
-      k = { anyo, f };
-    } else {
-      // the card turns to face the foot end and lies back, the chin over the pillow: a card lying back keeps facing up,
-      // so a camera above never sees it edge-on. A low camera at the head end (flat there because it is along the body)
-      // sees the body lie back toward it instead: the card faces it, its back drawing, and tips forward (seen from
-      // behind once it is down, drawn mirrored), not a half turn about the hips
-      alpha = Math.asin(clamp((s.unan ?? HIGA_UNAN) / ((1 - 2 * HR + .004) * L.taas), 0, .5));
-      const ulunan = Math.atan2(dW.y, Math.hypot(...saKamera)) <= HIGA_TAAS && Math.abs(ikot(Math.atan2(...saKamera) - ulo)) < Math.PI / 2;
-      Y = yaw + ikot((ulunan ? uloW : uloW + Math.PI) - yaw) * h;
-      X = -p0 + ((ulunan ? 1 : -1) * (Math.PI / 2 - alpha) + p0) * h;
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(X, Y, 0, 'YXZ')), n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-      // the camera sees the card's front or its back; the card's front shows the body's front or its back (the chest
-      // faces the foot end sitting up, the sky lying)
-      const dibdib = new THREE.Vector3(-Math.sin(uloW) * Math.cos(h * Math.PI / 2), Math.sin(h * Math.PI / 2), -Math.cos(uloW) * Math.cos(h * Math.PI / 2));
-      const harapKard = n.dot(dW) >= 0, xW = new THREE.Vector3(1, 0, 0).applyQuaternion(q), g = xW.x * dW.x + xW.z * dW.z;
-      k = { anyo, harapNgTao: harapKard === n.dot(dibdib) >= 0, salamin: !harapKard, gilidFlip: Math.abs(g) > 1e-6 ? Math.sign(g) : s.flip || 1 };
-    }
+    const s = state, h = higaNg(s);
+    const { k, anyo, X, Y, roll, alpha, pq, p0, hipH } = higaKuha(camera, parentQ, yaw, pitch, h);
     higaPili = k;
     const hv = higaGuhit(h, s, k);
     if (hv.view !== P.anyo.view || hv.flip !== P.anyo.flip || P.anyo.higa !== anyo) draw();
@@ -356,6 +342,47 @@ export function tao(look = {}) {
     if (anyo === 'flat') { if (!itinago) { aninoDati = blob.visible; itinago = true; } blob.visible = false; }
     else if (itinago) { blob.visible = aninoDati; itinago = false; }
   }
+  // the lying pick at higa h for a camera: the form, what the drawing's view and flip come from (k, for higaGuhit), and
+  // the card's turn (X, Y, roll; alpha the pillow's incline). At h 0 it is the start view of lying down (set({ hihiga }))
+  function higaKuha(camera, parentQ, yaw, pitch, h) {
+    const s = state, pose = poseOf(s), ulo = uloNg(s), p0 = clamp(pitch, 0, P.maxTilt);
+    const pq = parentQ.clone().invert(), pYaw = new THREE.Euler().setFromQuaternion(parentQ, 'YXZ').y, uloW = ulo + pYaw;
+    const cy = Math.cos(pYaw), sy = Math.sin(pYaw), saParent = v => [v.x * cy - v.z * sy, v.x * sy + v.z * cy];
+    // the root's hips: where the pose's own drawing has them (seated: P.upoTaas over the root)
+    const u0 = pose.upo === true ? 1 : +pose.upo || 0, hipH = -(HIP + (pose.bob || 0) + (s.bob || 0) + .2 * u0) * L.taas;
+    const hipW = root.localToWorld(new THREE.Vector3(0, hipH, 0)), dW = camera.getWorldPosition(new THREE.Vector3()).sub(hipW);
+    const saKamera = saParent(dW), anyo = higaAnyo(ulo, saKamera, dW.y);
+    let Y, X = -p0, roll = 0, k, alpha = 0;
+    if (anyo === 'profile') {
+      const f = piliView(ulo + Math.PI, saKamera, { views: ['gilid'] }).flip;
+      const Yb = [uloW + Math.PI / 2, uloW - Math.PI / 2].reduce((a, b) => Math.abs(ikot(b - yaw)) < Math.abs(ikot(a - yaw)) ? b : a);
+      Y = yaw + ikot(Yb - yaw) * h; roll = f * h * Math.PI / 2;
+      k = { anyo, f };
+    } else {
+      // the card turns to face the foot end and lies back, the chin over the pillow: a card lying back keeps facing up,
+      // so a camera above never sees it edge-on. A low camera at the head end (flat there because it is along the body)
+      // sees the body lie back toward it instead: the card faces it, its back drawing, and tips forward (seen from
+      // behind once it is down, drawn mirrored), not a half turn about the hips
+      alpha = higaAlpha(s);
+      const ulunan = Math.atan2(dW.y, Math.hypot(...saKamera)) <= HIGA_TAAS && Math.abs(ikot(Math.atan2(...saKamera) - ulo)) < Math.PI / 2;
+      Y = yaw + ikot((ulunan ? uloW : uloW + Math.PI) - yaw) * h;
+      X = -p0 + ((ulunan ? 1 : -1) * (Math.PI / 2 - alpha) + p0) * h;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(X, Y, 0, 'YXZ')), n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      // the camera sees the card's front or its back; the card's front shows the body's front or its back (the chest
+      // faces the foot end sitting up, the sky lying)
+      const dibdib = new THREE.Vector3(-Math.sin(uloW) * Math.cos(h * Math.PI / 2), Math.sin(h * Math.PI / 2), -Math.cos(uloW) * Math.cos(h * Math.PI / 2));
+      const harapKard = n.dot(dW) >= 0, xW = new THREE.Vector3(1, 0, 0).applyQuaternion(q), g = xW.x * dW.x + xW.z * dW.z;
+      k = { anyo, harapNgTao: harapKard === n.dot(dibdib) >= 0, salamin: !harapKard, gilidFlip: Math.abs(g) > 1e-6 ? Math.sign(g) : s.flip || 1 };
+    }
+    return { k, anyo, X, Y, roll, alpha, pq, p0, hipH };
+  }
+  // seated before lying down (or just up from it), set({ hihiga: true }): the view and flip are the lying pick's at higa
+  // 0+ (lakad.js higaTanaw: the side view in profile, the front or the back in flat), so lying back never snaps the view.
+  // Read just past 0: a camera square to the body's side is a tie at 0 itself, which the card's first turn settles
+  function piliHihiga(camera, parentQ, yaw, pitch) {
+    pinili = higaGuhit(1e-6, state, higaKuha(camera, parentQ, yaw, pitch, 1e-6).k);
+    if (pinili.view !== P.anyo.view || pinili.flip !== P.anyo.flip) draw();
+  }
 
   // ---- drawing ----
   function draw() {
@@ -365,7 +392,7 @@ export function tao(look = {}) {
     // 'likod' back. The two diagonals take the front or the back drawing, narrowed and turned toward the card's right.
     // With papunta set, the automatic pick's view and flip (once harap(camera) has picked). Lying (higa h > 0), the
     // lying pick's (harap(camera); before any camera, the profile form)
-    const auto = s.papunta != null && pinili;
+    const auto = (s.papunta != null || !!s.hihiga) && pinili;
     const h = higaNg(s), higa = h > 0 ? higaPili || { anyo: 'profile', f: s.flip || 1 } : null, hv = higa && higaGuhit(h, s, higa);
     const view = hv ? hv.view : auto ? pinili.view : s.view, flip = hv ? hv.flip : auto ? pinili.flip : s.flip;
     P.anyo = hv ? { view, flip: flip || 1, higa: higa.anyo } : { view, flip: flip || 1 };
@@ -387,8 +414,9 @@ export function tao(look = {}) {
     // upo: how seated, 0 standing to 1 (true) seated; a fraction is part way down or up (lakad.js upoTayo). Lying, the
     // seat drop and the seated hem go as the body lies back (the hips stay put: harap(camera) turns the card about them)
     const u0 = pose.upo === true ? 1 : +pose.upo || 0, u = higa ? u0 * (1 - h) : u0;
-    // the check reads a lying person's pose as drawn, marked higa (its floating and sinking checks skip it)
-    if (higa) P.pose = { ...pose, upo: u, higa: h };
+    // the check reads a lying person's pose as drawn, marked higa (its floating and sinking checks skip it), and the
+    // camera (kamera.js face) which way the head lies
+    if (higa) P.pose = { ...pose, upo: u, higa: h, ulo: uloNg(s) };
     // a sit move (upoTayo: a walk-marked pose with a number for upo). Seen from the front, back or a diagonal its legs
     // are the front drawing's at u (upoHarap), not projected swings, and its arms swing from the front drawing's own;
     // its lean bends the body at the hips and leaves the legs as they are
@@ -440,6 +468,14 @@ export function tao(look = {}) {
     // the side view does: R in pahilis (the near side is L, -x), L in pahilisLikod (the near side is R, +x)
     const legOrder = view === 'pahilisLikod' ? [['L', .6], ['R', 1]] : side || diag ? [['R', .6], ['L', 1]] : [['L', 1], ['R', 1]];
     const hipX = k => side ? 0 : (k === 'L' ? -1 : 1) * (BUT ? .05 : .065) * wide;
+    // flat, the legs come toward the camera as the card lies back about the hips (higaHarap: by (PI/2 - alpha) h, raised
+    // h (HIGA_AGWAT + the hips' height sin alpha)): drawn down the card they would reach below the surface, and from a
+    // papag's foot end the feet showed under it. So they are drawn no longer than reaches HIGA_LALIM under the surface
+    // (the bed hides that much): short while the card is upright (the legs point at the camera), full once it is down
+    const paaAbot = higa?.anyo === 'flat' ? (() => {
+      const a = higaAlpha(s), haba = (TH - (BUT ? .03 : 0) + SH) * L.taas, c0 = Math.cos((Math.PI / 2 - a) * h);
+      return c0 > 1e-6 ? (h * (HIGA_AGWAT + balakang.y * Math.sin(a)) + HIGA_LALIM) / (haba * c0) : Infinity;
+    })() : Infinity;
     const legPts = legOrder.map(([k, dim]) => {
       const sd = side ? 1 : (k === 'L' ? -1 : 1);
       if (higa) {
@@ -450,7 +486,7 @@ export function tao(look = {}) {
         if (higa.anyo === 'profile' && side) return [limbPts(0, hy, 1, a1, a2, th, SH), sd, dim, k];
         const ik = (1 - h) * Math.PI / 2, base = [a1 - ik, a2];
         const p = side ? limbPts(0, hy, 1, ...base, th, SH) : palabas(walkLimb(hipX(k), hy, ...base, th, SH, psi), sd, .05, .05, 1);
-        const [ox, oy] = p[0], cs = Math.cos(ik), sn = Math.sin(ik), kk = .35 + .65 * Math.sin(h * Math.PI / 2);
+        const [ox, oy] = p[0], cs = Math.cos(ik), sn = Math.sin(ik), kk = Math.min(.35 + .65 * Math.sin(h * Math.PI / 2), paaAbot);
         const T = higa.anyo === 'profile' ? ([x, y]) => [ox + (x - ox) * cs + (y - oy) * sn, oy - (x - ox) * sn + (y - oy) * cs] : ([x, y]) => [x, oy + (y - oy) * kk];
         return [[p[0], T(p[1]), T(p[2]), p[3] + (higa.anyo === 'profile' ? ik : 0)], sd, dim, k];
       }
@@ -1746,7 +1782,11 @@ export function tao(look = {}) {
   // ('tihaya' on the back, 'tagilid' on the side), ulo (the head's heading, as papunta) and unan (the pillow's height,
   // m, for the flat form; .12) lie the person down about the hips: harap(camera) picks the profile or the flat form
   // (lakad.js higaAnyo) and turns the card. Seated on the bed first (root.y = surface - upoTaas), the hips stay there;
-  // P.anyo.higa is the form drawn, P.gitnaUlo the head's drawn centre in the card's local space
+  // P.anyo.higa is the form drawn, P.gitnaUlo the head's drawn centre in the card's local space. hihiga (true): seated
+  // just before lying (or just after sitting up), the view and flip are the ones lying would start with, so nothing
+  // snaps (kilos.js humiga, bumangon). A pose's pahilis (0..1) narrows its diagonals in the automatic view (lakad.js
+  // piliView), as a turn into a seat does
+  // A person driven by kilos.js (umupo, tumayo, humiga, bumangon) has all of these set for it each frame
   P.set = (o = {}) => {
     state = { ...state, ...o, mukha: o.mukha ?? state.mukha };
     if (o.view !== undefined) state.papunta = null;

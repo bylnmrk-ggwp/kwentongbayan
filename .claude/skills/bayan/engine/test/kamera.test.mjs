@@ -158,3 +158,52 @@ test('lakadKuha: a steady walk holds the angle and the camera glides; no style f
     assert.equal(seen.length, 1, `${istilo} ${anggulo}: ${seen.join(' > ')}`);
   }
 });
+
+// ---- a seated or lying face (Task 7C) ----
+// a stand-in for a tao() person at (1, .2, -2): an adult of 1.7 m (hips upoTaas over the root when seated)
+const tao7 = (o = {}) => { const root = new THREE.Group(); root.position.set(1, .2, -2); root.updateMatrixWorld(true); return { root, taas: 1.7, upoTaas: (.355 - .2) * 1.7, ...o }; };
+const at3 = (v, x, y, z, m) => { for (const [a, b, n] of [[v.x, x, 'x'], [v.y, y, 'y'], [v.z, z, 'z']]) assert.ok(Math.abs(a - b) < 1e-9, `${m} ${n}: ${a} vs ${b}`); };
+test('face: part way down, the head drops by .2 x upo of the height (true is 1); headOf and point read it', () => {
+  const p = tao7();
+  for (const [upo, drop] of [[undefined, 0], [false, 0], [0, 0], [.25, .05], [.5, .1], [1, .2], [true, .2]]) {
+    at3(K.face(p, null, upo), 1, .2 + (.836 - drop) * 1.7, -2, `upo ${upo}`);
+    at3(K.headOf({ p, upo }), 1, .2 + (.836 - drop) * 1.7, -2, `headOf upo ${upo}`);
+    at3(K.point({ p, upo }), 1, .2 + (.836 - drop) * 1.7, -2, `point upo ${upo}`);
+  }
+  // leaned toward a camera above, by the same rule as standing, at the dropped height
+  const from = new THREE.Vector3(1, 3, 1), h = (.836 - .1) * 1.7, f = K.face(p, from, .5);
+  assert.ok(Math.abs(f.distanceTo(p.root.position) - h) < 1e-9, 'the lean keeps the height from the feet');
+  assert.ok(f.z < -2 && f.y < .2 + h, 'leaned back, away from the camera');
+});
+test('face: lying, the head goes back about the hips toward ulo and rests about a head radius over the surface', () => {
+  const p = tao7(), hips = .2 + p.upoTaas, L = (.836 - .2) * 1.7 - p.upoTaas, R = (1.004 - .836) * 1.7;
+  for (const ulo of [0, Math.PI / 2, -2.4]) {
+    at3(K.face(p, null, undefined, { higa: 1, ulo }), 1 + Math.sin(ulo) * L, hips + R, -2 + Math.cos(ulo) * L, `ulo ${ulo} flat`);
+    // part way: on the circle about the hips, a radius' share up
+    const e = .3 * Math.PI / 2;
+    at3(K.face(p, null, undefined, { higa: .3, ulo }), 1 + Math.sin(ulo) * L * Math.sin(e), hips + L * Math.cos(e) + R * Math.sin(e), -2 + Math.cos(ulo) * L * Math.sin(e), `ulo ${ulo} .3`);
+    // higa 0+ joins the seated head, leaned toward a camera too
+    const from = new THREE.Vector3(3, 2.5, 2);
+    assert.ok(K.face(p, from, undefined, { higa: 1e-6, ulo }).distanceTo(K.face(p, from, 1)) < 1e-4, `ulo ${ulo}: higa 0+ is seated`);
+  }
+  // the head toward -Z when no ulo is known (the engine's beds have their pillows there)
+  at3(K.face(p, null, undefined, { higa: 1 }), 1, hips + R, -2 - L, 'default ulo');
+  // a person tauhan last drew lying: read as drawn when the call says nothing; a call's own higa wins
+  const q = tao7({ pose: { upo: 0, higa: 1, ulo: Math.PI / 2 } });
+  at3(K.face(q), 1 + L, hips + R, -2, 'read from P.pose');
+  at3(K.headOf({ p: q }), 1 + L, hips + R, -2, 'headOf reads it too');
+  at3(K.face(q, null, undefined, { higa: 0 }), 1, .2 + .836 * 1.7, -2, 'higa 0 given: upright, standing');
+  // an older reel's mark (higa: true on a pose) is not a lying drawing: upright as before
+  at3(K.face(tao7({ pose: { higa: true } })), 1, .2 + .836 * 1.7, -2, 'a boolean mark');
+});
+test('face: a lean (with the heading) bends the head forward about the hips; headOf and point read a kilos at(t)', () => {
+  const p = tao7(), hips = .2 + p.upoTaas + .2 * .5 * 1.7, L = (.836 - .1) * 1.7 - (p.upoTaas + .1 * 1.7), a = .4;
+  for (const papunta of [0, Math.PI / 2, -2]) {
+    const want = [1 + Math.sin(papunta) * L * Math.sin(a), hips + L * Math.cos(a), -2 + Math.cos(papunta) * L * Math.sin(a)];
+    at3(K.face(p, null, .5, { lean: a, papunta }), ...want, `papunta ${papunta}`);
+    at3(K.headOf({ p, upo: .5, lean: a, papunta }), ...want, `headOf ${papunta}`);
+    at3(K.point({ p, upo: .5, lean: a, papunta }), ...want, `point ${papunta}`);
+  }
+  // no heading, no lean: upright
+  at3(K.face(p, null, .5, { lean: a }), 1, .2 + (.836 - .1) * 1.7, -2, 'no heading');
+});

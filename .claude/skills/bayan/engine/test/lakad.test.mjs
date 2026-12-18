@@ -125,6 +125,25 @@ test('piliView: restricted views take the nearest', () => {
     assert.equal(piliView(0, at(deg * DEG), { views: ['gilid'] }).view, 'gilid', `${deg} deg`);
   }
 });
+test('piliView: pahilis narrows the diagonals (1 or unset: as before, 0: none), for a turn into a seat', () => {
+  const D3 = ['harap', 'gilid', 'likod'];
+  for (let deg = -180; deg <= 180; deg += 2.5) {
+    const s = at(deg * DEG), m = `${deg} deg`;
+    assert.deepEqual(piliView(0, s, { pahilis: 1 }), piliView(0, s), `${m}: 1 is the old pick`);
+    assert.deepEqual(piliView(0, s, { pahilis: 2 }), piliView(0, s), `${m}: over 1 too`);
+    assert.deepEqual(piliView(0, s, { pahilis: 0 }), piliView(0, s, { views: D3 }), `${m}: 0 drops them`);
+    // half: a diagonal only within 11.25 deg of its own 45 or 135 deg
+    const off = Math.min(Math.abs(Math.abs(deg) - 45), Math.abs(Math.abs(deg) - 135));
+    const v = piliView(0, s, { pahilis: .5 }).view;
+    if (off <= 11.25) assert.ok(v === 'pahilis' || v === 'pahilisLikod', `${m}: ${v}`);
+    else assert.equal(v, piliView(0, s, { views: D3 }).view, m);
+  }
+  // as it narrows at a fixed angle the view changes once, from the diagonal to the nearer of the others
+  const seen = []; for (let w = 1; w >= 0; w -= .01) { const v = piliView(0, at(30 * DEG), { pahilis: w }).view; if (seen.at(-1) !== v) seen.push(v); }
+  assert.deepEqual(seen, ['pahilis', 'harap']);
+  // a list of diagonals only keeps them
+  assert.equal(piliView(0, at(10 * DEG), { views: ['pahilis'], pahilis: 0 }).view, 'pahilis');
+});
 
 test('daanSa: a straight path', () => {
   const d = daanSa([[0, 0], [4, 0]], 2);
@@ -391,6 +410,12 @@ test('upoTayo: k 0 is tayo, k 1 is upo, and the move is marked for draw()', () =
   for (const k of KS) assert.deepEqual(upoTayo(k).legs.L, upoTayo(k).legs.R, `k ${k}`);
   const c = upoTayo(.5); c.legs.L[0] = 9; assert.notEqual(c.legs.R[0], 9); assert.notEqual(upoTayo(.5).legs.L[0], 9);
   assert.throws(() => upoTayo(.5, { istilo: 'sayaw' }), /istilo/);
+});
+test('upoTayo: once part way down, only harap, gilid and likod (a seated pose never takes a diagonal)', () => {
+  assert.equal(upoTayo(0).views, undefined, 'standing: every view, as tayo');
+  for (const k of [1e-9, .01, .5, .99, 1]) assert.deepEqual(upoTayo(k).views, ['harap', 'gilid', 'likod'], `k ${k}`);
+  // a copy each call
+  const a = upoTayo(.5); a.views.push('pahilis'); assert.deepEqual(upoTayo(.5).views, ['harap', 'gilid', 'likod']);
 });
 test('upoTayo: the lean is 0 at k 0 and k 1 and peaks between k .3 and .7', () => {
   assert.equal(upoTayo(0).lean, 0); assert.equal(upoTayo(1).lean, 0);

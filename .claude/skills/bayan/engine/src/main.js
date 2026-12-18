@@ -221,7 +221,8 @@ window.suri = (t, o = {}) => {
       if (!finite(wp)) { F.push({ check: 'nan', who, value: 'position', mali: true }); continue; }
       if (!frustum.intersectsBox(_box.setFromObject(P.card))) continue;   // not on screen
       tao++;
-      const po = P.pose || {}, upo = !!po.upo, laid = !root.userData.harap;
+      // upo: how seated as drawn, 0 standing to 1 (true) seated; a fraction is part way down or up (lakad.js upoTayo)
+      const po = P.pose || {}, upo = po.upo === true ? 1 : Math.min(1, Math.max(0, +po.upo || 0)), laid = !root.userData.harap;
       // on the ground: straight in the scene, standing or seated (not riding, carried, lying, flying, flat on a wall)
       const ground = root.parent === sc && !laid && !po.sakay && !po.higa && !po.lipad;
       if (ground) checked.push({ P, who, wp, po });
@@ -230,19 +231,22 @@ window.suri = (t, o = {}) => {
       const lc = P.card.worldToLocal(camPos.clone()), bb = g.boundingBox;
       const near = P.card.localToWorld(V3(Math.min(bb.max.x, Math.max(bb.min.x, lc.x)), Math.min(bb.max.y, Math.max(bb.min.y, lc.y)), 0)).distanceTo(camPos);
       if (near < cam.near + .05) F.push({ check: 'camera', who, value: near, mali: true });
-      // the face: the head's centre where the card draws it (tauhan.js's P.uloCy, lowered by a seat and a kneel's bob;
-      // kamera.js's headOf is the same point on a standing card turned to the camera, at the older looks' head height),
-      // on the card as it stands, leans or lies; its drawn radius from its height (tauhan.js: HY = -(1 - HR) - .004)
+      // the face: the head's centre where the card draws it (tauhan.js's P.gitnaUlo: with the seat drop, part way too,
+      // a kneel's bob, a lean, an old body's stoop and a lying head moved onto its back; kamera.js's headOf is the same
+      // point on a standing card turned to the camera, at the older looks' head height), on the card as it stands,
+      // leans or lies; its drawn radius from the standing head's height (P.uloCy; tauhan.js: HY = -(1 - HR) - .004)
       const top = bb.max.y, tall = bb.max.y - bb.min.y, T = P.taas;
-      const drop = (upo ? .2 : 0) + (po.bob || 0);
-      const hl = (P.uloCy != null ? top - P.uloCy * tall : (P.look?.edad === 'bata' ? .804 : .836) * T) - drop * T;
-      const Rl = Math.min(.3, Math.max(.12, 1.004 - (hl / T + drop))) * T;
-      const head = P.card.localToWorld(V3(0, hl, 0)), R = head.distanceTo(P.card.localToWorld(V3(Rl, hl, 0)));
+      const hl0 = P.uloCy != null ? top - P.uloCy * tall : (P.look?.edad === 'bata' ? .804 : .836) * T;
+      const Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / T)) * T;
+      const ulo = P.gitnaUlo ? P.gitnaUlo.clone() : V3(0, hl0 - (.2 * upo + (po.bob || 0)) * T, 0), hl = ulo.y;
+      const head = P.card.localToWorld(ulo.clone()), R = head.distanceTo(P.card.localToWorld(ulo.clone().add(V3(Rl, 0, 0))));
       const D = dbg && { who, near: +near.toFixed(3), view: P.view }; if (D) dbg.push(D);
       // a face seen from behind (tauhan.js's P.likod: the back views) is the back of a head: no face to cut or cover
       if (!P.likod && head.clone().applyMatrix4(cam.matrixWorldInverse).z < -cam.near) {   // in front of the lens
         const [x, y] = px(head), [xr, yr] = px(P.card.localToWorld(V3(Rl, hl, 0))), r = Math.hypot(x - xr, y - yr), big = 2 * r >= 30;
-        if (D) Object.assign(D, { x: Math.round(x), y: Math.round(y), headPx: Math.round(2 * r), headOf: px(headOf({ p: P, upo }, cam.position)).map(Math.round) });
+        // (kamera.js reads a lying head from the hips on the surface and the way it lies)
+        const it = typeof po.higa === 'number' && po.higa > 0 ? { p: P, higa: po.higa, ulo: po.ulo } : { p: P, upo };
+        if (D) Object.assign(D, { x: Math.round(x), y: Math.round(y), headPx: Math.round(2 * r), headOf: px(headOf(it, cam.position)).map(Math.round) });
         // some of the head is in the frame (and its centre within a frame of it: a head beside the lens projects wild)
         const near1 = x > -W && x < 2 * W && y > -H && y < 2 * H;
         const inX = near1 && x > -r && x < W + r, inY = near1 && y > -r && y < H + r;
@@ -257,7 +261,7 @@ window.suri = (t, o = {}) => {
           }
           // a face behind something is wrong when the rest of the person shows (their chest, just under the head); a
           // person wholly behind a door or a wall is staging (someone who has left the room): BABALA
-          const chest = hid >= 4 && sees(P.card.localToWorld(V3(0, hl - 1.5 * Rl, 0)), .15);
+          const chest = hid >= 4 && sees(P.card.localToWorld(V3(ulo.x, hl - 1.5 * Rl, 0)), .15);
           if (D) Object.assign(D, { blocked: hid, chest });
           if (hid >= 4) F.push({ check: 'hidden', who, value: hid, mali: big && chest });
         }
@@ -265,18 +269,29 @@ window.suri = (t, o = {}) => {
       // the feet (a seated pose: the hips, on the seat): the first surface straight below, from 0.3 m above them (not
       // the person's own props). Floating only when nothing holds them up within FOOT_R round that point either (drawn
       // feet are wider than a point, and a card sits on the front edge of its seat); sinking from the point itself.
+      // Part way down or up (0 < upo < 1, lakad.js upoY) either holds the body: the feet on the floor (the root) or the
+      // hips on the seat (upoTaas over the root, and .2 (1 - upo) of the height more, as drawn); the one that does is
+      // checked, else the nearer to its surface
       if (ground) {
-        const foot = wp.clone(); if (upo) foot.y += P.upoTaas ?? 0;
-        const gap = (dx, dz) => {
-          const h = firstHit(foot.clone().add(V3(dx, .3, dz)), DOWN, 1e4, list, skip, root);
-          if (D && !dx && !dz) D.under = h && [h.object.name || h.object.type, h.object.material?.type, +h.point.y.toFixed(3), +foot.y.toFixed(3)];
-          return h ? foot.y - h.point.y : null;
+        const supports = [];
+        if (upo < 1) supports.push(wp.clone());
+        if (upo > 0) supports.push(wp.clone().add(V3(0, (P.upoTaas ?? 0) + .2 * (1 - upo) * T, 0)));
+        const sukat = foot => {
+          const gap = (dx, dz) => {
+            const h = firstHit(foot.clone().add(V3(dx, .3, dz)), DOWN, 1e4, list, skip, root);
+            return { h, g: h ? foot.y - h.point.y : null };
+          };
+          const c = gap(0, 0), g0 = c.g, around = [g0, ...[[FOOT_R, 0], [-FOOT_R, 0], [0, FOOT_R], [0, -FOOT_R]].map(d => gap(...d).g)].filter(g => g != null);
+          const g = around.length ? Math.min(...around) : null;
+          return { foot, h: c.h, g0, g, holds: g != null && g <= .08 && !(g0 != null && -g0 > .05) };
         };
-        const g0 = gap(0, 0), around = [g0, gap(FOOT_R, 0), gap(-FOOT_R, 0), gap(0, FOOT_R), gap(0, -FOOT_R)].filter(g => g != null);
-        const g = around.length ? Math.min(...around) : null;
+        const all = supports.map(sukat), s = all.find(x => x.holds) ?? all.reduce((a, b) => (b.g ?? Infinity) < (a.g ?? Infinity) ? b : a);
+        const { foot, g0, g } = s;
+        if (D) D.under = s.h && [s.h.object.name || s.h.object.type, s.h.object.material?.type, +s.h.point.y.toFixed(3), +foot.y.toFixed(3)];
         // MALI only past FLOAT_MALI (a contact shadow under the feet hides a smaller gap), where the feet are in the frame
-        // and nothing in front hides them (a pew back, a counter); seated, never: the hips' height is upoTaas's estimate
-        // and the drawn legs hide the seat from the front (a child raised over a pew back reads as seated)
+        // and nothing in front hides them (a pew back, a counter); seated or part way, never: the hips' height is
+        // upoTaas's estimate and the drawn legs hide the seat from the front (a child raised over a pew back reads as
+        // seated), and a standing frame before the move already shows feet off the floor
         const fp = foot.clone().add(V3(0, .02, 0)), feetSeen = sees(fp, .1, root);
         if (D) Object.assign(D, { feetSeen, foot: px(fp).map(Math.round) });
         if (D) Object.assign(D, { gap: g0 == null ? null : +g0.toFixed(3), gapAround: g == null ? null : +g.toFixed(3) });

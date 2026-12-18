@@ -114,19 +114,26 @@ export function hakbangHaba(istilo, k, binti) {
 export const VIEWS = ['harap', 'pahilis', 'gilid', 'pahilisLikod', 'likod'];
 // the views that mirror by side; harap and likod keep the flip they are given
 const SA_GILID = new Set(['pahilis', 'gilid', 'pahilisLikod']);
+const DIAGONAL = new Set(['pahilis', 'pahilisLikod']);
+// the views a seated person draws in (and a sit move once it has begun): no diagonal
+export const UPO_VIEWS = ['harap', 'gilid', 'likod'];
 const wrap = a => a - 2 * Math.PI * Math.ceil((a - Math.PI) / (2 * Math.PI)); // into (-PI, PI]
 const smooth = u => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v); };
 
 // papunta: the heading (0 = +Z, PI/2 = +X); saKamera [dx, dz]: the camera minus the person on the ground;
-// tingin [fx, fz]: the camera's look on the ground, used reversed when the camera is right overhead
-export function piliView(papunta, saKamera, { views = VIEWS, flip = 1, tingin = null } = {}) {
+// tingin [fx, fz]: the camera's look on the ground, used reversed when the camera is right overhead; pahilis (0..1, 1):
+// how far round a diagonal reaches, a share of its own +-22.5 deg (0: no diagonal), so a turn into a seat (which never
+// takes one) can narrow them away as it turns and ends without a snap
+export function piliView(papunta, saKamera, { views = VIEWS, flip = 1, tingin = null, pahilis = 1 } = {}) {
   let [dx, dz] = saKamera;
   const overhead = Math.hypot(dx, dz) < .05 && tingin && Math.hypot(tingin[0], tingin[1]) > 1e-9;
   if (overhead) [dx, dz] = [-tingin[0], -tingin[1]];
   const walangDireksyon = Math.hypot(dx, dz) < 1e-9;
   const a = walangDireksyon ? 0 : wrap(Math.atan2(dx, dz) - papunta), abs = Math.abs(a);
+  const malapit = !(pahilis < 1) ? views
+    : views.filter(v => !DIAGONAL.has(v) || Math.abs(PSI[v] - abs) < pahilis * Math.PI / 8);
   // the nearest allowed view; a tie goes to the later view, so exactly 22.5 deg is pahilis ('under 22.5' is harap)
-  const view = views.reduce((best, v) => (Math.abs(PSI[v] - abs) <= Math.abs(PSI[best] - abs) ? v : best));
+  const view = (malapit.length ? malapit : views).reduce((best, v) => (Math.abs(PSI[v] - abs) <= Math.abs(PSI[best] - abs) ? v : best));
   return { view, flip: walangDireksyon || !SA_GILID.has(view) ? flip : a < 0 ? 1 : -1 };
 }
 
@@ -254,7 +261,9 @@ const umbok = k => (4 * k * (1 - k)) ** 2;   // 0 at k 0 and 1, flat there, 1 at
 // carry the weight. After it the thigh folds on to the seated angle, and the side view's foot rises above the front
 // view's (upoY follows the lower one: on a low seat the side view's foot leaves the floor a little early). The body leans forward about the hips, most at k .5, and the arms reach forward (tauhan.js draws
 // the lean at the hips, not the legs). istilo: a walk style's own lean adds to the lean (tired, old: more), and pasan
-// keeps its load. The legs do not depend on it, so upoY needs no style
+// keeps its load. The legs do not depend on it, so upoY needs no style. Once k > 0 its views are UPO_VIEWS (a seated
+// person never takes a diagonal: end the turn before it in one, as kilos.js does); at k 0 it stands as tayo, every view.
+// The caller eases k (kilos.js: zero speed at the ends; the side view's thigh rises like the square root of k near 0)
 export function upoTayo(k, { istilo = 'karaniwan' } = {}) {
   const st = ISTILO[istilo];
   if (!st) throw new Error(`upoTayo: unknown istilo '${istilo}'`);
@@ -273,7 +282,7 @@ export function upoTayo(k, { istilo = 'karaniwan' } = {}) {
   return {
     legs: { L: [...leg], R: [...leg] },
     arms: st.arms ? { L: kopya(st.arms.L), R: kopya(st.arms.R) } : { L: [braso(0), braso(1)], R: [braso(0), braso(1)] },
-    lean: (UPO_HILIG + st.lean) * b, upo: k, lakad: true, istilo,
+    lean: (UPO_HILIG + st.lean) * b, upo: k, lakad: true, istilo, ...(k > 0 ? { views: [...UPO_VIEWS] } : {}),
   };
 }
 
