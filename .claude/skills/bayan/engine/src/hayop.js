@@ -530,7 +530,20 @@ function hornPts(uri, r, sd, front) {
   if (uri === 'baka') return bez([.02 * r - o, -.85 * r], [.18 * r - o, -1.15 * r], [.08 * r - o, -1.4 * r], [.35 * r - o, -1.55 * r], 10);
   return bez([-.05 * r - o, -.85 * r], [-.15 * r - o, -1.45 * r], [-.75 * r - o, -1.6 * r], [-.98 * r - o, -1.15 * r], 12);
 }
+// 2026-12-17: a reindeer's antlers (horn uri 'usa'): a beam sweeping up and back, three tines off it
+function antler(c, A, Q, front, sd) {
+  const H = Q.ulo, r = H.r, col = H.horn.col ?? '#d9c39a', dim = !front && sd < 0;
+  const o = sd < 0 ? .16 * r : 0;
+  const beam = front ? bez([sd * .3 * r, -.8 * r], [sd * .95 * r, -1.5 * r], [sd * 1.5 * r, -2.0 * r], [sd * 1.25 * r, -2.75 * r], 14)
+    : bez([-.05 * r - o, -.82 * r], [-.35 * r - o, -1.6 * r], [-1.25 * r - o, -1.95 * r], [-.95 * r - o, -2.75 * r], 14);
+  const tines = front ? [[.3, [sd * 1.55 * r, -1.6 * r]], [.55, [sd * .6 * r, -2.3 * r]], [.78, [sd * 1.8 * r, -2.55 * r]]]
+    : [[.28, [.35 * r - o, -1.7 * r]], [.52, [-.15 * r - o, -2.4 * r]], [.76, [-1.55 * r - o, -2.6 * r]]];
+  const fill = dim ? shade(col, -.25) : col;
+  for (const [k, tip] of tines) { const b = beam[Math.round(k * (beam.length - 1))]; const m = [(b[0] + tip[0]) / 2 + (tip[1] - b[1]) * .12, (b[1] + tip[1]) / 2]; taper(c, bez(b, m, m, tip, 8), r * .13, r * .04); fs(c, fill, A.lw * .8); }
+  taper(c, beam, r * .2, r * .06); fs(c, fill, A.lw);
+}
 function horn(c, A, Q, front, sd) {
+  if (Q.ulo.horn.uri === 'usa') return antler(c, A, Q, front, sd);
   const H = Q.ulo, h = H.horn, r = H.r, pts = hornPts(h.uri, r, sd, front);
   const w0 = r * (h.uri === 'kalabaw' ? .42 : h.uri === 'baka' ? .22 : .22), col = h.col ?? (h.uri === 'kalabaw' ? '#4c4752' : h.uri === 'baka' ? '#ece0c2' : '#9a8668');
   taper(c, pts, w0, r * .05); fs(c, !front && sd < 0 ? shade(col, -.25) : col, A.lw);
@@ -887,8 +900,12 @@ DEF.kabayo = o => {
     },
   };
   if (harness) Q.kneeF = 1;
+  if (o.sungay) { Q.ulo.horn = { uri: 'usa', col: o.kulaySungay }; Q.box = [Q.box[0], Q.box[1] - .55, Q.box[2]]; }
   return quadDef(Q);
 };
+// 2026-12-17: usa: a reindeer (the horse's body, a pale ruff, antlers). kulay: kayumanggi (default) | abo
+DEF.usa = o => DEF.kabayo({ kulay: 'kayumanggi', ...o, sungay: true });
+
 
 // --- baboy: a pig. kulay: rosas (pink, default) | itim (the native black pig) | batik
 DEF.baboy = (o, kid = false) => {

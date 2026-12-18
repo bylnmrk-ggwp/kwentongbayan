@@ -13,7 +13,7 @@ aso.set({ t, gawa: 'lakad', yugto: dist / aso.hakbang.lakad * 2 * Math.PI, flip:
 ```
 
 ## hayop(kind, o) → P
-- kind: one of `HAYOP` = aso, tuta, pusa, kuting, kalabaw, baka, kabayo, baboy, biik, kambing, daga, unggoy, manok,
+- kind: one of `HAYOP` = aso, tuta, pusa, kuting, kalabaw, baka, kabayo, usa, baboy, biik, kambing, daga, unggoy, manok,
   tandang, sisiw, pato, ibon, agila, isda, kuhol, palaka, butiki, ahas, paniki.
 - o (all optional): `kulay` (a colour name of that animal, below, or `'#hex'` where noted), `laki` (scale, 1 = real
   size), `seed` (blink rhythm and small offsets), `res` (canvas px on the card's long side, default 760), `anino: false`
@@ -58,6 +58,7 @@ isda `langoy` (default) | `tayo` | `bilis` | `kain`; kuhol `lakad` | `tayo` | `t
 - pusa: kulay kahel | itim | puti | abo | calico. .8 × .55 (tail up). kuting: kitten (blush). .5 × .36.
 - kalabaw: kulay abo | putik | albino; seat (upuan, isakay), hila. 2.6 × 1.6 (horns).
 - baka: kulay kayumanggi | batik | puti | itim. 2.35 × 1.5.
+- usa: a reindeer (since 2026-12-17): the horse's body with antlers (`kulaySungay`); the same kulay as kabayo. `sungay: true` puts the antlers on a kabayo.
 - kabayo: kulay kayumanggi | kastanyas | itim | puti | abo; `guhit` (blaze), `medyas` (white socks), `kalesa: true`
   (collar, saddle pad, breast strap, blinkers, red plume, reins; P.hila()). 2.2 × 1.95 (2.6 rearing).
 - baboy: kulay rosas | itim | batik. 1.45 × .9. biik: piglet (blush). .55 × .35.
