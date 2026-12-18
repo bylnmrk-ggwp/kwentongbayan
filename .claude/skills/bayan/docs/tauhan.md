@@ -48,16 +48,16 @@ Everything below works in every look unless it says bilog (bilog there means kin
 
 Card people used to walk only sideways. Now a person walks in any direction on the ground, drawn in the right one of five views.
 
-- **The five views** (`set({ view })`): `harap` (front, walking at us), `pahilis` (three-quarter front), `gilid` (side), `pahilisLikod` (three-quarter back), `likod` (back, walking away). `flip` 1 faces the figure's right, -1 its left; `pahilis`, `gilid` and `pahilisLikod` mirror by side. The legs, arms, bob and sway of every walk style are drawn in all five (`lakad.js`: `walkLimb`).
-- **`papunta`**: the heading in the root's parent space (0 = +Z, PI/2 = +X). With it set, each `root.userData.harap(camera)` picks the view from the heading and that camera (thresholds in the section above). `P.anyo` = `{ view, flip }` of the last drawing. `P.binti` is the leg length in metres (`lakadSa` needs it to fit the stride to the ground). An explicit `view` in the same `set()` wins and turns the pick off.
+- **Views**: the five views (`harap`, `pahilis`, `gilid`, `pahilisLikod`, `likod`), `papunta`, `P.anyo` and a pose's `views` are described in the section above. Every walk style is drawn in all five (`lakad.js`: `walkLimb`), so a person walks in any direction on the ground.
+- `P.binti` is the leg length in metres; `lakadSa` needs it to fit the stride to the ground.
 - **`lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, pose = 'tayo', k = 1 })`** (`import { lakadSa } from './lakad.js'`) walks person `p` along a path and is pure in `t`. `daan` is a list of `[x, z]` points on the ground (corners ease the heading); `bilis` m/s (default: the style's own); `simula` the start time in s, standing before it and after the end in `pose`; `k` 0..1 how hard (the swing). The stride is fitted to the path, so the planted foot does not slide. It sets the root's x/z, `pose` and `papunta` and returns `{ tapos, layo, papunta, at(time) → { x, z, papunta }, p }`. `tapos` is when they arrive; `at` is what `K.lakadKuha` reads.
 - **Styles** (`istilo`; default speed): `karaniwan` (1.2 m/s, the normal walk), `mabagal` (.7, slow, a little stooped), `pagod` (.6, tired: short steps, shoulders down), `masaya` (1.4, big swing and bounce), `takot` (1.5, short quick steps, arms tucked, knees bent), `pasan` (.9, carrying something on the shoulder, arms up), `takbo` (3, running). `lakad(p, k, istilo)` is the bare pose for a phase; `takbo(p, k)` is `lakad(p, k, 'takbo')`.
-- **A pose's `views`**: a pose may list the views it draws well in (`upo`, `upoYakap`: harap, gilid, likod; `yakap`, `luhod`, `sakay`: gilid only). The automatic pick chooses the nearest of those, so a seated person never gets `pahilis`.
 - **Calling order**: with `papunta`, place the camera first, then call `p.root.userData.harap(shot.camera)` before reading `ilawPunto`, `kamay`, `punto` or `anyo`; in a PiP shot this follows the main camera. A `set()` alone draws with the last camera's pick (the previous frame's, the PiP camera's, or none when a render starts mid-shot), so a render that starts mid-shot would differ from a play-through. main.js's own `harap` with the same camera then finds the same pick and does not redraw.
 
 ```js
+// in a shot's update(t); lakadSa and K are imported and the camera c (cam(38)) and the person rosa are made in the build
 const lakad = lakadSa(rosa, t, { daan: [[x0, .6], [x0 + 6, .6]] });
-K.apply(c, K.lakadKuha(t, lakad, { anggulo: 'pahilis' }), { street: 4 });   // the camera first
+K.apply(c, K.lakadKuha(t, lakad, { anggulo: 'pahilis' }));   // the camera first (lakadKuha already guarded the street)
 rosa.root.userData.harap(c); rosa.root.updateMatrixWorld(true);              // then the view, then read kamay / ilawPunto
 ```
 
