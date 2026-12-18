@@ -575,6 +575,17 @@ export function tao(look = {}) {
       if (L.sulat) printed();
       if (L.panyoLeeg && !back) neckerchief();
       if (L.bag) bagFront();
+      if (L.santa) santaTrim();
+    }
+    // 2026-12-17: Santa's suit: a black belt with a gold buckle, white fur down the front and round the hem
+    function santaTrim() {
+      const fur = '#f7f4ee';
+      c.save(); torso(); c.clip();
+      c.fillStyle = fur; c.fillRect(-1, HIP + .02, 2, .06);
+      if (!back) { if (side) c.fillRect(.045, SY - .04, .035, HIP - SY + .12); else c.fillRect(-.02, SY - .04, .04, HIP - SY + .12); }
+      c.fillStyle = '#1d1a20'; c.fillRect(-1, HIP - .055, 2, .055);
+      c.restore(); torso(); fs(c, null, LW);
+      if (!back) { const bx = side ? .06 : 0; c.beginPath(); c.roundRect(bx - .032, HIP - .062, .064, .07, .01); c.lineWidth = .011; c.strokeStyle = '#ecbd52'; c.stroke(); }
     }
     function coat() {
       const h = pose.upo ? HIP + .08 : HIP + .16;
@@ -1085,6 +1096,54 @@ export function tao(look = {}) {
       }
       const k = L.sombrero; if (!k) return;
       const hx = 0, hy = HY, col = L.kulaySombrero || '#c33b32', back = view === 'likod';
+      // 2026-12-17 (the first Santa Claus reel): a cloak's hood, a bishop's mitre, a Santa hat
+      if (k === 'talukbong') {           // a hood: the face shows in its opening (back: the whole head covered)
+        const hc = L.kulaySombrero || '#4a3b52', R = HR * 1.24, cy = hy - HR * .02, fx = side ? HR * .34 : turn * HR * .2;
+        const ox = hx + fx, oy = hy + HR * .14, orx = HR * (side ? .62 : .8), ory = HR * .86;
+        const outer = () => {
+          c.moveTo(hx - R * 1.02, SY + .035);
+          c.quadraticCurveTo(hx - R * 1.16, cy - R * .25, hx - R * .66 - (side ? R * .25 : 0), cy - R * .82);
+          c.quadraticCurveTo(hx - (side ? R * .35 : 0), cy - R * 1.12, hx + R * .62, cy - R * .86);
+          c.quadraticCurveTo(hx + R * 1.14, cy - R * .25, hx + R * 1.0, SY + .035);
+          c.closePath();
+        };
+        c.save(); c.beginPath(); outer(); if (!back) { c.moveTo(ox + orx, oy); c.ellipse(ox, oy, orx, ory, 0, 0, TAU); }
+        c.fillStyle = hc; c.fill('evenodd');
+        c.beginPath(); outer(); if (!back) { c.moveTo(ox + orx, oy); c.ellipse(ox, oy, orx, ory, 0, 0, TAU); } c.clip('evenodd'); c.fillStyle = shade(hc, -.2); ell(c, hx + R * .55, cy + R * .2, R * .5, R * 1.1, .2); c.fill();   // the cloth's shade, not over the face
+        c.restore();
+        c.beginPath(); outer(); if (!back) { c.moveTo(ox + orx, oy); c.ellipse(ox, oy, orx, ory, 0, 0, TAU); } c.lineWidth = LW; c.strokeStyle = INK; c.lineJoin = 'round'; c.stroke();
+        if (!back) {                     // the shadow the hood throws on the brow, and a fold at the rim
+          c.save(); ell(c, ox, oy, orx, ory); c.clip(); const g = c.createLinearGradient(0, oy - ory, 0, oy - ory * .1);
+          g.addColorStop(0, 'rgba(25,12,35,.62)'); g.addColorStop(1, 'rgba(25,12,35,0)'); c.fillStyle = g; c.fillRect(ox - orx, oy - ory, orx * 2, ory); c.restore();
+          c.beginPath(); c.ellipse(ox, oy, orx * 1.1, ory * 1.08, 0, Math.PI * 1.1, Math.PI * 1.9); c.lineWidth = LW * .6; c.strokeStyle = shade(hc, -.35); c.stroke();
+        }
+        return;
+      }
+      if (k === 'mitra') {               // a bishop's mitre: a tall pointed hat, a gold band round the base, a gold cross
+        const mc = L.kulaySombrero || '#f3ead2', gold = '#e6b84a', bx = side ? HR * .05 : turn * HR * .12, by = hy - HR * .45;
+        const w = HR * (side ? .74 : .9), h = HR * 1.72;
+        const sh = () => { c.beginPath(); c.moveTo(hx + bx - w, by); c.quadraticCurveTo(hx + bx - w * 1.08, by - h * .55, hx + bx, by - h); c.quadraticCurveTo(hx + bx + w * 1.08, by - h * .55, hx + bx + w, by); c.closePath(); };
+        sh(); fs(c, mc, LW);
+        c.save(); sh(); c.clip(); c.fillStyle = shade(mc, -.14); ell(c, hx + bx + w * .7, by - h * .35, w * .4, h * .6); c.fill();
+        c.fillStyle = gold; c.fillRect(hx + bx - w * 1.2, by - HR * .3, w * 2.4, HR * .3); c.fillRect(hx + bx - HR * .07, by - h, HR * .14, h);
+        c.restore(); sh(); fs(c, null, LW);
+        if (!back) { const cx = hx + bx, cy2 = by - h * .52; c.fillStyle = gold; c.strokeStyle = INK; c.lineWidth = LW * .5;
+          c.beginPath(); c.rect(cx - HR * .08, cy2 - HR * .3, HR * .16, HR * .6); c.rect(cx - HR * .24, cy2 - HR * .14, HR * .48, HR * .15); c.fill(); }
+        return;
+      }
+      if (k === 'santa') {               // a Santa hat: a red cone flopping to one side, a white fur band, a pompom
+        const red = L.kulaySombrero || '#c8202c', bx = side ? HR * .05 : turn * HR * .12, by = hy - HR * .55;
+        c.save(); c.translate(hx + bx, by); if (side) c.scale(-1, 1);
+        const cone = () => { c.beginPath(); c.moveTo(-HR * 1.0, 0); c.bezierCurveTo(-HR * .95, -HR * 1.05, HR * .1, -HR * 1.5, HR * .72, -HR * 1.22);
+          c.quadraticCurveTo(HR * 1.12, -HR * .98, HR * 1.28, -HR * .42); c.quadraticCurveTo(HR * .98, -HR * .72, HR * .72, -HR * .74); c.quadraticCurveTo(HR * .96, -HR * .38, HR * 1.0, 0); c.closePath(); };
+        cone(); fs(c, red, LW);
+        c.save(); cone(); c.clip(); c.fillStyle = shade(red, -.22); ell(c, HR * .75, -HR * .55, HR * .42, HR * .7, .4); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.18)'; ell(c, -HR * .35, -HR * .75, HR * .18, HR * .38, -.5); c.fill(); c.restore(); cone(); fs(c, null, LW);
+        c.beginPath(); c.roundRect(-HR * 1.12, -HR * .22, HR * 2.24, HR * .44, HR * .21); fs(c, '#f7f4ee', LW);
+        ell(c, HR * 1.28, -HR * .38, HR * .24, HR * .24); fs(c, '#f7f4ee', LW);
+        c.restore();
+        return;
+      }
       if (k === 'cap') {
         c.beginPath(); c.arc(hx, hy - HR * (BIL ? .2 : .05), HR * 1.02, Math.PI * 1.05, -Math.PI * .05); c.closePath(); fs(c, col, LW);
         const vx = side ? HR * .8 : turn * HR * .5;
