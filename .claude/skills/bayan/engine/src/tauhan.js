@@ -16,7 +16,7 @@
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
-import { limbPts, walkLimb, PSI, ISTILO } from './lakad.js';
+import { limbPts, walkLimb, PSI, ISTILO, piliView } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -234,26 +234,51 @@ export function tao(look = {}) {
   // a point drawn on the canvas (in the current transform) as a point in the card's local space
   const toCard = (x, y) => { const m = c.getTransform(); const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f; return new THREE.Vector3((px - CW / 2) * L.taas / PXH, -(py - FOOT) * L.taas / PXH, 0); };
 
+  // the pose of a state: a name in POSES, a pose object or a function of t
+  const poseOf = s => {
+    const t = s.t || 0;
+    let pose = typeof s.pose === 'function' ? s.pose(t) : (typeof s.pose === 'string' ? POSES[s.pose] : s.pose) || POSES.tayo;
+    if (typeof pose === 'function') pose = pose(t);
+    return pose;
+  };
+  // the automatic view, on while state.papunta (the heading in the root's parent space) is set: the view and flip
+  // picked for the last camera. draw() uses it in place of state.view / state.flip, which keep what the caller gave
+  let pinili = null;
+
   // the card turns to the camera about the feet: around Y fully, and leans back toward a camera above, up to maxTilt
   root.userData.harap = camera => {
     const wp = root.getWorldPosition(new THREE.Vector3());
     const d = camera.position.clone().sub(wp);
     const yaw = Math.atan2(d.x, d.z), pitch = Math.atan2(d.y - L.taas * .5, Math.hypot(d.x, d.z));
     const parentQ = root.parent ? root.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+    if (state.papunta != null) piliAnyo(camera, wp, parentQ);
     const want = new THREE.Quaternion().setFromEuler(new THREE.Euler(-clamp(pitch, 0, P.maxTilt), yaw, 0, 'YXZ'));
     card.quaternion.copy(parentQ.invert().multiply(want));
   };
+  // the camera's ground vector and its look, turned into the parent's space (minus the parent's world yaw), against
+  // the heading pick the view among the pose's views (lakad.js piliView); harap and likod keep the caller's flip.
+  // Only a pick that differs from the last drawing redraws, so two cameras in one frame each get their own drawing
+  function piliAnyo(camera, wp, parentQ) {
+    const yaw = new THREE.Euler().setFromQuaternion(parentQ, 'YXZ').y, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const saParent = v => [v.x * cy - v.z * sy, v.x * sy + v.z * cy];
+    const saKamera = saParent(camera.getWorldPosition(new THREE.Vector3()).sub(wp));
+    const tingin = saParent(camera.getWorldDirection(new THREE.Vector3()));
+    pinili = piliView(state.papunta, saKamera, { views: poseOf(state).views, flip: state.flip || 1, tingin });
+    if (pinili.view !== P.anyo.view || pinili.flip !== P.anyo.flip) draw();
+  }
 
   // ---- drawing ----
   function draw() {
     const s = state, t = s.t || 0;
-    let pose = typeof s.pose === 'function' ? s.pose(t) : (typeof s.pose === 'string' ? POSES[s.pose] : s.pose) || POSES.tayo;
-    if (typeof pose === 'function') pose = pose(t);
+    const pose = poseOf(s);
     // 'harap' front, 'pahilis' three-quarter front, 'gilid' side (facing its right), 'pahilisLikod' three-quarter back,
-    // 'likod' back. The two diagonals take the front or the back drawing, narrowed and turned toward the card's right
-    const view = s.view;
-    // for the check (window.suri): what is drawn; alpha < .5 is unseen; likod: a back view (also a three-quarter back,
-    // 'pahilisLikod'), whose face checks are skipped
+    // 'likod' back. The two diagonals take the front or the back drawing, narrowed and turned toward the card's right.
+    // With papunta set, the automatic pick's view and flip (once harap(camera) has picked)
+    const auto = s.papunta != null && pinili;
+    const view = auto ? pinili.view : s.view, flip = auto ? pinili.flip : s.flip;
+    P.anyo = { view, flip: flip || 1 };
+    // for the check (window.suri): what is drawn (with papunta, the picked view); alpha < .5 is unseen; likod: a back
+    // view (also a three-quarter back, 'pahilisLikod'), whose face checks are skipped
     P.pose = pose; P.view = view; P.alpha = s.alpha ?? 1; P.likod = view === 'likod' || view === 'pahilisLikod';
     const side = view === 'gilid', diag = view === 'pahilis' || view === 'pahilisLikod', back = view === 'likod' || view === 'pahilisLikod';
     const psi = PSI[view] ?? 0;                    // the view's angle from the walk: 0 harap, PI/2 gilid, PI likod
@@ -265,7 +290,7 @@ export function tao(look = {}) {
     P.ilawPunto = null;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, CW, CH);
     c.save();
-    c.translate(CW / 2, FOOT); c.scale(PXH * (s.flip || 1), PXH);
+    c.translate(CW / 2, FOOT); c.scale(PXH * (flip || 1), PXH);
     if (s.alpha != null) c.globalAlpha = s.alpha;
     const seat = pose.upo ? .2 : 0;                // a seated body drops by about a thigh
     c.translate(0, (pose.bob || 0) + (s.bob || 0) + seat);
@@ -725,7 +750,7 @@ export function tao(look = {}) {
     }
     // text that reads the right way round in a mirrored diagonal (flip -1); in every other view drawn as it always was
     function sulatTuwid(txt, x, y, stroke) {
-      if (diag && (s.flip || 1) < 0) { c.save(); c.translate(x, y); c.scale(-1, 1); if (stroke) c.strokeText(txt, 0, 0); c.fillText(txt, 0, 0); c.restore(); return; }
+      if (diag && (flip || 1) < 0) { c.save(); c.translate(x, y); c.scale(-1, 1); if (stroke) c.strokeText(txt, 0, 0); c.fillText(txt, 0, 0); c.restore(); return; }
       if (stroke) c.strokeText(txt, x, y);
       c.fillText(txt, x, y);
     }
@@ -1561,10 +1586,16 @@ export function tao(look = {}) {
   // set: pose (a name in POSES, a pose object or a function of t), view ('harap' | 'pahilis' | 'gilid' | 'pahilisLikod'
   // | 'likod'; a pose's views, when it has them, lists the ones it draws well in), flip (1 faces its right, -1 its left),
   // mukha (face), hawak (a prop in the right hand), hawakKaliwa (the left), hawakAng (turns the new long props), alpha,
-  // lean, bob, t (for blinks and waves)
-  P.set = (o = {}) => { state = { ...state, ...o, mukha: o.mukha ?? state.mukha }; draw(); return P; };
-  // where a point in body units lands in the card's local space (for props that follow a hand)
-  P.punto = (x, y) => new THREE.Vector3(x * L.taas * (state.flip || 1), -y * L.taas, 0);
+  // lean, bob, t (for blinks and waves), papunta (the heading in the root's parent space, 0 = +Z, PI/2 = +X: turns on
+  // the automatic view, which harap(camera) picks from the heading and the camera among the pose's views; a view in the
+  // same call wins, and a view alone or papunta: null turns it off). P.anyo is the { view, flip } of the last drawing
+  P.set = (o = {}) => {
+    state = { ...state, ...o, mukha: o.mukha ?? state.mukha };
+    if (o.view !== undefined) state.papunta = null;
+    draw(); return P;
+  };
+  // where a point in body units lands in the card's local space (for props that follow a hand), in the drawn flip
+  P.punto = (x, y) => new THREE.Vector3(x * L.taas * P.anyo.flip, -y * L.taas, 0);
   // seated ('upo', 'sakay'), the hips are this many metres above root: root.y = seat height - upoTaas
   P.upoTaas = (Math.abs(HIP) - .2) * L.taas;
   // the leg's length in metres, hip to foot (lakadSa fits the stride to it)
