@@ -81,6 +81,8 @@ function bituin(c, x, y, r, fill) {
 // arms/legs: { L: [a1, a2], R: [a1, a2] }: a1 from straight down at the shoulder or hip (front view: outward is
 // positive; side view: forward is positive), a2 the bend at the elbow or knee. An arm may be { ik: [x, y] } instead,
 // a point in body units for the hand (ikGilid: another point for the side view). A pose may be a function of t.
+// Marks only the check before the render reads (main.js window.suri): sakay (riding), higa (lying), lipad (flying) skip
+// its floating and sinking checks; yakap (hugging) its two-people-inside-each-other check. Add them to a pose of your own.
 export const POSES = {
   tayo: { arms: { L: [.13, -.1], R: [.13, -.1] }, legs: { L: [.05, 0], R: [.05, 0] } },
   baywang: { arms: { L: [.95, -2.15], R: [.95, -2.15] }, legs: { L: [.09, 0], R: [.09, 0] } },        // hands on hips
@@ -95,13 +97,13 @@ export const POSES = {
   hawakUlo: { arms: { L: { ik: [-.17, -.9] }, R: { ik: [.17, -.9] } }, legs: { L: [.1, 0], R: [.1, 0] } },      // hands on head
   kaway: t => ({ arms: { L: [.13, -.1], R: [2.55, .25 + Math.sin(t * 11) * .35] }, legs: { L: [.06, 0], R: [.06, 0] } }),
   upo: { arms: { L: [.25, -.5], R: [.25, -.5] }, legs: { L: [1.45, -1.45], R: [1.45, -1.45] }, upo: true }, // sitting
-  sakay: { arms: { L: [1.15, -.25], R: [1.15, -.25] }, legs: { L: [1.2, -1.1], R: [1.25, -1.15] }, upo: true }, // riding (side view)
+  sakay: { arms: { L: [1.15, -.25], R: [1.15, -.25] }, legs: { L: [1.2, -1.1], R: [1.25, -1.15] }, upo: true, sakay: true }, // riding (side view)
   // the Ifugao flood reel
   iyak: { arms: { L: { ik: [-.15, -.76], bend: -1 }, R: { ik: [.15, -.76] } }, legs: { L: [.05, 0], R: [.05, 0] } },     // hands at the face, crying
   tanaw: { arms: { L: [.13, -.1], R: { ik: [.17, -.93] } }, legs: { L: [.08, 0], R: [.08, 0] } },                       // shading the eyes
   tiyan: { arms: { L: { ik: [-.04, -.43] }, R: { ik: [.05, -.46] } }, legs: { L: [.05, 0], R: [.05, 0] } },              // hands on the belly
   lamig: { arms: { L: { ik: [.1, -.56] }, R: { ik: [-.1, -.6] } }, legs: { L: [.03, 0], R: [.03, 0] } },                 // hugging himself, cold
-  yakap: { arms: { L: [1.25, -.9], R: [1.35, -.75] }, legs: { L: [.1, 0], R: [-.05, 0] } },                              // hugging (side view)
+  yakap: { arms: { L: [1.25, -.9], R: [1.35, -.75] }, legs: { L: [.1, 0], R: [-.05, 0] }, yakap: true },                 // hugging (side view)
   luhod: { arms: { L: [.3, -.4], R: [.3, -.4] }, legs: { L: [.9, -2.2], R: [.9, -2.2] }, bob: .17 },                    // kneeling (side view)
   // the Efren reel (ang-ganti-ng-batang): clapping
   palakpak: t => { const a = Math.abs(Math.sin(t * 9)); return { arms: { L: { ik: [.012 - .075 * a, -.6] }, R: { ik: [-.012 + .075 * a, -.6] } }, legs: { L: [.06, 0], R: [.06, 0] } }; },
@@ -237,6 +239,9 @@ export function tao(look = {}) {
 
   let state = { pose: L.pose || 'tayo', mukha: L.mukha || {}, view: 'harap', flip: 1, t: 0, hawak: L.hawak, anino: L.anino, matangAnino: L.matangAnino, kulayAnino: L.kulayAnino, kulayMata: L.kulayMata };
   const P = { root, card, canvas, look: L, taas: L.taas, maxTilt: .75, kamay: { L: new THREE.Vector3(), R: new THREE.Vector3() }, ilawPunto: null };
+  // the check before the render (main.js window.suri) finds people by this mark; not enumerable, so a clone's
+  // JSON copy of userData skips it (P holds root: a circle)
+  Object.defineProperty(root.userData, 'tao', { value: P, enumerable: false, configurable: true });
   // a point drawn on the canvas (in the current transform) as a point in the card's local space
   const toCard = (x, y) => { const m = c.getTransform(); const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f; return new THREE.Vector3((px - CW / 2) * L.taas / PXH, -(py - FOOT) * L.taas / PXH, 0); };
 
@@ -256,6 +261,7 @@ export function tao(look = {}) {
     let pose = typeof s.pose === 'function' ? s.pose(t) : (typeof s.pose === 'string' ? POSES[s.pose] : s.pose) || POSES.tayo;
     if (typeof pose === 'function') pose = pose(t);
     const view = s.view;                         // 'harap' front, 'gilid' side (facing its right), 'likod' back
+    P.pose = pose; P.view = view; P.alpha = s.alpha ?? 1;   // for the check (window.suri): what is drawn; alpha < .5 is unseen
     const side = view === 'gilid', back = view === 'likod';
     const turn = side ? 1 : clamp(s.mukha?.lingon ?? 0, -1, 1);
     P.ilawPunto = null;
