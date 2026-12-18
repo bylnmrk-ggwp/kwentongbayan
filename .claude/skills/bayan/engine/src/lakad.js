@@ -250,8 +250,9 @@ const umbok = k => (4 * k * (1 - k)) ** 2;   // 0 at k 0 and 1, flat there, 1 at
 // a sit move at k (0 standing, tayo; 1 seated, upo), to pass as a pose; standing up is the same move backward,
 // upoTayo(1 - k). Its legs are front-to-back swings (lakad: true). In the side view the thigh swings forward and the
 // shin stays near upright, tipped forward a little mid-move; until k .7 the leg is as tall as the front view draws it
-// (upoHarap), so one root height (upoY) keeps the feet on the floor in every view, and after it the thigh folds on to
-// the seated angle. The body leans forward about the hips, most at k .5, and the arms reach forward (tauhan.js draws
+// (upoHarap), so on a chair-height seat one root height (upoY) keeps the feet on the floor in every view while they
+// carry the weight. After it the thigh folds on to the seated angle, and the side view's foot rises above the front
+// view's (upoY follows the lower one: on a low seat the side view's foot leaves the floor a little early). The body leans forward about the hips, most at k .5, and the arms reach forward (tauhan.js draws
 // the lean at the hips, not the legs). istilo: a walk style's own lean adds to the lean (tired, old: more), and pasan
 // keeps its load. The legs do not depend on it, so upoY needs no style
 export function upoTayo(k, { istilo = 'karaniwan' } = {}) {
@@ -279,7 +280,8 @@ export function upoTayo(k, { istilo = 'karaniwan' } = {}) {
 // the root's y for a sit move at k (upoTayo) by a person with legs binti metres long (P.binti), from the floor sahig
 // onto a seat whose top is at upuan, its hips upoTaas over the root when seated (P.upoTaas). The higher of:
 // - the feet on the floor: the card lowers the body .2 u of its height (the seat drop) and the bent leg lifts the foot
-//   toward the hip; the drawn foot (the side view's; the front view's is as low while on the feet) stays on sahig;
+//   toward the hip; the lower of the two drawn feet stays on sahig: the side view's, and the front, back and diagonal
+//   views' (upoHarap's spread and short thigh). They agree until k .7; after it the front view's is the lower;
 // - the hips on the seat: they do not go below upuan.
 // A seat too low for the seated legs (their feet would end under the floor) is reached by sinking over the last half
 // of the move; a seat above the standing hips (a child on a grown-up's chair) by climbing over the first half. k 0
@@ -291,13 +293,18 @@ export function upoY(binti, k, sahig, upuan, upoTaas, sukat = {}) {
   k = Math.min(1, Math.max(0, +k || 0));
   if (k === 0) return sahig;
   if (k === 1) return upuan - upoTaas;
-  // the drawn foot below the root (metres, + down; up to a constant): the seat drop, then the leg turned by hilig
-  const paa = q => {
-    const p = upoTayo(q), [a1, a2] = p.legs.L, sh = binti - hita;
+  // how far the lower drawn foot is below where it stands at k 0 (metres, + down): the seat drop, then each view's leg
+  // turned by hilig (the front view's foot moves sideways too, which tilts it under a millimetre: left out)
+  const sh = binti - hita;
+  const gilid = q => {
+    const [a1, a2] = upoTayo(q).legs.L;
     const f = hita * Math.sin(a1) + sh * Math.sin(a1 + a2), y = hita * Math.cos(a1) + sh * Math.cos(a1 + a2);
-    return .2 * p.upo * taas + f * Math.sin(hilig) + y * Math.cos(hilig);
+    return f * Math.sin(hilig) + y * Math.cos(hilig);
   };
-  const p0 = paa(0), saSahig = q => sahig + paa(q) - p0;           // the root with the feet on the floor
+  const harap = q => { const [buka, bahagi] = upoHarap(q); return Math.cos(buka) * (hita * bahagi + sh) * Math.cos(hilig); };
+  const g0 = gilid(0), h0 = harap(0);
+  const paa = q => .2 * q * taas + Math.max(gilid(q) - g0, harap(q) - h0);
+  const saSahig = q => sahig + paa(q);                             // the root with the feet on the floor
   const saUpuan = q => upuan - upoTaas - .2 * (1 - q) * taas;     // the root with the hips on the seat
   const lubog = Math.max(0, saSahig(1) - saUpuan(1));             // how far a low seat is below the seated feet
   const akyat = Math.max(0, saUpuan(0) - sahig);                  // how far a high seat is above the standing hips

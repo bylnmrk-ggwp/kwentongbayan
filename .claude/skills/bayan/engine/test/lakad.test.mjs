@@ -430,6 +430,14 @@ const paaSaCard = (k, { binti, taas, hita, HIP, hilig = 0 }) => {
   const y = HIP * taas + hita * Math.cos(a1) + (binti - hita) * Math.cos(a1 + a2);
   return .2 * p.upo * taas + f * Math.sin(hilig) + y * Math.cos(hilig);
 };
+// the front, back and diagonal views' drawn foot, the same way: the knees apart and the thigh coming toward us
+// (upoHarap; limbPts with the thigh's share of hita and the shin at the same angle)
+const paaSaHarap = (k, { binti, taas, hita, HIP, hilig = 0 }) => {
+  const [buka, bahagi] = upoHarap(k);
+  return .2 * k * taas + (HIP * taas + Math.cos(buka) * (hita * bahagi + binti - hita)) * Math.cos(hilig);
+};
+// how far the root rises at k for the lower of the two drawn feet to stay where it stood at k 0
+const baba = (k, m) => Math.max(paaSaCard(k, m) - paaSaCard(0, m), paaSaHarap(k, m) - paaSaHarap(0, m));
 const ADULT = { binti: BINTI, taas: BINTI / .35, hita: BINTI * .18 / .35, HIP: -.355 };
 const UPOTAAS = (.355 - .2) * BINTI / .35;
 test('upoY: on the floor at k 0, on the seat at k 1, continuous', () => {
@@ -448,16 +456,24 @@ test('upoY: on the floor at k 0, on the seat at k 1, continuous', () => {
   }
 });
 test('upoY: the feet stay on the floor until the hips are on the seat, then the hips stay on it', () => {
+  // a child (thigh .16, shin .155 of 1.1 m), an old person (stooped .05), a bean (the thigh .03 shorter)
   const KID = { binti: .315 * 1.1, taas: 1.1, hita: .16 * 1.1, HIP: -.33 }, OLD = { ...ADULT, hilig: .05 };
-  for (const [who, m, sukat] of [['adult', ADULT, undefined], ['kid', KID, KID], ['old', OLD, { hilig: .05 }]]) {
+  const BEAN = { binti: .32 * 1.62, taas: 1.62, hita: .15 * 1.62, HIP: -.355 };
+  // seats a person of that size sits down on (below the standing hips: an adult's .575 m, a child's .363 m), down to
+  // the lowest each seated drawing's feet still clear the floor on
+  const SEATS = { adult: [[0, .39], [0, .42], [0, .47], [.16, .55]], kid: [[0, .3], [.16, .44]], old: [[0, .42], [0, .47], [.16, .55]], bean: [[0, .42], [0, .47]] };
+  for (const [who, m, sukat] of [['adult', ADULT, undefined], ['kid', KID, KID], ['old', OLD, { hilig: .05 }], ['bean', BEAN, BEAN]]) {
     const upoTaas = (-m.HIP - .2) * m.taas;
-    // seats a person of that size sits down on (below the standing hips: an adult's .575 m, a child's .363 m)
-    for (const [sahig, upuan] of who === 'kid' ? [[0, .3], [.16, .44]] : [[0, .47], [.16, .55]]) {
+    for (const [sahig, upuan] of SEATS[who]) {
       let onSeat = false, contact = null;
       for (const k of KS) {
         const y = upoY(m.binti, k, sahig, upuan, upoTaas, sukat), u = upoTayo(k).upo;
-        const foot = y - (paaSaCard(k, m) - paaSaCard(0, m)), hip = y + (-m.HIP - .2 * u) * m.taas;
-        assert.ok(foot > sahig - 1e-9, `${who} ${upuan} k ${k}: the foot ${(sahig - foot) * 100} cm into the floor`);
+        // the side view's foot and the front, back and diagonal views' foot; the lower of them carries the weight
+        const gilid = y - (paaSaCard(k, m) - paaSaCard(0, m)), harap = y - (paaSaHarap(k, m) - paaSaHarap(0, m));
+        const foot = Math.min(gilid, harap), hip = y + (-m.HIP - .2 * u) * m.taas;
+        near(foot, y - baba(k, m), 1e-12, `${who} ${upuan} k ${k}`);
+        for (const [view, f] of [['side', gilid], ['front', harap]])
+          assert.ok(f > sahig - 1e-9, `${who} ${upuan} k ${k}: the ${view} view's foot ${(sahig - f) * 100} cm into the floor`);
         assert.ok(hip > upuan - 1e-9, `${who} ${upuan} k ${k}: the hips ${(upuan - hip) * 100} cm into the seat`);
         if (!onSeat && hip - upuan < 1e-9) { onSeat = true; contact = k; }
         if (!onSeat) near(foot, sahig, 1e-9, `${who} ${upuan} k ${k}: the feet on the floor`);
@@ -471,7 +487,7 @@ test('upoY: the feet stay on the floor until the hips are on the seat, then the 
 test('upoY: a seat too low for the seated legs is reached by sinking over the last half only', () => {
   // the seated legs need the hips about .33 m over the floor (an adult of 1.62 m); a .25 m stool is too low
   const lo = k => upoY(BINTI, k, 0, .25, UPOTAAS);
-  for (const k of KS.filter(k => k <= .5)) near(lo(k), paaSaCard(k, ADULT) - paaSaCard(0, ADULT), 1e-9, `k ${k}`);
+  for (const k of KS.filter(k => k <= .5)) near(lo(k), baba(k, ADULT), 1e-9, `k ${k}`);
   assert.equal(lo(1), .25 - UPOTAAS);
 });
 test('upoY: a seat above the standing hips (a child on a chair) is climbed onto over the first half', () => {
