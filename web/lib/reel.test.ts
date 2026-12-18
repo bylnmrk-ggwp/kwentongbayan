@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, type Step } from './reel.ts';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, LENGTH_CHIPS, lengthChip, type Step } from './reel.ts';
 import { parseOwnScript } from './script.ts';
 
 test('estimateSeconds reads at 2.75 words a second in English and 3.3 in Tagalog (the worker tables), 2.9 at the slowest', () => {
@@ -329,6 +329,26 @@ test('the owner can type the minutes: 30 s or more in half minutes, with no long
   assert.equal(lengthMinutes('600s'), 10);
   assert.equal(lengthMinutes('short'), null, 'a choice from the list is not typed minutes');
   assert.equal(lengthMinutes('60s'), null);
+});
+
+test('the Haba chips are 30–45 s (first, the default), 1, 1½, 2 and 3 minutes and Iba, each a length the PC takes', () => {
+  assert.deepEqual(LENGTH_CHIPS.map(c => c.label), ['30–45 s', '1 min', '1½ min', '2 min', '3 min', 'Iba']);
+  assert.deepEqual(LENGTH_CHIPS.map(c => c.value), ['short', '60s', '90s', '120s', '180s', 'iba']);
+  for (const c of LENGTH_CHIPS.slice(0, -1)) assert.equal(parseLength(c.value), c.value, `${c.label} posts a length`);
+  assert.equal(makingMinutes('120s') > makingMinutes('90s') && makingMinutes('180s') > makingMinutes('120s'), true);
+});
+
+test('lengthChip picks the chip a length was posted with, so a failed submit shows the same chip again', () => {
+  for (const c of LENGTH_CHIPS.slice(0, -1)) assert.deepEqual(lengthChip(c.value), { chip: c.value, minutes: '' }, c.label);
+  assert.deepEqual(lengthChip('150s'), { chip: 'iba', minutes: '2.5' }, 'typed minutes open Iba with them');
+  assert.deepEqual(lengthChip('30s'), { chip: 'iba', minutes: '0.5' });
+  assert.deepEqual(lengthChip('600s'), { chip: 'iba', minutes: '10' });
+  assert.deepEqual(lengthChip('999990s'), { chip: 'iba', minutes: '16666.5' });
+  // 2 typed in Iba posts 120s, which is the 2 min chip: the same length, shown as the chip.
+  assert.deepEqual(lengthChip(minutesLength(2)!), { chip: '120s', minutes: '' });
+  // Nothing posted (the chips step aside for an own script), a value no chip or typed minutes has, or the old 2-3
+  // minutes no chip offers: the default.
+  for (const other of [undefined, null, '', 'long', 'custom', '45s', 'iba']) assert.deepEqual(lengthChip(other), { chip: 'short', minutes: '' }, String(other));
 });
 
 test('typed minutes get their own seconds, lines and making time; the list keeps its own', () => {

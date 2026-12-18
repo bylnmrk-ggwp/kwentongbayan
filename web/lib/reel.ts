@@ -107,6 +107,28 @@ export const lengthMinutes = (value: string): number | null => {
   const s = preset(value) ? null : typedSeconds(value);
   return s === null ? null : s / 60;
 };
+// The Haba chips on the form (components/LengthField.tsx), in order: 30–45 s first, the page's best length and the
+// default, then 1, 1½, 2 and 3 minutes (2 and 3 are typed minutes, '120s' and '180s'), and Iba, which opens a box for
+// any other half minute. The old '~2–3 minuto' choice ('long') has no chip; reels made with it keep it.
+export const OTHER_LENGTH = 'iba';
+export type LengthChip = Length | typeof OTHER_LENGTH;
+export const LENGTH_CHIPS: { value: LengthChip; label: string }[] = [
+  { value: 'short', label: '30–45 s' },
+  { value: '60s', label: '1 min' },
+  { value: '90s', label: '1½ min' },
+  { value: '120s', label: '2 min' },
+  { value: '180s', label: '3 min' },
+  { value: OTHER_LENGTH, label: 'Iba' },
+];
+// The chip a posted length picks, and the minutes Iba holds: a chip's own value, or minutes typed in Iba (2.5 opens
+// Iba with 2.5; 2 typed is '120s', the 2 min chip). Anything else, such as nothing posted because the chips stepped
+// aside for an own script, picks the default.
+export function lengthChip(value: string | null | undefined): { chip: LengthChip; minutes: string } {
+  const chip = LENGTH_CHIPS.find(c => c.value === value && c.value !== OTHER_LENGTH);
+  if (chip) return { chip: chip.value, minutes: '' };
+  const minutes = value ? lengthMinutes(value) : null;
+  return minutes === null ? { chip: 'short', minutes: '' } : { chip: OTHER_LENGTH, minutes: String(minutes) };
+}
 export const lengthOf = (value: Length | null | undefined): LengthSpec => {
   const s = value ? typedSeconds(value) : null;
   return (value && preset(value)) ?? (s !== null ? typedLength(s) : LENGTHS[0]);

@@ -51,7 +51,7 @@ html:has(dialog:modal) { overflow: hidden; }
 @utility btn-danger { @apply btn border border-banig text-[#f0a49b] hover:bg-banig hover:text-cream; }
 @utility card { @apply rounded-2xl border border-white/10 bg-dusk p-5; }
 @utility field {
-  @apply w-full rounded-xl border border-white/10 bg-black/60 px-3.5 py-2.5 text-base text-cream placeholder:text-cream/35
+  @apply w-full rounded-xl border border-white/10 bg-black/60 px-3.5 py-2.5 text-base text-cream placeholder:text-cream/45
     focus:border-white/30 focus:ring-2 focus:ring-white/30 focus:outline-none touch:min-h-11;
 }
 @utility label { @apply mb-1 block text-sm font-medium text-cream/80; }
