@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   limbPts, lakad, takbo, walkLimb, ISTILO, PSI, hakbangHaba, paaHarap, VIEWS, piliView, daanSa, lakadSa, bobSagad,
-  WALK_KALIM, upoTayo, upoY, upoHarap,
+  WALK_KALIM, upoTayo, upoY, upoHarap, higaAnyo, higaTanaw, higaBinti,
 } from '../src/lakad.js';
 
 // oracle: the old tauhan.js bodies
@@ -496,4 +496,73 @@ test('upoY: a seat above the standing hips (a child on a chair) is climbed onto 
   for (let i = 1; i <= 1000; i++) assert.ok(Math.abs(y(i / 1000) - y((i - 1) / 1000)) < .003, `k ${i / 1000}`);
   // from k .5 on, the hips are on the seat
   for (const k of KS.filter(k => k >= .5)) near(y(k), .47 - upoTaas - .2 * (1 - k) * 1.1, 1e-9, `k ${k}`);
+});
+
+// ---- lying down (Task 7B) ----
+// a camera at ground angle deg from the head's heading ulo, r metres out on the ground, up metres above the body
+const saKam = (ulo, deg, r = 3) => { const a = ulo + deg * Math.PI / 180; return [r * Math.sin(a), r * Math.cos(a)]; };
+const taasSa = (deg, r = 3) => r * Math.tan(deg * Math.PI / 180);   // the height that puts the camera at deg elevation
+test('higaAnyo: from beside the body and low, profile; along the body or from high above, flat', () => {
+  for (const ulo of [0, Math.PI / 2, Math.PI, -2.3]) {
+    // beside (90 deg either side), low and a little up
+    for (const deg of [90, -90, 60, -120]) for (const up of [0, .5, taasSa(40)])
+      assert.equal(higaAnyo(ulo, saKam(ulo, deg), up), 'profile', `ulo ${ulo} ${deg} deg, ${up} m up`);
+    // along the body, at the head end or the foot end
+    for (const deg of [10, -10, 170, -170, 0, 180]) assert.equal(higaAnyo(ulo, saKam(ulo, deg), .3), 'flat', `ulo ${ulo} ${deg} deg`);
+    // high above, even from beside
+    for (const deg of [90, -90, 45]) assert.equal(higaAnyo(ulo, saKam(ulo, deg), taasSa(70)), 'flat', `ulo ${ulo} ${deg} deg at 70 deg up`);
+  }
+});
+test('higaAnyo: the limits, 55 deg up and 30 deg off the body\'s axis', () => {
+  assert.equal(higaAnyo(0, saKam(0, 90), taasSa(54)), 'profile');
+  assert.equal(higaAnyo(0, saKam(0, 90), taasSa(56)), 'flat');
+  for (const [deg, anyo] of [[29, 'flat'], [31, 'profile'], [151, 'flat'], [149, 'profile'], [-29, 'flat'], [-151, 'flat'], [-149, 'profile']])
+    assert.equal(higaAnyo(0, saKam(0, deg), .2), anyo, `${deg} deg`);
+});
+test('higaAnyo: the angle wraps at +-180 deg', () => {
+  const D = Math.PI / 180;
+  // the head toward 179 deg, the camera at -179 deg (2 deg away across the wrap): along the body
+  assert.equal(higaAnyo(179 * D, saKam(0, -179), .2), 'flat');
+  // the head toward -170 deg, the camera at 170 deg (20 deg away), and at 175 deg the camera at -95 deg (90 deg away)
+  assert.equal(higaAnyo(-170 * D, saKam(0, 170), .2), 'flat');
+  assert.equal(higaAnyo(175 * D, saKam(0, -95), .2), 'profile');
+  // a heading given past +-PI is the same heading
+  assert.equal(higaAnyo(3 * Math.PI, saKam(0, 5), .2), 'flat');
+  assert.equal(higaAnyo(3 * Math.PI, saKam(0, 95), .2), 'profile');
+});
+test('higaAnyo: right overhead (no ground direction) is flat; never a NaN pick', () => {
+  assert.equal(higaAnyo(1, [0, 0], 3), 'flat');
+  assert.equal(higaAnyo(1, [0, 0], 0), 'flat');
+  assert.equal(higaAnyo(NaN, [1, 0], .2), 'flat');
+});
+test('higaTanaw: the drawing for each form; on the side the body turns between them', () => {
+  for (const h of [.01, .3, .6, 1]) {
+    assert.equal(higaTanaw(h, 'tihaya', 'profile'), 'gilid', `tihaya profile ${h}`);
+    assert.equal(higaTanaw(h, 'tihaya', 'flat', true), 'harap', `tihaya flat ${h}`);
+    assert.equal(higaTanaw(h, 'tihaya', 'flat', false), 'likod', `tihaya flat, seen from behind ${h}`);
+    assert.equal(higaTanaw(h, undefined, 'profile'), 'gilid', 'panig: tihaya is the default');
+  }
+  // tagilid, seen from beside: sitting up seen from the side, then turning onto the side toward the camera
+  assert.deepEqual([.05, .25, .3, .5, .7, .75, .9, 1].map(h => higaTanaw(h, 'tagilid', 'profile')),
+    ['gilid', 'gilid', 'pahilis', 'pahilis', 'pahilis', 'harap', 'harap', 'harap']);
+  // seen from above or along the body: sitting up seen from the front (or the back), lying on the side seen side-on
+  assert.deepEqual([.05, .3, .5, .7, .75, 1].map(h => higaTanaw(h, 'tagilid', 'flat', true)), ['harap', 'pahilis', 'pahilis', 'pahilis', 'gilid', 'gilid']);
+  assert.deepEqual([.05, .3, .5, .75, 1].map(h => higaTanaw(h, 'tagilid', 'flat', false)), ['likod', 'pahilisLikod', 'pahilisLikod', 'gilid', 'gilid']);
+  assert.throws(() => higaTanaw(.5, 'dapa', 'profile'), /panig/);
+});
+test('higaBinti: the side view\'s legs stay along the bed while the body rolls back by higa x 90 deg', () => {
+  for (let i = 0; i <= 100; i++) {
+    const h = i / 100, [a1, a2] = higaBinti(h, 'tihaya');
+    near(a1, (1 - h) * Math.PI / 2, 1e-12, `tihaya a1 at ${h}`); assert.equal(a2, 0);
+    // turned with the body (h x 90 deg back), the thigh lies flat: 90 deg from straight down
+    near(a1 + h * Math.PI / 2, Math.PI / 2, 1e-12, `the thigh along the bed at ${h}`);
+    // on the side the knees bend, up to .4 rad lying; the shin stays along the bed too
+    const [b1, b2] = higaBinti(h, 'tagilid');
+    near(b2, -.4 * h, 1e-12, `tagilid knee at ${h}`); near(b1 + b2, a1, 1e-12, `tagilid shin at ${h}`);
+  }
+  assert.deepEqual(higaBinti(0, 'tagilid'), higaBinti(0, 'tihaya'));
+  near(higaBinti(1, 'tagilid')[0], .4, 1e-12, 'lying on the side, the thigh .4 forward'); near(higaBinti(1, 'tagilid')[1], -.4, 1e-12, 'the knee bent .4');
+  // out of range or not a number: held at the ends
+  assert.deepEqual(higaBinti(-1, 'tihaya'), higaBinti(0, 'tihaya')); assert.deepEqual(higaBinti(2, 'tihaya'), higaBinti(1, 'tihaya'));
+  assert.deepEqual(higaBinti(NaN, 'tihaya'), higaBinti(0, 'tihaya'));
 });

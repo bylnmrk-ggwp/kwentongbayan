@@ -310,3 +310,40 @@ export function upoY(binti, k, sahig, upuan, upoTaas, sukat = {}) {
   const akyat = Math.max(0, saUpuan(0) - sahig);                  // how far a high seat is above the standing hips
   return Math.max(saSahig(k) - lubog * smooth((k - .5) / .5), saUpuan(k) - akyat * (1 - smooth(k / .5)));
 }
+
+// ---- lying down ----
+
+// A lying person (tauhan.js set({ higa, panig, ulo })) is drawn one of two ways, picked from the camera:
+// - 'profile': seen from beside the body, the drawing rolled back about the hips in a card standing on the body's axis;
+// - 'flat': seen from high above (over HIGA_TAAS) or along the body (within HIGA_GUHIT of its axis, either end), the card
+//   laid face up, as banyo.js's higa().
+// ulo: the head's heading on the ground (as papunta: 0 = +Z, PI/2 = +X); saKamera [dx, dz]: the camera minus the person on
+// the ground; taasKamera: how far the camera is above the body (metres). Right overhead (no ground direction) is flat.
+export const HIGA_TAAS = 55 * Math.PI / 180, HIGA_GUHIT = 30 * Math.PI / 180;
+export function higaAnyo(ulo, saKamera, taasKamera = 0) {
+  const [dx, dz] = saKamera, layo = Math.hypot(dx, dz);
+  if (!(layo > 1e-9) || !Number.isFinite(ulo) || Math.atan2(taasKamera, layo) > HIGA_TAAS) return 'flat';
+  const a = Math.abs(wrap(Math.atan2(dx, dz) - ulo));
+  return Math.min(a, Math.PI - a) < HIGA_GUHIT ? 'flat' : 'profile';
+}
+
+// the view a lying person is drawn in at higa h. On the back (tihaya, the default): the side view in profile, the front
+// in flat (harapNgTao false: the camera sees the body from behind, the back view). On the side (tagilid) the body turns
+// as it lies: in profile from the side view (sitting up, seen from beside) through pahilis to the front (lying on the
+// side, facing the camera); in flat from the front (or the back) through the three-quarter view to the side view
+export function higaTanaw(h, panig = 'tihaya', anyo = 'profile', harapNgTao = true) {
+  if (panig !== 'tihaya' && panig !== 'tagilid') throw new Error(`higa: unknown panig '${panig}' (tihaya, tagilid)`);
+  if (panig === 'tihaya') return anyo === 'profile' ? 'gilid' : harapNgTao ? 'harap' : 'likod';
+  const gilid = anyo === 'profile' ? 1 - h : h;   // how side-on the drawing is
+  return gilid >= .75 ? 'gilid' : gilid > .25 ? (harapNgTao ? 'pahilis' : 'pahilisLikod') : harapNgTao ? 'harap' : 'likod';
+}
+
+// the side view's legs of a person lying at higa h (0 sitting up, 1 flat): the body rolls back h x 90 deg about the
+// hips, so the legs swing forward (1 - h) x 90 deg against it and stay along the bed. On the side (tagilid) the knees
+// bend, TAGILID_TUHOD lying, the thigh forward and the shin along the bed
+export const TAGILID_TUHOD = .4;
+export function higaBinti(h, panig = 'tihaya') {
+  h = Math.min(1, Math.max(0, +h || 0));
+  const a1 = (1 - h) * Math.PI / 2, b = panig === 'tagilid' ? TAGILID_TUHOD * h : 0;
+  return b ? [a1 + b, -b] : [a1, 0];
+}
