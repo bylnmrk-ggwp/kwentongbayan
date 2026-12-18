@@ -103,7 +103,7 @@ the face sits at `FACE_Y[size]` and the card's lean toward a camera above is all
 | `anggulo` | The camera (angle on the ground from the heading) | The walker's view |
 |---|---|---|
 | `salubong` | ahead on the path, about eye level (el .04), aimed at the face: they walk at the camera, which backs away | `harap` |
-| `sunod` | behind and a little above (el .14); its `lampas` of 2 m: the aim point sits 2 m past the face along the same line (about chest height), so the walker keeps room ahead | `likod` |
+| `sunod` | behind and a little above (el .14); its `lampas` of 2 m: the aim point sits 2 m past the face along the same line (about chest height) | `likod` |
 | `pahilis` | the front diagonal, 45° (el .06) | `pahilis` |
 | `gilid` | the side truck, 90° (el .05) | `gilid` |
 | `paa` | 54°, the camera .25 m off the ground: the feet step past low, in frame at ms (feet at about y 1130) | `pahilis` |

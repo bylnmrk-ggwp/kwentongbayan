@@ -27,7 +27,7 @@ it.
 
 ## Paths
 
-- `$ROOT` = `C:/Users/user1/Desktop/TEST`, the main folder. It stays on `main`.
+- `$ROOT` = the main checkout (on `main`).
 - `$WT` = `$ROOT/.claude/worktrees/lakad`, a git worktree on branch `feat/lakad-bawat-direksyon`. All code changes
   happen here. The worker makes reels from `$ROOT`'s engine and ff-merges `origin/main` into `$ROOT`, so `$ROOT` must
   not hold half-done engine code or sit on a feature branch.
@@ -99,9 +99,8 @@ it.
   ```
   The body says these came from the Santa reel.
 - [ ] **Step 2:** Run `gh pr checks <n>` until every check is SUCCESS.
-  - Create `~/.claude/.pr-merge-ok` and `~/.claude/.pr-merge-ok-review` in a Bash call of their own.
-  - Then run `gh pr merge <n> --merge && git switch main && git pull --ff-only origin main && git branch -d feat/santa-props && git push origin --delete feat/santa-props`.
-  - Tell the owner the markers were used.
+  - The controller merges the PR.
+  - Then run `git switch main && git pull --ff-only origin main && git branch -d feat/santa-props`.
 - [ ] **Step 3:** Create the worktree and the dependency link:
   - `git worktree add .claude/worktrees/lakad -b feat/lakad-bawat-direksyon origin/main`
   - Then a junction from `$ENG/node_modules` to `$KIT/node_modules`, made with `New-Item -ItemType Junction` as in
@@ -707,8 +706,8 @@ This task and Tasks 7B and 7C implement spec Part 2.
   - push `feat/lakad-bawat-direksyon`;
   - open PR 1, "feat(bayan): walking in every direction". The body says SKILL.md is unchanged until the owner
     approves the test reel.
-  - When the checks are SUCCESS, create the markers in a Bash call of their own, merge, run
-    `git pull --ff-only origin main` in `$ROOT`, and tell the owner the markers were used.
+  - When the checks are SUCCESS, the controller merges the PR; then run `git pull --ff-only origin main` in
+    `$ROOT`.
 - [ ] **Step 5:** Tell the owner, in Tagalog, where the video is. Wait for their OK.
 
 ### Task 10 (after the owner's OK): the rules, PR 2
