@@ -38,25 +38,58 @@ const whipK = u => { u = clamp(u); return u < .5 ? .5 * (2 * u) ** 4 : .5 + .5 *
 
 // ---------- subjects ----------
 // the centre of a card's head in the world; with `from` (a camera position) it follows the card's lean toward that camera
-// (a card leans back about its feet toward a camera above its middle, up to p.maxTilt), as main.js will turn it
-export function face(p, from, upo = false) {
+// (a card leans back about its feet toward a camera above its middle, up to p.maxTilt), as main.js will turn it.
+// upo: how seated, true (or 1) seated, a fraction part way down or up (lakad.js upoTayo's k; the card drops .2 x upo of
+// the height). o (kilos.js's at(t) gives all of these for a sequence): lean (rad, + forward) with papunta (the heading):
+// the body bent forward at the hips, as a sit move leans; higa (0..1) with ulo (the head's heading, as tauhan.js set()):
+// lying back about the hips, which sit on the surface (root.y = surface - upoTaas; upo, if given, is the pose under it:
+// by default seated). Without higa, a person tauhan.js last drew lying (P.pose.higa) is read as drawn
+export function face(p, from, upo, o = {}) {
   if (!p.root) return v3(p);
-  return faceAt(p, p.root.getWorldPosition(V()), from, upo);
+  return faceAt(p, p.root.getWorldPosition(V()), from, upo, o);
 }
 // face() for p standing at wp (their feet, a Vector3 it changes and returns), wherever the root is now
-function faceAt(p, wp, from, upo = false) {
-  const kid = p.look?.edad === 'bata';
-  const h = ((kid ? .804 : .836) - (upo ? .2 : 0)) * p.taas;
-  if (!from) return wp.add(V(0, h, 0));
-  const d = v3(from).sub(wp), hz = Math.hypot(d.x, d.z) || 1e-6;
-  const th = clamp(Math.atan2(d.y - p.taas * .5, hz), 0, p.maxTilt ?? .75);
-  return wp.add(V(-d.x / hz * h * Math.sin(th), h * Math.cos(th), -d.z / hz * h * Math.sin(th)));
+function faceAt(p, wp, from, upo, { higa, ulo, lean: yuko, papunta } = {}) {
+  const kid = p.look?.edad === 'bata', T = p.taas, H0 = kid ? .804 : .836;
+  const drawn = typeof p.pose?.higa === 'number' ? p.pose : null;
+  const hh = clamp(+(higa ?? drawn?.higa ?? 0) || 0);
+  const u = upo === true ? 1 : clamp(+upo || 0), u0 = hh > 0 && upo == null ? 1 : u;
+  const h = (H0 - .2 * u0) * T;
+  let lean = V(0, h, 0);
+  if (from) {
+    const d = v3(from).sub(wp), hz = Math.hypot(d.x, d.z) || 1e-6;
+    const th = clamp(Math.atan2(d.y - T * .5, hz), 0, p.maxTilt ?? .75);
+    lean = V(-d.x / hz * h * Math.sin(th), h * Math.cos(th), -d.z / hz * h * Math.sin(th));
+  }
+  const hips = (p.upoTaas ?? .155 * T) + .2 * (1 - u0) * T, L = h - hips;
+  // bent forward at the hips (tauhan.js draws a sit move's lean about them): the head goes forward and down
+  if (yuko && Number.isFinite(papunta)) lean.add(V(Math.sin(papunta) * L * Math.sin(yuko), -L * (1 - Math.cos(yuko)), Math.cos(papunta) * L * Math.sin(yuko)));
+  if (!(hh > 0)) return wp.add(lean);
+  // lying: the body turns back about the hips by higa x 90 deg, the head toward ulo, and rests on the surface (its
+  // centre about one head radius over it, as tauhan.js lies the big head on its back); the leans fade
+  const a = (ulo ?? drawn?.ulo ?? Math.PI), e = hh * Math.PI / 2, R = (1.004 - H0) * T;
+  const head = V(Math.sin(a) * L * Math.sin(e), hips + L * Math.cos(e) + R * Math.sin(e), Math.cos(a) * L * Math.sin(e));
+  return wp.add(head.addScaledVector(lean.sub(V(0, h, 0)), 1 - hh));
 }
 const items = who => [].concat(who).map(w => w?.p?.root ? w : w?.root ? { p: w } : { pt: w });
 // (exported for the debug output of main.js's check before the render, window.suri: where the older looks put the face)
-export const headOf = (it, from) => it.p ? face(it.p, from, it.upo) : v3(call(it.pt));
-// a point to focus on or aim at: a person (their face), { p, upo }, a Vector3, [x, y, z] or an Object3D
-export const point = x => x?.root ? face(x) : x?.p?.root ? face(x.p, null, x.upo) : v3(x);
+export const headOf = (it, from) => it.p ? face(it.p, from, it.upo, it) : v3(call(it.pt));
+// the head as a card draws it, for main.js's check: its centre on the card (ulo, card space: tauhan.js's P.gitnaUlo,
+// with the seat drop, a lean, a stoop and a lying head; without it the older looks' standing head, at P.uloCy or the
+// looks' height, lowered by .2 x upo of the height and by bob), its drawn radius Rl (from the standing head's height:
+// tauhan.js HY = -(1 - HR) - .004), and in the world its centre (gitna) and the point one radius from it along the
+// card's width (gilid): the two projected give the head's size on screen wherever on the card the head is drawn
+export function uloNgKard(P, upo = 0, bob = 0) {
+  const g = P.card.geometry; if (!g.boundingBox) g.computeBoundingBox();
+  const bb = g.boundingBox, T = P.taas;
+  const hl0 = P.uloCy != null ? bb.max.y - P.uloCy * (bb.max.y - bb.min.y) : (P.look?.edad === 'bata' ? .804 : .836) * T;
+  const Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / T)) * T;
+  const ulo = P.gitnaUlo ? P.gitnaUlo.clone() : V(0, hl0 - (.2 * upo + bob) * T, 0);
+  return { ulo, Rl, gitna: P.card.localToWorld(ulo.clone()), gilid: P.card.localToWorld(ulo.clone().add(V(Rl, 0, 0))) };
+}
+// a point to focus on or aim at: a person (their face), { p, upo, higa, ulo, lean, papunta } (as frame({ p, ...s.at(t) })
+// for a kilos.js sequence s), a Vector3, [x, y, z] or an Object3D
+export const point = x => x?.root ? face(x) : x?.p?.root ? face(x.p, null, x.upo, x) : v3(x);
 
 // ---------- framing ----------
 // frame height in metres at the subject for a 1.6 m adult (scaled to the person: head sizes by the head, the rest by

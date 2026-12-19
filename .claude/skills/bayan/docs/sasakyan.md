@@ -91,6 +91,11 @@ Shared userData (where it applies):
 - Fog: `bayanStage`'s day fog (.012) washes out anything 60 m or more away. Pass `fog: .0015-.003` for jet and airport shots, and ~.006 for the small plane and helicopter.
 - In 9:16 a long vehicle needs distance: the bus fits at a 3/4 view (yaw ~.42). The jet fits whole from a fence ~120 m away at fov 44.
 - Headlights pointing into the lens flood the frame through bloom. Film a police car's flashing bar with `ilaw` off, from the front 3/4 off-axis.
+- Seen from every angle (`$ROOT/references/bayan-assets/sasakyan/ikot/`):
+  - At night a car's headlight (`ilaw: true`) blows a card nearby to white (a walker in `kalye/sunod-gabi`, `taas-gabi`): keep walkers out of the beam or leave `ilaw` off.
+  - The motor's and the tricycle's rear plates are partly covered by the fender. The tricycle's `upuanSidecar` anchor exists but is buried inside the sidecar's solid body box, so seat nobody in it.
+  - The kalesa has shafts and no horse (3 m of shafts reach the camera from the front): add a horse or film it from behind.
+  - The bus door is only on its +Z side (`az` 90 in the strip); the other side has none.
 - In `barangay()` the south houses start at z 4.3. Street cameras stay at |z| < 4.1, or the camera ends up inside a house or a post.
   - The parked motor at (store x + 4.4, -2.3) blocks north-lane cameras; move `B.anchors.motor`.
 - The aircraft lights are sprites (no ink outline). A strobe flashes twice every ~1.2 s, so a still may catch it off.
@@ -100,4 +105,5 @@ Shared userData (where it applies):
 - Aircraft: eroplano, eroplano-malapit, eroplano-lipad (gear up), maliitNaEroplano, maliitNaEroplano-ikot (prop blur), helikopter, helikopter-ikot (rotor blur), paliparan.
 - In context: ctx-kalye-takipsilim (car and van, dusk, headlights), ctx-pulis-gabi, ctx-bus-probinsya, ctx-bus-bintana (seated passenger through the window), ctx-kalesa-kalye, ctx-bangka-takipsilim, ctx-eroplano-lipad (take-off at dusk), ctx-helikopter-bayan.
 - Contact sheets: `_sheet.jpg` (1-24) and `_sheet2.jpg` (25-37).
+- Every vehicle from every angle: `$ROOT/references/bayan-assets/sasakyan/ikot/<name>.png` for kotse, suv, van, pickup, bus, trak, bisikleta, padyak, kalesa, motor and traysikel, with `_sheet.jpg`. Each is a 5×2 grid of 10 views of a camera orbiting it (az 0 front, then every 45° counter-clockwise at 1.5 m: the first 8 tiles; then a low view at .25 m and a high one at 50°). Code: `_lab/kamera/ikot_shots.js` (`ikot.sh`).
 - The code for every shot, as a usage example, is in `references/bayan-assets/_lab/sasakyan/src/shots.js`.

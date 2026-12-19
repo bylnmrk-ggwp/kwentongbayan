@@ -4,7 +4,7 @@
 Every move is a pure function of the shot's local `t` (a render can start mid-shot) and returns a **kuha**:
 `{ pos, look, fov, roll, up?, fp? (the subject: focus), focus?, ap? (aperture: dof on), maxblur?, ui? }`.
 `apply(c, kuha, { street: 4 })` puts it on the camera and returns `{ dof?, ui? }` for update: `return { ...K.apply(c, k, { street: 4 }), bloom: .6 }`.
-Subjects (`who`): a person from `tao()`, `{ p, upo: true }` for a seated one (a rider on a motorcycle too), a Vector3,
+Subjects (`who`): a person from `tao()`, `{ p, upo: true }` for a seated one (a rider on a motorcycle too), `{ p, ...s.at(t) }` for a person a `kilos.js` sequence `s` drives (sitting down, lying, getting up: `docs/tauhan.md`), a Vector3,
 `[x, y, z]`, an Object3D, or an array of them (a group).
 
 Images here: one strip per move (`<move>.png`, start → end, the caption names the move), `before-after.png` (top: the old
@@ -21,7 +21,9 @@ template, bottom: the new one, at the same 12 times), `_sheet.jpg` (all of them)
   the frame until all fit. Follows the card lean (3 passes). Returns a kuha plus `H` (frame height at the subject).
 - `SIZE = { ecu .8, cu 1.3, mcu 1.9, ms 2.6, fs 3.4, ws 7, ews 16 }` metres of frame height for a 1.6 m adult (ecu/cu/mcu
   scale with the head, a kid's is bigger; the rest with the height). `FACE_Y = { ecu .42, cu .4, mcu .37, ms .35, fs .3, ws .36, ews .4 }`.
-- `face(p, from?, upo?)` the head centre (adult .836 × taas, kid .804, seated −.2 × taas), leaned toward a camera at `from`.
+- `face(p, from?, upo?, o?)` the head centre (adult .836 × taas, kid .804, seated −.2 × taas), leaned toward a camera at `from`. `upo` is how seated, `true` (or 1) seated or a fraction part way down or up (`upoTayo`'s k): the head drops `.2 × upo` of the height. The 4th argument is an **object** `o`: `lean` (radians, + forward) with `papunta` (the heading): the body bent forward at the hips, as a sit move leans; `higa` (0..1) with `ulo` (the head's heading, as `tauhan.js` `set()`): lying back about the hips, which sit on the surface (`upo` is then the pose under it, seated by default). Without `higa`, a person `tauhan.js` last drew lying is read as drawn. (`faceAt(p, wp, from, upo, o)`, not exported, is the same for a person standing at `wp`; `lakadKuha` uses it.)
+  `headOf(it, from)` and `point(x)` read a `kilos.js` item as `{ p, ...s.at(t) }` (its `upo`, `higa`, `ulo`, `lean` and `papunta` are `o`), so `frame` (and the moves built on it), `screen` and `checkFaces` all follow a person through a whole sequence: `K.frame({ p, ...s.at(t) }, { size: 'ms' })` with the same `t` the person was set at.
+  `uloNgKard(P, upo = 0, bob = 0)` is the head as the card draws it (for main.js's check): `{ ulo, Rl, gitna, gilid }`, the head's centre on the card (`P.gitnaUlo`, which includes the seat drop, a lean, a stoop and a lying head; without it the standing head, lowered by `.2 × upo` and `bob`), its drawn radius, the centre in the world and the point one radius from it along the card's width: the two projected give the head's size on screen. A lying person's `headOf` is about 20–60 px off the drawn head at 720 px wide.
   `point(x)` any subject → a Vector3. `screen(c, p)` → `[x, y]` px. `CAP_TOP = 860` px: captions grow up to about here.
 - `checkFaces(c, who, tag)` after `apply`: warns once in the render log (`[page] [kamera] …`) when a face is under the
   captions, cut by the frame or behind the camera. Skip it mid-whip (`if (!k.ui)`): the pan takes faces out on purpose.
@@ -121,11 +123,14 @@ the face sits at `FACE_Y[size]` and the card's lean toward a camera above is all
 - Keep `taas` at ms or wider: at cu its camera is almost over the head and a quick walker crosses into `gilid`.
 - Cut before a walker reaches a gate or a door: the street guard lets go once the aim passes |z| 4.
 - The walker's root sits in the scene (`lakad.at` gives world points), not in a moved or turned group.
+- Seen from every angle (`kalye/`): the guard keeps only |z| < 4 and does not avoid parked vehicles or trees. Keep the camera's side of the street clear (the side `panig` puts it on), or it ends up inside a van, over a pickup bed or behind a trunk (`pahilis`, `gilid`, `paa`), and dark at night. At night a car's headlight also whites out a card in view (`sunod`, `taas`): see `docs/sasakyan.md`.
 
 Reference strips (start → end, 5 stills each): `$ROOT/references/bayan-assets/kamera/lakad_<anggulo>.png` for salubong, sunod,
 pahilis, gilid, paa and taas (also in `_sheet.jpg`). The shots are the last six in `_lab/kamera/demo_shots.js`
 (`lakad_<anggulo>`, 4 s each: a nanay walking +x along z .6); `sync_demo` in `lab.sh` copies `kamera.js`, `tauhan.js` and
 `lakad.js` in (`ENGINE=<engine dir> source lab.sh` to use a worktree's engine).
+
+Street strips with parked and passing vehicles and trees, day and night, start → middle → end: `$ROOT/references/bayan-assets/kalye/<anggulo>-<araw|gabi>.png` and `_sheet.jpg` in that folder (code: `_lab/kamera/ikot_shots.js`, six anggulo × two hours, different roles).
 
 The order in a shot's `update(t)`: walk, then the camera, then the view pick, then read what was drawn. `lakadSa` sets
 `papunta`, so the view comes from `root.userData.harap(camera)` (`docs/tauhan.md`); with the camera placed first it

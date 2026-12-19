@@ -114,19 +114,32 @@ export function hakbangHaba(istilo, k, binti) {
 export const VIEWS = ['harap', 'pahilis', 'gilid', 'pahilisLikod', 'likod'];
 // the views that mirror by side; harap and likod keep the flip they are given
 const SA_GILID = new Set(['pahilis', 'gilid', 'pahilisLikod']);
+const DIAGONAL = new Set(['pahilis', 'pahilisLikod']);
+// the views a seated person draws in (and a sit move once it has begun): no diagonal
+export const UPO_VIEWS = ['harap', 'gilid', 'likod'];
 const wrap = a => a - 2 * Math.PI * Math.ceil((a - Math.PI) / (2 * Math.PI)); // into (-PI, PI]
 const smooth = u => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v); };
 
 // papunta: the heading (0 = +Z, PI/2 = +X); saKamera [dx, dz]: the camera minus the person on the ground;
-// tingin [fx, fz]: the camera's look on the ground, used reversed when the camera is right overhead
-export function piliView(papunta, saKamera, { views = VIEWS, flip = 1, tingin = null } = {}) {
+// tingin [fx, fz]: the camera's look on the ground, used reversed when the camera is right overhead; pahilis (0..1, 1):
+// how far round a diagonal reaches, a share of its own +-22.5 deg (0: no diagonal), so a turn into a seat (which never
+// takes one) can narrow them away as it turns and ends without a snap; dulo (a heading, the seat's): narrowed only on
+// the side where the camera is off dulo, the other side whole, so the turn still passes through a diagonal on its way
+// (never harap straight to gilid) and ends out of it
+export function piliView(papunta, saKamera, { views = VIEWS, flip = 1, tingin = null, pahilis = 1, dulo = null } = {}) {
   let [dx, dz] = saKamera;
   const overhead = Math.hypot(dx, dz) < .05 && tingin && Math.hypot(tingin[0], tingin[1]) > 1e-9;
   if (overhead) [dx, dz] = [-tingin[0], -tingin[1]];
   const walangDireksyon = Math.hypot(dx, dz) < 1e-9;
   const a = walangDireksyon ? 0 : wrap(Math.atan2(dx, dz) - papunta), abs = Math.abs(a);
+  const af = dulo == null || walangDireksyon ? null : Math.abs(wrap(Math.atan2(dx, dz) - dulo));
+  const abot = v => {
+    const d = abs - PSI[v], kitid = af == null || (af < PSI[v] ? d <= 0 : d >= 0);
+    return Math.abs(d) < (kitid ? pahilis : 1) * Math.PI / 8;
+  };
+  const malapit = !(pahilis < 1) ? views : views.filter(v => !DIAGONAL.has(v) || abot(v));
   // the nearest allowed view; a tie goes to the later view, so exactly 22.5 deg is pahilis ('under 22.5' is harap)
-  const view = views.reduce((best, v) => (Math.abs(PSI[v] - abs) <= Math.abs(PSI[best] - abs) ? v : best));
+  const view = (malapit.length ? malapit : views).reduce((best, v) => (Math.abs(PSI[v] - abs) <= Math.abs(PSI[best] - abs) ? v : best));
   return { view, flip: walangDireksyon || !SA_GILID.has(view) ? flip : a < 0 ? 1 : -1 };
 }
 
@@ -232,4 +245,120 @@ export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, p
   p.set({ t, pose: now.pose, papunta: now.papunta });
   const at = time => { const { x, z, papunta } = kalagayan(time); return { x, z, papunta }; };
   return { tapos, layo, papunta: now.papunta, at, p };
+}
+
+// ---- sitting down and standing up ----
+
+// POSES.tayo's and POSES.upo's legs and arms (tauhan.js): a sit move starts and ends on them
+const TAYO_BINTI = [.05, 0], UPO_BINTI = [1.45, -1.45], TAYO_BRASO = [.13, -.1], UPO_BRASO = [.25, -.5];
+// the front and back views of a person at upo u (0 standing, 1 seated): the knees' spread, tayo's .05 to the seated .12,
+// and the thigh's share of its length as it comes toward us, all of it to .35. tauhan.js draws these; at u 1 they are
+// the seated drawing's own numbers
+export const upoHarap = u => [.05 * (1 - u) + .12 * u, 1 - .65 * u];
+const UPO_TIKLOP = .7;                 // from this k the side view's thigh folds on to the seated angle
+const UPO_HILIG = .3, UPO_TUHOD = .2;  // the lean at mid-move (rad); how far the shin tips forward then (rad)
+const UPO_ABOT = [.5, .2];             // the arms' reach forward at mid-move (upper arm, elbow; rad)
+const umbok = k => (4 * k * (1 - k)) ** 2;   // 0 at k 0 and 1, flat there, 1 at k .5
+
+// a sit move at k (0 standing, tayo; 1 seated, upo), to pass as a pose; standing up is the same move backward,
+// upoTayo(1 - k). Its legs are front-to-back swings (lakad: true). In the side view the thigh swings forward and the
+// shin stays near upright, tipped forward a little mid-move; until k .7 the leg is as tall as the front view draws it
+// (upoHarap), so on a chair-height seat one root height (upoY) keeps the feet on the floor in every view while they
+// carry the weight. After it the thigh folds on to the seated angle, and the side view's foot rises above the front
+// view's (upoY follows the lower one: on a low seat the side view's foot leaves the floor a little early). The body leans forward about the hips, most at k .5, and the arms reach forward (tauhan.js draws
+// the lean at the hips, not the legs). istilo: a walk style's own lean adds to the lean (tired, old: more), and pasan
+// keeps its load. The legs do not depend on it, so upoY needs no style. Once k > 0 its views are UPO_VIEWS (a seated
+// person never takes a diagonal: end the turn before it in one, as kilos.js does); at k 0 it stands as tayo, every view.
+// The caller eases k (kilos.js: zero speed at the ends; the side view's thigh rises like the square root of k near 0)
+export function upoTayo(k, { istilo = 'karaniwan' } = {}) {
+  const st = ISTILO[istilo];
+  if (!st) throw new Error(`upoTayo: unknown istilo '${istilo}'`);
+  k = Math.min(1, Math.max(0, +k || 0));
+  let leg = k === 0 ? TAYO_BINTI : k === 1 ? UPO_BINTI : null;
+  if (!leg) {
+    // the shin's angle from straight down: tayo's .05 to upright, tipped forward mid-move; the thigh's from the front
+    // view's leg height (cos(buka) times the shortened thigh and the shin), then folded on to the seated 1.45
+    const shin = .05 * (1 - k) + UPO_TUHOD * umbok(k), [buka, hita] = upoHarap(k);
+    const harap = Math.cos(buka) * (TH * hita + SH);
+    const tugma = Math.acos(Math.min(1, Math.max(-1, (harap - SH * Math.cos(shin)) / TH)));
+    const w = smooth((k - UPO_TIKLOP) / (1 - UPO_TIKLOP)), a1 = tugma * (1 - w) + UPO_BINTI[0] * w;
+    leg = [a1, shin - a1];
+  }
+  const b = umbok(k), braso = i => TAYO_BRASO[i] * (1 - k) + UPO_BRASO[i] * k + UPO_ABOT[i] * b;
+  return {
+    legs: { L: [...leg], R: [...leg] },
+    arms: st.arms ? { L: kopya(st.arms.L), R: kopya(st.arms.R) } : { L: [braso(0), braso(1)], R: [braso(0), braso(1)] },
+    lean: (UPO_HILIG + st.lean) * b, upo: k, lakad: true, istilo, ...(k > 0 ? { views: [...UPO_VIEWS] } : {}),
+  };
+}
+
+// the root's y for a sit move at k (upoTayo) by a person with legs binti metres long (P.binti), from the floor sahig
+// onto a seat whose top is at upuan, its hips upoTaas over the root when seated (P.upoTaas). The higher of:
+// - the feet on the floor: the card lowers the body .2 u of its height (the seat drop) and the bent leg lifts the foot
+//   toward the hip; the lower of the two drawn feet stays on sahig: the side view's, and the front, back and diagonal
+//   views' (upoHarap's spread and short thigh). They agree until k .7; after it the front view's is the lower;
+// - the hips on the seat: they do not go below upuan.
+// A seat too low for the seated legs (their feet would end under the floor) is reached by sinking over the last half
+// of the move; a seat above the standing hips (a child on a grown-up's chair) by climbing over the first half. k 0
+// gives sahig, k 1 upuan - upoTaas, and it is continuous.
+// sukat: the person's measures, as lakadSa reads them: taas (P.taas), hita (P.hita), hilig (P.hilig, an old person's
+// stoop, which turns the legs too); without them an adult's
+export function upoY(binti, k, sahig, upuan, upoTaas, sukat = {}) {
+  const { taas = binti / (TH + SH), hita = binti * TH / (TH + SH), hilig = 0 } = sukat;
+  k = Math.min(1, Math.max(0, +k || 0));
+  if (k === 0) return sahig;
+  if (k === 1) return upuan - upoTaas;
+  // how far the lower drawn foot is below where it stands at k 0 (metres, + down): the seat drop, then each view's leg
+  // turned by hilig (the front view's foot moves sideways too, which tilts it under a millimetre: left out)
+  const sh = binti - hita;
+  const gilid = q => {
+    const [a1, a2] = upoTayo(q).legs.L;
+    const f = hita * Math.sin(a1) + sh * Math.sin(a1 + a2), y = hita * Math.cos(a1) + sh * Math.cos(a1 + a2);
+    return f * Math.sin(hilig) + y * Math.cos(hilig);
+  };
+  const harap = q => { const [buka, bahagi] = upoHarap(q); return Math.cos(buka) * (hita * bahagi + sh) * Math.cos(hilig); };
+  const g0 = gilid(0), h0 = harap(0);
+  const paa = q => .2 * q * taas + Math.max(gilid(q) - g0, harap(q) - h0);
+  const saSahig = q => sahig + paa(q);                             // the root with the feet on the floor
+  const saUpuan = q => upuan - upoTaas - .2 * (1 - q) * taas;     // the root with the hips on the seat
+  const lubog = Math.max(0, saSahig(1) - saUpuan(1));             // how far a low seat is below the seated feet
+  const akyat = Math.max(0, saUpuan(0) - sahig);                  // how far a high seat is above the standing hips
+  return Math.max(saSahig(k) - lubog * smooth((k - .5) / .5), saUpuan(k) - akyat * (1 - smooth(k / .5)));
+}
+
+// ---- lying down ----
+
+// A lying person (tauhan.js set({ higa, panig, ulo })) is drawn one of two ways, picked from the camera:
+// - 'profile': seen from beside the body, the drawing rolled back about the hips in a card standing on the body's axis;
+// - 'flat': seen from high above (over HIGA_TAAS) or along the body (within HIGA_GUHIT of its axis, either end), the card
+//   laid face up, as banyo.js's higa().
+// ulo: the head's heading on the ground (as papunta: 0 = +Z, PI/2 = +X); saKamera [dx, dz]: the camera minus the person on
+// the ground; taasKamera: how far the camera is above the body (metres). Right overhead (no ground direction) is flat.
+export const HIGA_TAAS = 55 * Math.PI / 180, HIGA_GUHIT = 30 * Math.PI / 180;
+export function higaAnyo(ulo, saKamera, taasKamera = 0) {
+  const [dx, dz] = saKamera, layo = Math.hypot(dx, dz);
+  if (!(layo > 1e-9) || !Number.isFinite(ulo) || Math.atan2(taasKamera, layo) > HIGA_TAAS) return 'flat';
+  const a = Math.abs(wrap(Math.atan2(dx, dz) - ulo));
+  return Math.min(a, Math.PI - a) < HIGA_GUHIT ? 'flat' : 'profile';
+}
+
+// the view a lying person is drawn in at higa h. On the back (tihaya, the default): the side view in profile, the front
+// in flat (harapNgTao false: the camera sees the body from behind, the back view). On the side (tagilid) the body turns
+// as it lies: in profile from the side view (sitting up, seen from beside) through pahilis to the front (lying on the
+// side, facing the camera); in flat from the front (or the back) through the three-quarter view to the side view
+export function higaTanaw(h, panig = 'tihaya', anyo = 'profile', harapNgTao = true) {
+  if (panig !== 'tihaya' && panig !== 'tagilid') throw new Error(`higa: unknown panig '${panig}' (tihaya, tagilid)`);
+  if (panig === 'tihaya') return anyo === 'profile' ? 'gilid' : harapNgTao ? 'harap' : 'likod';
+  const gilid = anyo === 'profile' ? 1 - h : h;   // how side-on the drawing is
+  return gilid >= .75 ? 'gilid' : gilid > .25 ? (harapNgTao ? 'pahilis' : 'pahilisLikod') : harapNgTao ? 'harap' : 'likod';
+}
+
+// the side view's legs of a person lying at higa h (0 sitting up, 1 flat): the body rolls back h x 90 deg about the
+// hips, so the legs swing forward (1 - h) x 90 deg against it and stay along the bed. On the side (tagilid) the knees
+// bend, TAGILID_TUHOD lying, the thigh forward and the shin along the bed
+export const TAGILID_TUHOD = .4;
+export function higaBinti(h, panig = 'tihaya') {
+  h = Math.min(1, Math.max(0, +h || 0));
+  const a1 = (1 - h) * Math.PI / 2, b = panig === 'tagilid' ? TAGILID_TUHOD * h : 0;
+  return b ? [a1 + b, -b] : [a1, 0];
 }
