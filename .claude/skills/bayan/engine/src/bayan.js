@@ -855,7 +855,7 @@ export function kama(o = {}) {
   G.add(box(1.42, .16, 1.9, mat('kutson', () => std(0xf0ece2, { roughness: .95 })), 0, .43, .02, { rounded: .05 }));
   G.add(box(1.42, .05, 1.2, mat('kumot-' + (o.kulay ?? 'x'), () => std(0xffffff, { map: T.tela(o.kulay ?? '#7fa7d9', 'bulaklak'), roughness: .95 })), 0, .53, .35, { rounded: .02 }));
   for (const x of [-.35, .35]) G.add(box(.55, .14, .35, mat('unan', () => std(0xfaf8f2, { roughness: .95 })), x, .58, -.7, { rounded: .06 }));
-  G.userData.higaan = V(0, .52, 0);
+  G.userData.higaan = V(0, .52, 0); G.userData.lapad = 1.5; G.userData.unan = .12;   // kilos.js saKama
   return G;
 }
 // a corner shelf with a small saint figure and two candles (lit: true for flames)

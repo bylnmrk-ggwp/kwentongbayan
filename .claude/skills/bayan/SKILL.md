@@ -49,7 +49,7 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
    - Someone who sits, stands, lies down or gets up uses `umupo`, `tumayo`, `humiga` or `bumangon`, never a pose snap.
    - A shot that takes a person over from a sequence with its own `set()` passes `higa: 0, hihiga: false` too.
    - In bed for the whole shot: `humiga` with a `simula` early enough that its `tapos` comes before the shot (5 s or more before it, with no `daan`: the whole sequence is about 4.1 s on a papag).
-   - Lying on a raised bed (`papag`, `kama`) uses `humiga` and `bumangon`: a `kama` needs `lapad: 1.5`, `ospitalSilid`'s bed `lapad: 1`. A sleeper on a `banig` on the floor is set by hand (the recipe: `docs/tauhan.md`, "Known limits").
+   - Lying on a raised bed (`papag`, `kama`) uses `humiga` and `bumangon`: pass `kama: bed` (the bed group: its width, pillow, `higaan` and heading come from it; `ospitalSilid`'s bed is `room.userData.kama`). A sleeper on a `banig` on the floor is set by hand (the recipe: `docs/tauhan.md`, "Known limits").
    - Known: from the turn onto a bed until the hips have moved in (and back out when getting up), a camera at either end of the bed sees the shins hang through it. Film that part from beside the bed, or cut past it.
 
    Show every line literally: what a line names (the prop, the face, the place) is on screen when its word is said. Each doubter's quoted line gets a quick shot of that person talking or a speech bubble (`bula`). A line spoken in a character's voice (its `voice` in `audio/lines.json` is not the narrator's) shows that character talking, matched to the voice: a `lola` line is an old woman, a `batang-lalaki` line a boy.
@@ -201,7 +201,7 @@ whose green line is `userData.beat(t, bpm, spike)`, a stool `userData.upuanBata`
 stopping, a red X: pass `ulo1`/`ulo2` head drawers from siwang's `ulo`) and `uiKalendaryo` (a month page, a day ringed).
 - A stopped world: people stopped in time get a fixed `t` and `mukha.kurap: 0`; return `{ sat: .66, tint: [.95, .99, 1.06] }`
   from `update` to drain and cool the picture while the world is stopped.
-- Someone in the hospital bed lies down and gets up with `humiga` and `bumangon` and `lapad: 1` (step 5); frame the
+- Someone in the hospital bed lies down and gets up with `humiga` and `bumangon` with `kama: room.userData.kama` (step 5); frame the
   face with `K.frame({ p, ...s.at(t) })` (`docs/kamera.md`).
 - A card standing behind a window leans back toward the camera too and its head slips behind the dark backing: set
   `p.maxTilt = 0` for people at windows.

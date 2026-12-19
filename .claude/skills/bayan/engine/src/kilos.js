@@ -220,6 +220,21 @@ function kamaNg(p, { higaan, ulo, usog, lapad = 1.2 }) {
     dakoNg: pt => Math.sign(nx * (pt[0] - hips[0]) + nz * (pt[1] - hips[1])) || 1,
   };
 }
+// a bed read by duck typing (no three.js here): where it lies in the world (userData.higaan through its matrix), the head's
+// heading (its local -z), its width as drawn (userData.lapad times how far its x is scaled), the pillow's height, and
+// whether it is a floor mat (banig: sahig)
+export function saKama(bed) {
+  bed.updateWorldMatrix(true, false);
+  const e = bed.matrixWorld.elements, u = bed.userData, h = u.higaan.clone();
+  bed.localToWorld(h);
+  return { higaan: [h.x, h.y, h.z], ulo: Math.atan2(-e[8], -e[10]), lapad: u.lapad * Math.hypot(e[0], e[1], e[2]), unan: u.unan, sahig: u.sahig === true };
+}
+// kama: bed fills in what the call left out (explicit higaan, ulo, lapad, unan win); a call without it is as before
+function saKamaO(o) {
+  if (!o.kama) return o;
+  const K = saKama(o.kama);
+  return { ...o, higaan: o.higaan ?? K.higaan, ulo: o.ulo ?? K.ulo, lapad: o.lapad ?? K.lapad, unan: o.unan ?? K.unan };
+}
 const PANIG = ['tihaya', 'tagilid'];
 function higaOpts(o, sino) {
   punto(o.higaan, sino, 'higaan'); anggulo(o.ulo, sino, 'ulo');
@@ -290,8 +305,10 @@ export function tumayo(p, t, o = {}) {
 // root sits .05 m past its side, the seat and legs drawn in front of it), usog (how far the hips lie toward the foot end
 // from higaan, - toward the head; by default the head's centre lies .74 m from higaan, on an engine bed's pillow, its top
 // no further than .95 m), dako (1 or -1: which side to sit on, 1 the bed's own +x; by default the side daan ends on,
-// else 1)
+// else 1), kama (a bed group: its userData.higaan, heading, width and pillow fill in higaan, ulo, lapad, unan, which
+// still win when given; engine beds carry them, see saKama)
 export function humiga(p, t, o = {}) {
+  o = saKamaO(o);
   const { daan, higaan, ulo, simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
   suriin(p, 'humiga', istilo);
   const { panig, unan } = higaOpts(o, 'humiga'), b = bilisNg(bilis), K = kamaNg(p, o);
@@ -310,6 +327,7 @@ export function humiga(p, t, o = {}) {
 // as tumayo, or 'upo' stay seated on the edge.
 // The side: dako, or the one daan starts on, else 1. Options as humiga's
 export function bumangon(p, t, o = {}) {
+  o = saKamaO(o);
   const { higaan, ulo, daan, wakas = 'tayo', simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
   suriin(p, 'bumangon', istilo);
   if (wakas !== 'tayo' && wakas !== 'upo') throw new Error(`bumangon: unknown wakas '${wakas}' ('tayo', 'upo')`);
