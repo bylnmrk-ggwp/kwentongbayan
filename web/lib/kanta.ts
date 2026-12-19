@@ -1,5 +1,6 @@
-// The song a Drama's owner picks (the Kanta field). It is only a name: the PC makes the Drama's own music in that song's
-// feel (worker feelLine), and nothing of the song itself is ever put in the video (copyright).
+// The song a Drama's owner picks (the Kanta field). It is only a name: the post kit and the reel page tell the owner which
+// song to add in the Facebook or TikTok app, and nothing of the song is ever put in the video (a Drama with a song has no
+// music of its own under it; one without has the channel's own, lib/reel.ts newReel).
 
 export const KANTA_MAX = 150;
 export const DEFAULT_KANTA = 'Ako Ang Bagyo — SHEAN';
@@ -46,3 +47,10 @@ export function kantaResults(json: unknown): Song[] {
 // A YouTube search for the picked song, to hear it before posting (opened in a new tab; nothing is downloaded).
 export const youtubeUrl = (kanta: string) =>
   `https://www.youtube.com/results?${new URLSearchParams({ search_query: kanta.replace(/\s+—\s+/g, ' ').trim() })}`;
+
+// How to add the picked song in the app when posting: the only way the real song is heard on the reel without copyright
+// trouble (the app's music is licensed). Shown under the song on the reel page.
+export const APP_STEPS = [
+  { app: 'Facebook', steps: 'I-upload ang reel, i-tap ang Audio (♪), hanapin ang kanta at piliin ang chorus. Hinaan ang kanta sa 15–20% para malinaw ang boses.' },
+  { app: 'TikTok', steps: 'I-upload ang reel, i-tap ang Add sound at hanapin ang kanta. Sa Volume: Original sound 100, ang kanta mga 20.' },
+] as const;

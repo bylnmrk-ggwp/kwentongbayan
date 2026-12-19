@@ -95,7 +95,7 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
 
   return (
     <div className="relative">
-      <label htmlFor={id} className="label">Kanta <span className="font-normal text-cream/60">(opsyonal: ang musika ng video ay gagawing kahawig nito)</span></label>
+      <label htmlFor={id} className="label">Kanta <span className="font-normal text-cream/60">(opsyonal: hanapin, tapos idagdag sa app pagpo-post)</span></label>
       <div className="relative">
         <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 grid w-11 place-items-center text-cream/50">
           {status === 'loading' ? <LoaderCircle className="size-5 animate-spin text-gold" /> : <Search className="size-5" />}
@@ -138,9 +138,8 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
         </a>
       )}
       <p id={`${id}-hint`} className="mt-1.5 text-xs text-cream/60">
-        Gagawa ang PC ng musikang kahawig ng kantang ito (parehong lungkot, bilis at mga instrumento) at nasa loob na ito ng
-        video. Hindi ang mismong kanta: mamu-mute o mabo-block ng Facebook ang reel kapag may totoong kanta. Kung blangko:
-        musika ayon sa kwento.
+        Hindi ilalagay sa loob ng video ang kanta (para hindi ma-copyright): nasa page ng reel ito, may Copy, at idadagdag mo sa
+        Facebook o TikTok app pagpo-post; walang ibang musika ang video. Kung blangko: may sariling background music ang video.
       </p>
     </div>
   );

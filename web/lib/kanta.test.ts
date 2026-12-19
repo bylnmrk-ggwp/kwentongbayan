@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_KANTA, KANTA_LINK, KANTA_MAX, kantaLabel, kantaResults, kantaSearchUrl, parseKanta, youtubeUrl } from './kanta.ts';
+import { DEFAULT_KANTA, KANTA_LINK, KANTA_MAX, kantaLabel, kantaResults, kantaSearchUrl, parseKanta, youtubeUrl, APP_STEPS } from './kanta.ts';
 
 test('parseKanta trims and collapses spaces, and none is null', () => {
   assert.deepEqual(parseKanta('  Ako   ang bagyo — SHEAN '), { kanta: 'Ako ang bagyo — SHEAN' });
@@ -51,4 +51,15 @@ test('youtubeUrl opens a YouTube search for the song, to hear it (nothing is dow
   assert.equal(url.origin + url.pathname, 'https://www.youtube.com/results');
   assert.equal(url.searchParams.get('search_query'), 'Ako Ang Bagyo SHEAN', 'the dash is left out');
   assert.equal(new URL(youtubeUrl('a & b?')).searchParams.get('search_query'), 'a & b?');
+});
+
+test('APP_STEPS tell how to add the real song in the Facebook and TikTok apps, under the voice', () => {
+  assert.deepEqual(APP_STEPS.map(s => s.app), ['Facebook', 'TikTok']);
+  const [fb, tt] = APP_STEPS.map(s => s.steps);
+  assert.match(fb, /Audio/);
+  assert.match(fb, /chorus/);
+  assert.match(fb, /15–20%/);
+  assert.match(tt, /Add sound/);
+  assert.match(tt, /Volume/);
+  assert.match(tt, /Original sound 100/);
 });

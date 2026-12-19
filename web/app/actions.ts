@@ -147,7 +147,7 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
   redirect(`/reels/${id}`);
 }
 
-// Puts a new reel in line for the PC (lib/reel.ts queuedReel: no background music unless it is a Drama, and an owner's
+// Puts a new reel in line for the PC (lib/reel.ts queuedReel: no background music but a songless Drama's, and an owner's
 // script marked as theirs). Episode 1 of a story told in episodes is named by its own id, so that id is made here.
 async function queueReel(supabase: Awaited<ReturnType<typeof createClient>>, r: Omit<QueueReel, 'id'>) {
   const id = crypto.randomUUID();
@@ -188,7 +188,7 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
 }
 
 // The next episode of a story told in episodes, made with the same style, language and voice, and like every new reel
-// with no background music unless it is a Drama (newReel), whatever the episode before had. Its length is
+// with no background music unless it is a Drama with no song (newReel), whatever the episode before had. Its length is
 // picked again (30-45 s unless the owner picks longer: on the page, minute-long episodes lost most viewers). The worker
 // writes its script from the scripts the owner approved for the episodes before it. Each number exists once per story
 // (a unique index), so a double tap makes one episode. A Drama's next episode gets the song picked for it (kanta), if any.

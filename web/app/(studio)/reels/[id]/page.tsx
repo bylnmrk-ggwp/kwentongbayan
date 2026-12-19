@@ -15,6 +15,7 @@ import { FolderPicker } from '@/components/Folders';
 import { FolderGlyph } from '@/components/FolderGlyph';
 import { ReelVideo, VideoDownload, VideoPlayer, type VideoSource } from '@/components/ReelVideo';
 import { PIECES_LIST, POST_KIT, THUMBNAIL, VIDEO, parsePieces, type Pieces } from '@/lib/pieces';
+import { APP_STEPS } from '@/lib/kanta';
 import Link from 'next/link';
 import { postedToday, postingPace, type ReelStat } from '@/lib/dashboard';
 import { shareCaption } from '@/lib/share';
@@ -100,13 +101,19 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         )}
         {headline(reel).prompt && !own && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
         {reel.kanta && (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-cream/70">
-            <Music aria-hidden="true" className="icon" />
-            {/* With music on, the video's music is made in the song's feel; a Drama from before, without music, has the
-                song added in the app. */}
-            <span>{reel.music ? 'Musika sa video, kahawig ng' : 'Kanta (idagdag sa app pagpo-post)'}: <span className="text-cream wrap-anywhere">{reel.kanta}</span></span>
-            {!reel.music && <CopyButton text={reel.kanta} />}
-          </p>
+          <div className="space-y-1 text-sm text-cream/70">
+            <p className="flex flex-wrap items-center gap-2">
+              <Music aria-hidden="true" className="icon" />
+              <span>Kanta (idagdag sa app pagpo-post): <span className="text-cream wrap-anywhere">{reel.kanta}</span></span>
+              <CopyButton text={reel.kanta} />
+            </p>
+            <details>
+              <summary className="cursor-pointer text-cream/60 hover:text-gold touch:min-h-11">Paano idagdag ang kanta</summary>
+              <ul className="mt-1 space-y-1 pl-1 text-xs">
+                {APP_STEPS.map(s => <li key={s.app}><span className="font-semibold text-cream">{s.app}:</span> {s.steps}</li>)}
+              </ul>
+            </details>
+          </div>
         )}
         {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center gap-1.5 text-sm text-cream/60 hover:text-gold touch:min-h-11"><FolderGlyph folder={folderList.find(f => f.id === inFolder.id)} /><span className="min-w-0 truncate">{inFolder.label}</span></Link>}
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
