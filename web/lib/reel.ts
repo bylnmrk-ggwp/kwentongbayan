@@ -199,8 +199,9 @@ export const canContinue = (r: Pick<Reel, 'series' | 'episode' | 'script' | 'sta
   !!r.series && !!r.episode && !!r.script && (['approved', 'rendering', 'done'] as Status[]).includes(r.status);
 
 // Folders the owner sorts reels into (supabase/migrations/20261211030000_reel_folders.sql and
-// 20261211040000_nested_folders.sql). A reel is in one folder or none, and a folder can sit inside another.
-export type Folder = { id: string; name: string; parent: string | null };
+// 20261211040000_nested_folders.sql). A reel is in one folder or none, and a folder can sit inside another. Its colour
+// and icon are the owner's pick (lib/folderStyle.ts, 20261219020000_folder_kulay.sql); null is the gold folder.
+export type Folder = { id: string; name: string; parent: string | null; kulay?: string | null; icon?: string | null };
 export const FOLDER_NAME_MAX = 60;
 
 // A folder name as it is saved: spaces tidied, 1 to 60 characters. null when it can't be one.

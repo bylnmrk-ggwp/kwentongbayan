@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { ChevronRight, Folder as FolderIcon, House, Laptop, Moon, Search, TriangleAlert, X } from 'lucide-react';
+import { ChevronRight, House, Laptop, Moon, Search, TriangleAlert, X } from 'lucide-react';
 import { folderOptions, folderPath, statusLabel, type Folder, type Reel } from '@/lib/reel';
 import type { StoredVideo } from '@/lib/storage';
 import { SEARCH_LIMIT, searchHref } from '@/lib/search';
 import { ThinProgress } from '@/components/RenderProgress';
 import { FolderCard, FolderPicker, NewFolderButton } from '@/components/Folders';
+import { FolderGlyph } from '@/components/FolderGlyph';
 import { ReelSearch } from '@/components/ReelSearch';
 
 export type ListedReel = Pick<Reel, 'id' | 'created_at' | 'topic' | 'title' | 'engine' | 'status' | 'post' | 'duration' |
@@ -47,7 +48,7 @@ export function ReelBrowser({ current, folders, reels, placed, thumbs, found }: 
 
       <ReelSearch q={found?.q ?? ''} folder={here} />
 
-      {found ? <SearchResults found={found} here={here} options={options} thumbs={thumbs} /> : (
+      {found ? <SearchResults found={found} here={here} options={options} folders={folders} thumbs={thumbs} /> : (
         <>
           {current && (
             <nav aria-label="Kinaroroonan">
@@ -57,7 +58,7 @@ export function ReelBrowser({ current, folders, reels, placed, thumbs, found }: 
                   <li key={f.id} className="flex min-w-0 items-center gap-1">
                     <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-cream/40" />
                     {i === path.length - 1
-                      ? <span aria-current="page" className={`${crumb} max-w-[14rem] bg-gold/15 font-semibold text-gold`}><FolderIcon aria-hidden="true" className="icon" /><span className="min-w-0 truncate">{f.name}</span></span>
+                      ? <span aria-current="page" className={`${crumb} max-w-[14rem] bg-gold/15 font-semibold text-gold`}><FolderGlyph folder={f} /><span className="min-w-0 truncate">{f.name}</span></span>
                       : <Link href={`/?folder=${f.id}`} className={`${crumb} max-w-[10rem] text-cream/70 hover:bg-white/10 hover:text-gold`}><span className="min-w-0 truncate">{f.name}</span></Link>}
                   </li>
                 ))}
@@ -90,8 +91,9 @@ export function ReelBrowser({ current, folders, reels, placed, thumbs, found }: 
 }
 
 // What a search found, or why it found nothing, with a way back to the list.
-function SearchResults({ found, here, options, thumbs }: {
-  found: Found; here: string | null; options: { id: string; label: string }[]; thumbs: Map<string, string | undefined>;
+function SearchResults({ found, here, options, folders, thumbs }: {
+  found: Found; here: string | null; options: { id: string; label: string }[]; folders: Folder[];
+  thumbs: Map<string, string | undefined>;
 }) {
   const back = searchHref('', here);
   const said = `“${found.q.trim()}”`;
@@ -124,16 +126,16 @@ function SearchResults({ found, here, options, thumbs }: {
         </p>
         <Link href={back} className="inline-flex items-center gap-1 text-sm text-gold hover:underline touch:min-h-11"><X aria-hidden="true" className="icon" />Burahin ang hinahanap</Link>
       </div>
-      <ReelCards reels={found.reels} options={options} thumbs={thumbs} label="Mga nahanap na reel" showFolder />
+      <ReelCards reels={found.reels} options={options} folders={folders} thumbs={thumbs} label="Mga nahanap na reel" showFolder />
     </div>
   );
 }
 
 // The reels as cards: one column on a phone, two on a wider screen. `showFolder` says which folder each is in, for
 // search results that come from every folder.
-function ReelCards({ reels, options, thumbs, label, showFolder = false }: {
-  reels: ListedReel[]; options: { id: string; label: string }[]; thumbs: Map<string, string | undefined>; label: string;
-  showFolder?: boolean;
+function ReelCards({ reels, options, folders = [], thumbs, label, showFolder = false }: {
+  reels: ListedReel[]; options: { id: string; label: string }[]; folders?: Folder[]; thumbs: Map<string, string | undefined>;
+  label: string; showFolder?: boolean;
 }) {
   return (
     <ul aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -164,7 +166,7 @@ function ReelCards({ reels, options, thumbs, label, showFolder = false }: {
               {showFolder && options.length > 0 && (
                 <p className="truncate text-xs text-cream/60">
                   {r.folder
-                    ? <><FolderIcon aria-hidden="true" className="icon mr-1" />{options.find(o => o.id === r.folder)?.label ?? 'Folder'}</>
+                    ? <><FolderGlyph folder={folders.find(f => f.id === r.folder)} className="icon mr-1" />{options.find(o => o.id === r.folder)?.label ?? 'Folder'}</>
                     : <><House aria-hidden="true" className="icon mr-1" />Lahat (walang folder)</>}
                 </p>
               )}

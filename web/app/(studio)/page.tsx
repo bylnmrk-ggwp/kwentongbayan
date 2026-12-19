@@ -25,7 +25,7 @@ async function Studio({ searchParams }: { searchParams: PageProps<'/'>['searchPa
   const params = await searchParams;
   // All folders, and which folder each reel is in, for the folder cards and their counts.
   const [{ data: folderRows }, { data: placedRows }] = await Promise.all([
-    supabase.from('folders').select('id,name,parent').order('name'),
+    supabase.from('folders').select('id,name,parent,kulay,icon').order('name'),
     supabase.from('reels').select('folder'),
   ]);
   const folders = (folderRows ?? []) as Folder[];
