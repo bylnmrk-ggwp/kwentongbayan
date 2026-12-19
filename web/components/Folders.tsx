@@ -118,9 +118,10 @@ function StyleCard({ folder, done }: { folder: Folder; done: () => void }) {
     if (!r?.error) done();
     return r;
   }, null);
-  const ring = 'peer-checked:border-cream peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold';
+  // The pick wears a ring outside it as well as a white border, so it shows on the white swatch too.
+  const ring = 'peer-checked:border-cream peer-checked:ring-2 peer-checked:ring-cream peer-checked:ring-offset-2 peer-checked:ring-offset-dusk peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold';
   const swatch = (value: string, label: string, color: string) => (
-    <label key={value || 'karaniwan'} title={label} className="cursor-pointer">
+    <label key={value || 'karaniwan'} title={label} className="relative cursor-pointer">
       <input type="radio" name="kulay" value={value} checked={kulay === value} onChange={() => setKulay(value)} className="peer sr-only" />
       <span aria-hidden="true" style={{ background: color }}
         className={`block size-9 rounded-full border-2 border-white/15 transition touch:size-11 ${ring}`} />
@@ -133,10 +134,10 @@ function StyleCard({ folder, done }: { folder: Folder; done: () => void }) {
         <FolderGlyph folder={{ kulay, icon }} className="size-8" />
         <span className="min-w-0 truncate font-semibold">{folder.name}</span>
       </p>
-      <fieldset>
+      <fieldset disabled={pending}>
         <legend className="label">Kulay</legend>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="cursor-pointer">
+          <label className="relative cursor-pointer">
             <input type="radio" name="kulay" value="" checked={kulay === ''} onChange={() => setKulay('')} className="peer sr-only" />
             <span className={`flex h-9 items-center gap-1.5 rounded-full border-2 border-white/15 px-3 text-sm transition touch:h-11 ${ring}`}>
               <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: folderLook({ icon }).color }} />Karaniwan
@@ -145,13 +146,13 @@ function StyleCard({ folder, done }: { folder: Folder; done: () => void }) {
           {FOLDER_KULAY.map(k => swatch(k.key, k.label, k.hex))}
         </div>
       </fieldset>
-      <fieldset>
+      <fieldset disabled={pending}>
         <legend className="label">Icon</legend>
         <div className="grid grid-cols-4 gap-2">
           {FOLDER_ICONS.map(i => {
             const value = i.key === 'folder' ? '' : i.key;
             return (
-              <label key={i.key} className="cursor-pointer">
+              <label key={i.key} className="relative cursor-pointer">
                 <input type="radio" name="icon" value={value} checked={icon === value} onChange={() => setIcon(value)} className="peer sr-only" />
                 <span className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border-2 border-white/10 bg-white/5 px-1 py-2 transition peer-checked:bg-white/10 ${ring}`}>
                   <FolderGlyph folder={{ kulay, icon: i.key }} className="size-6" />
