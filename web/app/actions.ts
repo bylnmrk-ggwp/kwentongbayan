@@ -2,7 +2,9 @@
 // Everything the website changes. Each call runs as the signed-in owner, so row-level security limits it to their reels.
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
+import { cookies, headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { LINK_EXPIRED, RECOVERY_COOKIE, passwordProblem } from '@/lib/auth';
 import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
 import { parseOwnScript, scriptTopic } from '@/lib/script';
 import { reelFiles } from '@/lib/pieces';
@@ -30,8 +32,8 @@ export async function signOut() {
 
 export async function changePassword(_: FormState, form: FormData): Promise<FormState> {
   const current = String(form.get('current') ?? ''), next = String(form.get('password') ?? '');
-  if (next.length < 12) return { error: 'The new password needs at least 12 characters.' };
-  if (next !== form.get('confirm')) return { error: 'The two new passwords are different.' };
+  const problem = passwordProblem(next, String(form.get('confirm') ?? ''));
+  if (problem) return { error: problem };
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const email = data?.claims.email;
@@ -41,6 +43,41 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
   const { error } = await supabase.auth.updateUser({ password: next });
   if (error) return { error: error.message };
   return { ok: 'Password changed.' };
+}
+
+// "Nakalimutan ang password?": Supabase emails a link to /auth/confirm, which signs this browser in and opens
+// /bagong-password. The address comes from the request (Next has already checked the Origin header against the host),
+// never from the form, and Supabase only links to an address on its Redirect URLs list (README).
+export async function requestPasswordReset(_: FormState, form: FormData): Promise<FormState> {
+  const email = text(form, 'email');
+  if (!email) return { error: 'Ilagay ang email mo.' };
+  const h = await headers();
+  const origin = h.get('origin') ?? `https://${h.get('host')}`;
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/confirm?next=/bagong-password` });
+  if (error?.status === 429) return { error: 'Masyadong madalas. Maghintay ng ilang minuto, saka subukan ulit.', values: { email } };
+  // The same answer whether or not the email has an account, so the form can't tell anyone the owner's email.
+  return { ok: 'Kung tama ang email, may darating na link sa inbox mo (tingnan din ang Spam). Buksan ito sa browser na ito.', values: { email } };
+}
+
+// The new password, from the email link only: like the current password in changePassword, the recovery cookie keeps
+// someone who finds the studio open on your phone from setting one.
+export async function setNewPassword(_: FormState, form: FormData): Promise<FormState> {
+  const store = await cookies();
+  const supabase = await createClient();
+  if (store.get(RECOVERY_COOKIE)?.value !== '1') {
+    // /login/nakalimutan is for signed-out browsers (proxy.ts), so this one signs out first, or the message's link would
+    // only bounce back to the studio.
+    await supabase.auth.signOut({ scope: 'local' });
+    return { error: LINK_EXPIRED };
+  }
+  const next = String(form.get('password') ?? '');
+  const problem = passwordProblem(next, String(form.get('confirm') ?? ''), 'tl');
+  if (problem) return { error: problem };
+  const { error } = await supabase.auth.updateUser({ password: next });
+  if (error) return { error: error.message };
+  store.delete(RECOVERY_COOKIE);
+  redirect('/');
 }
 
 // A new reel. With the owner's own script (the Script box), the PC makes the video from those lines as they are instead

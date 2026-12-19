@@ -21,6 +21,12 @@ Sign in with your email and password (change the password under **Account**). Th
 3. **Watch it being made**: the reel page shows each step (voice, animation, drawing the video, titles, logo and upload), a progress bar and about how long is left, and moves on by itself; the reels list shows a thin bar.
 4. **Download**: about 15 to 45 minutes later you get the video, the thumbnail, 3 titles, the caption and the hashtags, each with a copy button. The video carries the channel logo, see-through, at the top centre, so a copy re-uploaded by someone else still shows it is Kwentong Bayan's (`brand/kwentong-bayan-logo.png`; size and placement in `WATERMARK`, `worker/lib/media.mjs`).
 
+**Nakalimutan ang password?** The link under **Sign in** asks for your email and sends a link to it. The page says the same whether or not the email has an account, so nobody can use it to find yours. The link signs that browser in and opens **Bagong password**: type the new one twice (12 characters or more) within 15 minutes, and the studio opens. A link that is old, already used, or opened in another browser goes back to the form with *Hindi gumana o luma na ang link*. Only a browser that came from the email link can set a password there; a studio left open on your phone still needs the current password (under **Account**). It needs these settings in the Supabase dashboard, once:
+
+- **Authentication → URL Configuration:** Site URL `https://kwentongbayan.vercel.app`, and under Redirect URLs `https://kwentongbayan.vercel.app/**`. Supabase only sends links to addresses on that list.
+- **Optional, so the link works in any browser or app** (opened from the Gmail app, say): as Supabase sends it, it only works in the browser that asked for it. In **Authentication → Email Templates → Reset Password**, make the link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/bagong-password`.
+- Supabase's built-in email sender is rate-limited to a few emails an hour; asking again too soon says *Masyadong madalas*.
+
 **On your phone** (Android, Chrome):
 
 - **Abiso sa phone.** Tap **I-on ang abiso sa phone** (once, on the reel list or under **Account**) and allow notifications. Your phone then tells you when a script is ready to approve, when a video is done, and when a reel fails, even with the studio closed; tapping one opens the reel. **Subukan ang abiso** sends a test. Each phone or browser is turned on separately.
