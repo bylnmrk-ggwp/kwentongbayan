@@ -8,6 +8,7 @@ import { LINK_EXPIRED, authErrorLine, cameFromEmailLink, passwordProblem } from 
 import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
 import { parseOwnScript, scriptTopic } from '@/lib/script';
 import { parseKanta } from '@/lib/kanta';
+import { parseIcon, parseKulay } from '@/lib/folderStyle';
 import { reelFiles } from '@/lib/pieces';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
@@ -313,6 +314,19 @@ export async function renameFolder(id: string, _: FormState, form: FormData): Pr
   if (!data.length) return { error: 'This folder no longer exists. Reload the page.' };
   refresh();
   return { ok: 'Renamed.' };
+}
+
+// The folder's colour and icon, from the lists in lib/folderStyle.ts ('' is the default for either).
+export async function styleFolder(id: string, _: FormState, form: FormData): Promise<FormState> {
+  if (!UUID.test(String(id))) return { error: 'This folder no longer exists. Reload the page.' };
+  const kulay = parseKulay(text(form, 'kulay')), icon = parseIcon(text(form, 'icon'));
+  if (kulay === undefined || icon === undefined) return { error: 'Pumili ng kulay at icon mula sa listahan.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('folders').update({ kulay, icon }).eq('id', id).select('id');
+  if (error) return { error: error.message };
+  if (!data.length) return { error: 'This folder no longer exists. Reload the page.' };
+  refresh();
+  return { ok: 'Saved.' };
 }
 
 // What is inside moves up to the folder it was in (supabase/migrations/20261211040000_nested_folders.sql).

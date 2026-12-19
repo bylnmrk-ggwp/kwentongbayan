@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { CalendarDays, Download, Folder as FolderIcon, Music, PenLine, TriangleAlert } from 'lucide-react';
+import { CalendarDays, Download, Music, PenLine, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { ENGINES, LANGUAGES, URI, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
@@ -12,6 +12,7 @@ import { CopyButton } from '@/components/CopyButton';
 import { ActionButton } from '@/components/ActionButton';
 import { NextEpisode } from '@/components/NextEpisode';
 import { FolderPicker } from '@/components/Folders';
+import { FolderGlyph } from '@/components/FolderGlyph';
 import { ReelVideo, VideoDownload, VideoPlayer, type VideoSource } from '@/components/ReelVideo';
 import { PIECES_LIST, POST_KIT, THUMBNAIL, VIDEO, parsePieces, type Pieces } from '@/lib/pieces';
 import Link from 'next/link';
@@ -48,8 +49,9 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
     : { data: null };
   const episodes = (series ?? []) as Pick<Reel, 'id' | 'episode' | 'status'>[];
   const latest = episodes.every(e => (e.episode ?? 0) <= (reel.episode ?? 0));
-  const { data: folderRows } = await supabase.from('folders').select('id,name,parent').order('name');
-  const options = folderOptions((folderRows ?? []) as Folder[]);
+  const { data: folderRows } = await supabase.from('folders').select('id,name,parent,kulay,icon').order('name');
+  const folderList = (folderRows ?? []) as Folder[];
+  const options = folderOptions(folderList);
   const inFolder = options.find(o => o.id === reel.folder);
   const own = !!reel.own_script && Array.isArray(reel.script);
   // An owner's script is as long as its words take to read, whatever length the PC plans its time by.
@@ -104,7 +106,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
             <CopyButton text={reel.kanta} />
           </p>
         )}
-        {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center gap-1.5 text-sm text-cream/60 hover:text-gold touch:min-h-11"><FolderIcon aria-hidden="true" className="icon" /><span className="min-w-0 truncate">{inFolder.label}</span></Link>}
+        {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center gap-1.5 text-sm text-cream/60 hover:text-gold touch:min-h-11"><FolderGlyph folder={folderList.find(f => f.id === inFolder.id)} /><span className="min-w-0 truncate">{inFolder.label}</span></Link>}
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
 

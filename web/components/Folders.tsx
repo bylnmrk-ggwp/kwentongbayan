@@ -1,9 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
-import { EllipsisVertical, Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Trash2 } from 'lucide-react';
-import { createFolder, deleteFolder, moveReel, renameFolder, type FormState } from '@/app/actions';
+import { EllipsisVertical, FolderInput, FolderPlus, Palette, Pencil, Trash2 } from 'lucide-react';
+import { createFolder, deleteFolder, moveReel, renameFolder, styleFolder, type FormState } from '@/app/actions';
 import { FOLDER_NAME_MAX, type Folder } from '@/lib/reel';
+import { FOLDER_ICONS, FOLDER_KULAY, folderLook, parseIcon, parseKulay } from '@/lib/folderStyle';
+import { FolderGlyph } from '@/components/FolderGlyph';
 
 const errorText = 'text-sm text-[#f0a49b]';
 
@@ -33,28 +35,30 @@ export function NewFolderButton({ parent }: { parent: string | null }) {
   );
 }
 
-// One folder in the list: tap it to open it; its menu (the three dots) renames or deletes it in place.
+// One folder in the list: tap it to open it; its menu (the three dots) renames it, changes its colour and icon, or
+// deletes it, in place.
 export function FolderCard({ folder, reels, folders }: { folder: Folder; reels: number; folders: number }) {
-  const [mode, setMode] = useState<'view' | 'rename' | 'delete'>('view');
+  const [mode, setMode] = useState<'view' | 'rename' | 'style' | 'delete'>('view');
   const inside = [reels && `${reels} reel`, folders && `${folders} folder`].filter(Boolean).join(' · ') || 'Walang laman';
 
   if (mode === 'rename') return <RenameCard folder={folder} done={() => setMode('view')} />;
+  if (mode === 'style') return <StyleCard folder={folder} done={() => setMode('view')} />;
   if (mode === 'delete') return <DeleteCard folder={folder} done={() => setMode('view')} />;
   return (
     <div className="card flex items-center gap-1 p-0 transition hover:border-gold/60">
       <Link href={`/?folder=${folder.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3">
-        <FolderIcon aria-hidden="true" className="size-8 shrink-0 text-gold" fill="currentColor" fillOpacity={0.2} strokeWidth={1.75} />
+        <FolderGlyph folder={folder} className="size-8" />
         <span className="min-w-0">
           <span className="block truncate font-semibold">{folder.name}</span>
           <span className="block text-xs text-cream/50">{inside}</span>
         </span>
       </Link>
-      <FolderMenu name={folder.name} onRename={() => setMode('rename')} onDelete={() => setMode('delete')} />
+      <FolderMenu name={folder.name} onRename={() => setMode('rename')} onStyle={() => setMode('style')} onDelete={() => setMode('delete')} />
     </div>
   );
 }
 
-function FolderMenu({ name, onRename, onDelete }: { name: string; onRename: () => void; onDelete: () => void }) {
+function FolderMenu({ name, onRename, onStyle, onDelete }: { name: string; onRename: () => void; onStyle: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -74,8 +78,9 @@ function FolderMenu({ name, onRename, onDelete }: { name: string; onRename: () =
         <EllipsisVertical aria-hidden="true" className="size-5" />
       </button>
       {open && (
-        <div role="menu" className="absolute right-1 top-12 z-20 w-40 overflow-hidden rounded-xl border border-white/15 bg-night shadow-xl shadow-black/40">
+        <div role="menu" className="absolute right-1 top-12 z-20 w-44 overflow-hidden rounded-xl border border-white/15 bg-night shadow-xl shadow-black/40">
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onRename(); }} className={item}><Pencil aria-hidden="true" className="icon" />I-rename</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onStyle(); }} className={item}><Palette aria-hidden="true" className="icon" />Kulay at icon</button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onDelete(); }} className={`${item} text-[#f0a49b]`}><Trash2 aria-hidden="true" className="icon" />Burahin</button>
         </div>
       )}
@@ -103,6 +108,69 @@ function RenameCard({ folder, done }: { folder: Folder; done: () => void }) {
   );
 }
 
+// "Kulay at icon": the folder's colour and icon (lib/folderStyle.ts), shown on the folder at the top as they are picked.
+// "Karaniwan" is the default colour: gold for the folder, a logo's own brand colour.
+function StyleCard({ folder, done }: { folder: Folder; done: () => void }) {
+  const [kulay, setKulay] = useState<string>(parseKulay(folder.kulay) ?? '');
+  const [icon, setIcon] = useState<string>(parseIcon(folder.icon) ?? '');
+  const [state, action, pending] = useActionState(async (prev: FormState, form: FormData) => {
+    const r = await styleFolder(folder.id, prev, form);
+    if (!r?.error) done();
+    return r;
+  }, null);
+  const ring = 'peer-checked:border-cream peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold';
+  const swatch = (value: string, label: string, color: string) => (
+    <label key={value || 'karaniwan'} title={label} className="cursor-pointer">
+      <input type="radio" name="kulay" value={value} checked={kulay === value} onChange={() => setKulay(value)} className="peer sr-only" />
+      <span aria-hidden="true" style={{ background: color }}
+        className={`block size-9 rounded-full border-2 border-white/15 transition touch:size-11 ${ring}`} />
+      <span className="sr-only">{label}</span>
+    </label>
+  );
+  return (
+    <form action={action} className="card space-y-4 p-3">
+      <p className="flex min-w-0 items-center gap-3">
+        <FolderGlyph folder={{ kulay, icon }} className="size-8" />
+        <span className="min-w-0 truncate font-semibold">{folder.name}</span>
+      </p>
+      <fieldset>
+        <legend className="label">Kulay</legend>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="cursor-pointer">
+            <input type="radio" name="kulay" value="" checked={kulay === ''} onChange={() => setKulay('')} className="peer sr-only" />
+            <span className={`flex h-9 items-center gap-1.5 rounded-full border-2 border-white/15 px-3 text-sm transition touch:h-11 ${ring}`}>
+              <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: folderLook({ icon }).color }} />Karaniwan
+            </span>
+          </label>
+          {FOLDER_KULAY.map(k => swatch(k.key, k.label, k.hex))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="label">Icon</legend>
+        <div className="grid grid-cols-4 gap-2">
+          {FOLDER_ICONS.map(i => {
+            const value = i.key === 'folder' ? '' : i.key;
+            return (
+              <label key={i.key} className="cursor-pointer">
+                <input type="radio" name="icon" value={value} checked={icon === value} onChange={() => setIcon(value)} className="peer sr-only" />
+                <span className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border-2 border-white/10 bg-white/5 px-1 py-2 transition peer-checked:bg-white/10 ${ring}`}>
+                  <FolderGlyph folder={{ kulay, icon: i.key }} className="size-6" />
+                  <span className="text-[11px] leading-tight text-cream/80">{i.label}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      {state?.error && <p role="alert" className={errorText}>{state.error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={pending} className="btn-gold flex-1 px-3">{pending ? 'Sine-save…' : 'I-save'}</button>
+        <button type="button" onClick={done} disabled={pending} className="btn-ghost flex-1 px-3">Kanselahin</button>
+      </div>
+    </form>
+  );
+}
+
 function DeleteCard({ folder, done }: { folder: Folder; done: () => void }) {
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
@@ -115,7 +183,7 @@ function DeleteCard({ folder, done }: { folder: Folder; done: () => void }) {
   return (
     <div className="card space-y-3 border-banig/60 p-3" role="alertdialog" aria-label={`Burahin ang ${folder.name}?`}>
       <p className="text-sm">
-        Burahin ang <span className="font-semibold"><FolderIcon aria-hidden="true" className="icon mr-1" />{folder.name}</span>? Hindi mabubura ang mga reel at folder sa loob:
+        Burahin ang <span className="font-semibold"><FolderGlyph folder={folder} className="icon mr-1" />{folder.name}</span>? Hindi mabubura ang mga reel at folder sa loob:
         ililipat sila sa labas nito.
       </p>
       {error && <p role="alert" className={errorText}>{error}</p>}
