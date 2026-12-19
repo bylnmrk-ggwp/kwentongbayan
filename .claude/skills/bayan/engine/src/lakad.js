@@ -12,7 +12,8 @@ export function limbPts(ox, oy, side, a1, a2, l1, l2) {
 // fraction of the body's height, [adult, child], per look estilo. The centre stands 1.004 - radius up (tauhan.js HY)
 export const ULO_HR = { kinang: [.2, .228], bilog: [.178, .212], dati: [.168, .2] };
 // the head of person (or stand-in) p: taas its standing centre's height (m), gitna the same as a fraction of the body's
-// height, R its radius with the hair (m), layo the centre's distance from the hips lying (m). A tao()'s own numbers
+// height, R its radius (m), layo the centre's distance from the hips lying (m). R is p.uloR, the drawn radius with the
+// hair, when the person carries it; else the hairless HR * T the old kilos and kamera copies used. A tao()'s own numbers
 // (P.uloTaas, P.uloR, P.uloLayo) come first, else its look's, else the older look's (a stand-in with no look)
 export function uloNg(p) {
   const T = p.taas > 0 ? p.taas : p.binti / .35;

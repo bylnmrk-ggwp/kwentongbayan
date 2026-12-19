@@ -719,6 +719,17 @@ test('uloNg gives what tao() draws, for every look estilo, adult and child', asy
       assert.ok(Math.abs(ULO_HR[estilo][edad ? 1 : 0] - (1.004 - u.gitna)) < 1e-12, `${estilo} ${edad}: ULO_HR`);
     }
   }
+  // without the person's own numbers (deleted from a built one) the look's give the same head; R is the hairless HR * T
+  for (const estilo of ['kinang', 'bilog', 'dati']) {
+    for (const edad of [undefined, 'bata']) {
+      const P = tao({ ...LOOKS.tatay, estilo, edad }), own = uloNg(P);
+      delete P.uloTaas; delete P.uloR; delete P.uloLayo;
+      const u = uloNg(P);
+      assert.ok(Math.abs(u.taas - own.taas) < 1e-9 && Math.abs(u.gitna - own.gitna) < 1e-9, `${estilo} ${edad}: taas, gitna from the look`);
+      assert.ok(Math.abs(u.R - ULO_HR[estilo][edad ? 1 : 0] * P.taas) < 1e-12, `${estilo} ${edad}: R is HR * T`);
+      assert.ok(Math.abs(u.layo - own.layo) < 1e-9, `${estilo} ${edad}: layo from the hips' height`);
+    }
+  }
   // a stand-in with no look: today's dati numbers (kamera.js .836 / .804, 1.004 - that for the radius)
   const T = 1.6, s = { taas: T, upoTaas: .155 * T };
   const a = uloNg(s), k = uloNg({ ...s, look: { edad: 'bata' } });
