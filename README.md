@@ -103,7 +103,7 @@ Since 2026-12-19 a new **Drama** has no music in the video: a real song can't go
 A Drama reel's music is made on this PC by [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (MIT: what it makes may be used commercially): a new instrumental each time, piano, guitar, strings and soft drums in the story's mood, with no singing and nobody's song in it (`.claude/skills/viral-short/musika.py`). It is made before the voice, because the voice holds the graphics card while it reads; a three-minute piece takes about a minute. `music.py --drama --track` then lays it 6 dB under the voice, hardly dipping under the words, with the song's quiet and loud parts evened out so it is heard from the first second to the end.
 
 - **Installed once** (about 16 GB, done already on 2026-12-19): `powershell -ExecutionPolicy Bypass -File .claude\skills\viral-short\install-musika.ps1`. It keeps its own Python and models in `%LOCALAPPDATA%\KwentongBayan\musika`. Safe to run again.
-- Without it a Drama still has music: `music.py`'s own, made in code, at the same level.
+- Without it, a Drama queued before 2026-12-19 still has music: `music.py`'s own, made in code, at the same level.
 
 ## Retell a story from a link
 

@@ -25,6 +25,12 @@ test('a Tagalog Drama is read slower, with longer rests: the form, the approval 
   assert.equal(readSeconds(take, 'tagalog', 'drama'), 49);
   assert.equal(estimateSeconds(take, 'tagalog', 'drama'), 49);
   assert.equal(estimateSlowSeconds(take, 'tagalog', 'drama'), 49);
+  // the older test take: 96 words in 15 lines
+  const old = Array.from({ length: 15 }, (_, i) => Array.from({ length: i < 6 ? 7 : 6 }, (_, j) => `w${i}${j}`).join(' '));
+  assert.equal(wordCount(old), 96);
+  assert.equal(readSeconds(old, 'tagalog', 'drama'), 48);
+  assert.equal(estimateSeconds(old, 'tagalog', 'drama'), 48);
+  assert.equal(estimateSlowSeconds(old, 'tagalog', 'drama'), 48);
   assert.equal(readSeconds(take, 'tagalog', 'araw-araw'), readSeconds(take, 'tagalog'), 'any other Uri as before');
   assert.equal(estimateSeconds(take, 'english', 'drama'), estimateSeconds(take, 'english'), 'English keeps its own pace');
   assert.equal(scriptLength(take, 'tagalog'), '60s');
