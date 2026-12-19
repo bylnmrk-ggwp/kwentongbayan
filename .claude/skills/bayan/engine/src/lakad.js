@@ -371,6 +371,14 @@ export const HIGA_LALIM = .02, HIGA_IKLI = .35;
 // the back, how far the legs [a1, a2] have come up along it: 0 until the shin (a1 + a2 from straight down) is half way
 // up, where kilos.js's turn sets hihiga, smoothly to 1 along the bed
 export const kamaHalo = ([a1, a2]) => smooth((a1 + a2 - Math.PI / 4) / (Math.PI / 4));
+// the contact shadow's share of its opacity (1 as the reel has it, 0 gone) while seated on a bed with the legs coming
+// up (hihiga): kilos.js swings them by a smoothstep of the turn's time (a1 + a2 from 0 to a quarter turn), so this
+// inverts it: the fade is linear in time over the turn's second half (.25 s) - kamaHalo's own w would do it in .21 s,
+// and fastest at the middle. 1 until the shin is half way up, 0 along the bed
+export const kamaAnino = ([a1, a2]) => {
+  const y = Math.min(1, Math.max(0, (a1 + a2) / (Math.PI / 2)));
+  return Math.min(1, Math.max(0, 2 - 2 * (.5 - Math.sin(Math.asin(1 - 2 * y) / 3))));   // 2 - 2q, q the time, y = smooth(q)
+};
 // the front and back views' foot under the hips of a person seated (u, 0..1, as upoTayo) as tauhan.js draws it, in
 // metres, as are hita (the thigh, P.hita), binti (the whole leg, P.binti) and angat (how far the thighs raise the hips
 // over a bed's surface: tauhan.js's angat times the height). Seated: the knees apart and the thighs coming toward us

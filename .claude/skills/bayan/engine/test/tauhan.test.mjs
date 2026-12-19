@@ -81,3 +81,79 @@ test('seated on a bed seen from its foot end (the front view), the legs coming u
     P.set({ higa: .01 }); harap(); assert.equal(P.anyo.higa, 'flat', 'lying back from there: flat');
   }
 });
+
+// ---- G and H: the shadow lies on the floor (sahig) and fades as the legs go up ----
+const { humiga, bumangon } = await import('../src/kilos.js');
+const BED = { higaan: [0, SURFACE, 0], ulo: -Math.PI / 2, lapad: 1.2, unan: .12 };
+const worldY = (P, anino) => { P.root.parent.updateMatrixWorld(true); return anino.getWorldPosition(new THREE.Vector3()).y; };
+const effective = a => a.material.opacity * (a.visible ? 1 : 0);
+
+test('through humiga on a .52 bed the shadow lies on the floor (y .012) while seated with the legs hanging', () => {
+  const { P, scene, anino, harap } = tao0(), bed = { ...BED, higaan: [0, .52, 0] };
+  const m = humiga(P, 0, { ...bed, sahig: 0 });
+  let seen = 0;
+  for (let t = 0; t <= m.tapos; t += 1 / 60) {
+    humiga(P, t, { ...bed, sahig: 0 }); harap();
+    if (anino.visible && P.root.position.y > .1) { seen++; assert.ok(Math.abs(worldY(P, anino) - .012) < 1e-9, `t ${t}: shadow at ${worldY(P, anino)}, root ${P.root.position.y}`); }
+  }
+  assert.ok(seen > 20, 'the shadow was shown, with the root up, for a while');
+});
+
+test('the floor is the reel\'s sahig: a raised floor lifts the shadow with it', () => {
+  const { P, anino, harap } = tao0();
+  P.root.position.set(0, 1.5, 0); P.set({ t: .3, pose: 'tayo', papunta: 0, sahig: 1.2 }); harap();
+  assert.ok(Math.abs(worldY(P, anino) - 1.212) < 1e-9);
+});
+
+test('standing, and a hand-seated person (no sahig), keep the shadow at the root', () => {
+  const { P, anino, harap } = tao0();
+  P.root.position.set(0, 0, 0); P.set({ t: .3, pose: 'tayo', papunta: 0 }); harap();
+  assert.equal(anino.position.y, .012);
+  P.root.position.set(0, SURFACE - P.upoTaas, 0); P.set({ pose: 'upo', papunta: Math.PI / 2 }); harap();
+  assert.equal(anino.position.y, .012, 'seated by hand: .012 above the root, as ever');
+  const k = tao0(); humiga(k.P, 0, { ...BED, sahig: 0 }); k.harap();
+  assert.equal(k.anino.position.y, .012, 'kilos.js standing at the start: root on the floor, unchanged');
+});
+
+test('through humiga and bumangon at 120 fps the shadow never changes by more than a .25 s fade', () => {
+  const step = .38 / (.25 * 120) + 1e-9;
+  for (const [name, move] of [['humiga', humiga], ['bumangon', bumangon]]) {
+    for (const camPos of [[0, 1.2, 3], [2.6, .9, 0], [0, 1.2, -3]]) {
+      cam.position.set(...camPos); cam.lookAt(0, .5, 0); cam.updateMatrixWorld();
+      const { P, anino, harap } = tao0(), bed = { ...BED, sahig: 0 };
+      const m = move(P, 0, bed);
+      let prev = null, max = 0, hid = false;
+      for (let t = 0; t <= m.tapos + .2; t += 1 / 120) {
+        move(P, t, bed); harap();
+        const e = effective(anino); if (e === 0 && P.root.position.y > .1) hid = true;
+        if (prev !== null) max = Math.max(max, Math.abs(e - prev));
+        prev = e;
+      }
+      assert.ok(max <= step, `${name} from ${camPos}: the shadow changed by ${max} in a frame (limit ${step})`);
+      assert.ok(hid, `${name}: it was hidden (lying)`);
+    }
+  }
+  cam.position.set(0, 1.2, 3); cam.lookAt(0, .5, 0); cam.updateMatrixWorld();
+});
+
+test('hidden while lying, back at the reel\'s opacity once standing again', () => {
+  const { P, anino, harap } = tao0(), bed = { ...BED, sahig: 0 }, op = anino.material.opacity;
+  const m = humiga(P, 0, bed);
+  humiga(P, m.tapos, bed); harap();
+  assert.equal(anino.visible, false, 'lying');
+  const u = bumangon(P, 0, bed); bumangon(P, u.tapos + 1, bed); harap();
+  assert.equal(anino.visible, true, 'standing');
+  assert.equal(anino.material.opacity, op, 'opacity restored');
+});
+
+test('a shadow the reel hid stays hidden through the fade, and its opacity is the reel\'s after', () => {
+  const { P, anino, harap } = tao0(), bed = { ...BED, sahig: 0 };
+  anino.material.opacity = .2; anino.visible = false;
+  const m = humiga(P, 0, bed);
+  for (let t = 0; t <= m.tapos; t += 1 / 120) { humiga(P, t, bed); harap(); assert.equal(anino.visible, false); }
+  const u = bumangon(P, 0, bed);
+  for (let t = 0; t <= u.tapos + 1; t += 1 / 120) { bumangon(P, t, bed); harap(); assert.equal(anino.visible, false); }
+  assert.equal(anino.material.opacity, .2, 'the reel\'s own opacity after');
+  anino.visible = true; harap();
+  assert.equal(anino.material.opacity, .2);
+});

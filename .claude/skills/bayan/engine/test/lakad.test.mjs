@@ -690,3 +690,12 @@ test('harapPaaLalim: a sit move (upoTayo k) as tauhan.js drew it, hihiga or not 
     near(harapPaaLalim(legs, k, { hita, binti, angat: .05, hihiga: true }), d, 1e-12, `${name} k ${k}, hihiga`);
   }
 });
+
+test('kamaAnino: the shadow share is 1 until mid-turn, 0 along the bed, linear in the turn\'s time (smoothstep legs)', async () => {
+  const { kamaAnino, upoTayo } = await import('../src/lakad.js');
+  const [h0, h1] = upoTayo(1).legs.L, sm = x => x * x * (3 - 2 * x);
+  const at = q => kamaAnino([h0 + (Math.PI / 2 - h0) * sm(q), h1 * (1 - sm(q))]);
+  assert.equal(at(0), 1); assert.ok(Math.abs(at(.5) - 1) < 1e-9); assert.equal(at(1), 0);
+  for (const q of [.55, .6, .75, .9]) assert.ok(Math.abs(at(q) - (2 - 2 * q)) < 1e-9, `q ${q}`);
+  assert.equal(kamaAnino([Math.PI / 2, 0]), 0);
+});

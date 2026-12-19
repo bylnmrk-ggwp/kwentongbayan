@@ -47,7 +47,7 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
 
    **Sitting and lying** (`kilos.js`; `docs/tauhan.md`, "Sitting, lying"; the template's shots 7 and 8):
    - Someone who sits, stands, lies down or gets up uses `umupo`, `tumayo`, `humiga` or `bumangon`, never a pose snap.
-   - A shot that takes a person over from a sequence with its own `set()` passes `higa: 0, hihiga: false` too.
+   - A shot that takes a person over from a sequence with its own `set()` passes `higa: 0, hihiga: false, sahig: null` too.
    - In bed for the whole shot: `humiga` with a `simula` early enough that its `tapos` comes before the shot (5 s or more before it, with no `daan`: the whole sequence is about 4.1 s on a papag).
    - Lying on a raised bed (`papag`, `kama`) uses `humiga` and `bumangon`: pass `kama: bed` (the bed group: its width, pillow, `higaan` and heading come from it; `ospitalSilid`'s bed is `room.userData.kama`). A sleeper on a `banig` on the floor is set by hand (the recipe: `docs/tauhan.md`, "Known limits").
 

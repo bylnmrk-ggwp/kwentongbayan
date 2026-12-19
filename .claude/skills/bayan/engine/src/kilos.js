@@ -26,7 +26,8 @@
 // The contract with tauhan.js (keep it): a seated person's root is at root.y = the seat's (or the bed's) surface -
 // p.upoTaas, the hips on the surface; part way down root.y = lakad.js upoY(p.binti, k, sahig, seat, p.upoTaas, p), and
 // lying keeps the seated root while the card turns about the hips. Each frame sets pose, papunta, higa, panig, ulo,
-// unan and hihiga, so nothing from an earlier call stays.
+// unan, hihiga and sahig (tauhan.js lays the contact shadow on that floor, not at the root: a bed's edge is 27-39 cm
+// up), so nothing from an earlier call stays.
 import { lakadSa, lakad, daanSa, upoTayo, upoY, paaHarap, ISTILO, UPO_VIEWS } from './lakad.js';
 
 const PIHIT = .5;            // a turn in place: seconds per half turn
@@ -265,7 +266,7 @@ function usod({ t0, b, E, hips, y, H, istilo, higa, pabalik }) {
 }
 
 // runs the moves (each { t0, t1, sa(time) }, back to back): sets p for t and returns the sequence
-function gawin(p, t, moves) {
+function gawin(p, t, moves, sahig) {
   const kalagayan = time => {
     if (time < moves[0].t0) return moves[0].sa(time);
     for (const m of moves) if (time < m.t1) return m.sa(time);
@@ -273,7 +274,7 @@ function gawin(p, t, moves) {
   };
   const k = kalagayan(t);
   p.root.position.set(k.x, k.y, k.z);
-  p.set({ t, pose: k.pose, papunta: k.papunta, higa: k.higa ?? 0, panig: k.panig, ulo: k.ulo, unan: k.unan, hihiga: k.hihiga || false });
+  p.set({ t, pose: k.pose, papunta: k.papunta, higa: k.higa ?? 0, panig: k.panig, ulo: k.ulo, unan: k.unan, hihiga: k.hihiga || false, sahig });
   const at = time => {
     const s = kalagayan(time);
     return { x: s.x, y: s.y, z: s.z, papunta: s.papunta, upo: s.upo, higa: s.higa ?? 0, ulo: s.ulo, lean: s.pose.lean || 0 };
@@ -287,7 +288,7 @@ function gawin(p, t, moves) {
 export function umupo(p, t, o = {}) {
   const { daan, upuan, harap, simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
   suriin(p, 'umupo', istilo); punto(upuan, 'umupo', 'upuan'); anggulo(harap, 'umupo', 'harap');
-  return gawin(p, t, paupo(p, simula, { daan, upuan, harap, istilo, b: bilisNg(bilis), sahig }).moves);
+  return gawin(p, t, paupo(p, simula, { daan, upuan, harap, istilo, b: bilisNg(bilis), sahig }).moves, sahig);
 }
 
 // from seated on upuan facing harap: lean forward (.25 s), rise (~1 s) onto the spot in front, turn to daan's first
@@ -295,7 +296,7 @@ export function umupo(p, t, o = {}) {
 export function tumayo(p, t, o = {}) {
   const { upuan, harap, daan, simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
   suriin(p, 'tumayo', istilo); punto(upuan, 'tumayo', 'upuan'); anggulo(harap, 'tumayo', 'harap');
-  return gawin(p, t, patayo(p, simula, { upuan, harap, daan, istilo, b: bilisNg(bilis), sahig }).moves);
+  return gawin(p, t, patayo(p, simula, { upuan, harap, daan, istilo, b: bilisNg(bilis), sahig }).moves, sahig);
 }
 
 // walk daan (optional) to a bed, sit on its edge (as umupo), turn along it with the legs up (~.5 s), move the hips in
@@ -319,7 +320,7 @@ export function humiga(p, t, o = {}) {
   const loob = usod({ t0: turn.t1, b, E, hips: K.hips, y, H: H1, istilo, higa });
   const D = HIGA / b, t0 = loob.t1;
   const lie = { t0, t1: t0 + D, sa: time => ({ x: K.hips[0], y, z: K.hips[1], papunta: H1, pose: { ...upoPose(1, istilo), legs: bothLegs(PAA) }, upo: 1, higa: smoother(bahagi(time, t0, D)), hihiga: [...K.hips], ...higa }) };
-  return gawin(p, t, [...moves, turn, loob, lie]);
+  return gawin(p, t, [...moves, turn, loob, lie], sahig);
 }
 
 // lying on a bed (higa 1, the head toward ulo, as humiga leaves a person): sit up (~1.1 s), move the hips out to the
@@ -338,6 +339,6 @@ export function bumangon(p, t, o = {}) {
   const H1 = H0 + wrap(harap - H0);
   const labas = usod({ t0: t1, b, E, hips: K.hips, y, H: H0, istilo, higa, pabalik: true });
   const turn = baling({ t0: labas.t1, b, E, hips: K.hips, y, H0, H1, istilo, higa, pabalik: true });
-  if (wakas === 'upo') return gawin(p, t, [up, labas, turn]);
-  return gawin(p, t, [up, labas, turn, ...patayo(p, turn.t1, { upuan: [E[0], higaan[1], E[1]], harap, H: H1, daan, istilo, b, sahig }).moves]);
+  if (wakas === 'upo') return gawin(p, t, [up, labas, turn], sahig);
+  return gawin(p, t, [up, labas, turn, ...patayo(p, turn.t1, { upuan: [E[0], higaan[1], E[1]], harap, H: H1, daan, istilo, b, sahig }).moves], sahig);
 }

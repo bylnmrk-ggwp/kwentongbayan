@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
 import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo,
-  HIGA_LALIM, HIGA_IKLI, kamaHalo, harapPaaLalim } from './lakad.js';
+  HIGA_LALIM, HIGA_IKLI, kamaHalo, kamaAnino, harapPaaLalim } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -276,7 +276,20 @@ export function tao(look = {}) {
   // lying (set({ higa })): the pick harap(camera) made for the last camera (higaPili: the form and what the view and flip
   // come from), the drawn hips in the card's space (balakang, from draw()), and whether the card was moved off the root
   // or its contact shadow hidden (so a person who never lies or sits on a bed keeps both exactly as they were)
-  let higaPili = null, balakang = new THREE.Vector3(), balakang0 = new THREE.Vector3(), inilipat = false, itinago = false, aninoDati = true;
+  let higaPili = null, balakang = new THREE.Vector3(), balakang0 = new THREE.Vector3(), inilipat = false, itinago = false, aninoDati = true, opasidadDati = 1;
+  // the contact shadow on the floor, whatever height the root is at: set({ sahig }) is the floor in the root's parent's
+  // space (kilos.js sets it every frame), so seated on a bed's edge the root, 27-39 cm up, does not lift it onto the
+  // bed's side panel. Without sahig (a person placed by hand) it stays .012 over the root
+  const aninoSahig = () => { blob.position.y = state.sahig != null ? state.sahig - root.position.y + .012 : .012; };
+  // the shadow's share of the reel's own opacity (1 as the reel has it, 0 gone): fades the opacity and hides it at 0,
+  // and gives the reel's own visible and opacity back at 1. A shadow the reel hid stays hidden through it
+  const aninoHalo = f => {
+    if (f < 1) {
+      if (!itinago) { aninoDati = blob.visible; opasidadDati = blob.material.opacity; itinago = true; }
+      blob.material.opacity = f > 0 ? opasidadDati * f : opasidadDati;
+      blob.visible = f > 0 && aninoDati;
+    } else if (itinago) { blob.visible = aninoDati; blob.material.opacity = opasidadDati; itinago = false; }
+  };
 
   // the card turns to the camera about the feet: around Y fully, and leans back toward a camera above, up to maxTilt
   root.userData.harap = camera => {
@@ -293,11 +306,11 @@ export function tao(look = {}) {
       const c0 = Math.cos(clamp(pitch, 0, P.maxTilt));
       card.position.set(0, angat * L.taas * c0 + angat / HITA * hipH * (1 - c0), 0); inilipat = true;
     } else if (inilipat) { card.position.set(0, 0, 0); inilipat = false; }  // up again: back on the root
-    // the contact shadow stays at the root, the surface - upoTaas: seated on a bed with the legs up it (hihiga, as the
-    // klip has it) that is under the bed, on the floor under a papag or across a kama's side, so it hides as lying
-    // does; seated on its edge with the legs hanging (before hihiga) the feet are near the floor and it stays
-    if (state.hihiga && u0 > 0) { if (!itinago) { aninoDati = blob.visible; itinago = true; } blob.visible = false; }
-    else if (itinago) { blob.visible = aninoDati; itinago = false; }
+    // the contact shadow lies on the floor (aninoSahig); seated on a bed with the legs up it (hihiga, as the klip has it)
+    // it would be under the bed, so it fades out as the legs come up (kamaAnino: 1 at mid-turn, 0 along the bed) and is hidden
+    // as lying is; seated on its edge with the legs hanging (before hihiga) the feet are near the floor and it stays
+    aninoSahig();
+    aninoHalo(state.hihiga && u0 > 0 ? kamaAnino((pose.legs || POSES.tayo.legs).L) : 1);
     // the automatic view (papunta set; a given view turns it off): about to lie (hihiga) the lying pick's start view
     if (state.papunta != null) {
       if (state.hihiga) piliHihiga(camera, parentQ.clone(), yaw, pitch);   // a copy: parentQ.invert() below changes it
@@ -381,10 +394,9 @@ export function tao(look = {}) {
       + (s.hihiga ? hipH * (1 - Math.cos(p0)) * (1 - h) : 0);   // on a bed the lean back does not take the hips down
     card.position.copy(std.lerp(new THREE.Vector3(0, hipH, 0), h)).add(new THREE.Vector3(0, taas, 0)).sub(balakang.clone().applyQuaternion(card.quaternion));
     inilipat = true;
-    // the contact shadow stays at the root, the surface - upoTaas (under a bed, and seen under an open papag): hidden
-    // in both forms while lying (harap() puts it back once off the bed: at higa 0 without hihiga)
-    if (!itinago) { aninoDati = blob.visible; itinago = true; }
-    blob.visible = false;
+    // the contact shadow would be under the bed (and seen under an open papag): hidden in both forms while lying
+    // (harap() puts it back once off the bed: at higa 0 without hihiga)
+    aninoSahig(); aninoHalo(0);
   }
   // the lying pick at higa h for a camera: the form, what the drawing's view and flip come from (k, for higaGuhit), and
   // the card's turn (X, Y, roll; alpha the pillow's incline). At h 0 it is the start view of lying down (set({ hihiga }))
@@ -1918,8 +1930,9 @@ export function tao(look = {}) {
   // view (papunta) is the one lying would start with there, so nothing snaps (kilos.js humiga, bumangon); a given view
   // still wins until it lies (lying ignores view and flip). Seated with hihiga, the card rises onto the thighs (they
   // rest on the mat, not in it) once the legs are along the bed. Lying, and seated with hihiga, everything but the legs
-  // is drawn above the surface (no dress, skirt or cane through the bed) and the contact shadow (at the root, under the
-  // bed) is hidden; it comes back as it was once off the bed. A pose's pahilis (0..1) narrows its diagonals in the
+  // is drawn above the surface (no dress, skirt or cane through the bed) and the contact shadow (on the floor: set({ sahig }),
+  // which kilos.js sets; without it .012 over the root) fades out as the legs come up and is hidden while lying; it comes
+  // back as it was once off the bed. A pose's pahilis (0..1) narrows its diagonals in the
   // automatic view (lakad.js piliView), as a turn into a seat does, on the side of the seated heading pahilisDulo when it
   // has one. A person driven by kilos.js (umupo, tumayo, humiga, bumangon) has all of these set for it each frame, and
   // they stay after it: a shot that takes the person over with its own set() passes higa: 0 and hihiga: false
