@@ -5,6 +5,7 @@ import { createReel } from '@/app/actions';
 import { ENGINES, KINDS, LANGUAGES, URI, durationText, makingMinutes, parseLanguage, parseLength, parseUri, readSeconds, scriptLength, type Kind, type Length, type Uri } from '@/lib/reel';
 import { SCRIPT_MAX, parseOwnScript } from '@/lib/script';
 import { LengthField } from '@/components/LengthField';
+import { KantaField } from '@/components/KantaField';
 
 // What the Script box holds, read as the PC will read it: its lines, or why it can't be read.
 function readScript(text: string): { lines: string[]; error?: undefined } | { error: string; lines?: undefined } | null {
@@ -25,7 +26,7 @@ const NOTES_PLACEHOLDER: Record<Uri | '', string> = {
   '': 'Para sa mga bata, mas nakakatakot, banggitin ang Bicol…',
   'araw-araw': 'Hal. sa palengke, si Lola at ang apo niya, may kurot sa dulo…',
   misteryo: 'Hal. ang tanong na masasagot lang sa huling linya…',
-  drama: 'Hal. mag-asawa, isang sakripisyong hindi napansin, tahimik na dulo; kanta: pamagat at mang-aawit, hindi link…',
+  drama: 'Hal. mag-asawa, isang sakripisyong hindi napansin, tahimik na dulo…',
   nakakatakot: 'Hal. lumang bahay sa probinsya, gabi, walang kuryente…',
   paliwanag: 'Hal. ang tanong na sasagutin: bakit maalat ang dagat?',
 };
@@ -162,6 +163,8 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
               : 'Kung walang napiling uri, si Claude ang huhusga mula sa topic mo.'}
           </p>
         </div>
+
+        {story === 'drama' && <KantaField key={sent.count} id="kanta" name="kanta" defaultValue={v?.kanta} />}
 
         <div>
           {/* Disabled as well as hidden while there is a script, so its value isn't sent and its minutes box can't block

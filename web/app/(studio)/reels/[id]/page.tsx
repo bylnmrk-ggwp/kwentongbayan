@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { CalendarDays, Download, Folder as FolderIcon, PenLine, TriangleAlert } from 'lucide-react';
+import { CalendarDays, Download, Folder as FolderIcon, Music, PenLine, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { ENGINES, LANGUAGES, URI, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
@@ -97,6 +97,13 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
           </nav>
         )}
         {headline(reel).prompt && !own && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
+        {reel.kanta && (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-cream/70">
+            <Music aria-hidden="true" className="icon" />
+            <span>Kanta (idagdag sa app pagpo-post): <span className="text-cream wrap-anywhere">{reel.kanta}</span></span>
+            <CopyButton text={reel.kanta} />
+          </p>
+        )}
         {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center gap-1.5 text-sm text-cream/60 hover:text-gold touch:min-h-11"><FolderIcon aria-hidden="true" className="icon" /><span className="min-w-0 truncate">{inFolder.label}</span></Link>}
         {options.length > 0 && <div className="max-w-sm"><FolderPicker id={reel.id} folder={reel.folder} options={options} /></div>}
       </header>
@@ -112,7 +119,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
 
       {reel.status === 'done' && <Done reel={reel} />}
 
-      {reel.episode && canContinue(reel) && latest && <NextEpisode id={reel.id} episode={reel.episode} />}
+      {reel.episode && canContinue(reel) && latest && <NextEpisode id={reel.id} episode={reel.episode} uri={reel.uri} kanta={reel.kanta} />}
 
       {reel.status === 'done' && steps}
 
