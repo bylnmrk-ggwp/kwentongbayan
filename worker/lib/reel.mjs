@@ -443,12 +443,12 @@ function lengthLines(reel) {
   return `\nLength: about ${lo} to ${hi} seconds, as the owner picked on the website. It replaces the skill's 30 to 40 s: the take may run up to ${hi} s (cut words only if it runs over, and never push the speed past 1.2), and the finished video is ${lo} to ${hi + 5} s. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds.`;
 }
 
-// Background music, from the website: off for every new reel; a new Drama is queued with it off too since 2026-12-19,
-// when the owner chose to add a real song in the Facebook or TikTok app (licensed there) over the channel's own, so its
-// post kit names the song (songLine). A Drama queued before, with music on, keeps the music below (dramaMusicLine):
-// a real-sounding instrumental made on the PC by ACE-Step (.claude/skills/viral-short/musika.py, before the voice,
-// which holds the graphics card), laid 6 dB under the voice by music.py --drama --track, as in the reels the owner
-// sent on 2026-12-19 ("may background music talaga"); without it, music.py's own music at that level. Either way the channel's own, never taken from a song.
+// Background music, from the website: off for every new reel but a Drama (web/lib/reel.ts newReel), which has the music
+// below (dramaMusicLine): a real-sounding instrumental made on the PC by ACE-Step (.claude/skills/viral-short/musika.py,
+// before the voice, which holds the graphics card), laid 6 dB under the voice by music.py --drama --track, as in the
+// reels the owner sent on 2026-12-19 ("may background music talaga"); without it, music.py's own music at that level.
+// Either way the channel's own, never taken from a song. A Drama queued with music off (part of 2026-12-19, when the
+// owner was to add a real song in the Facebook or TikTok app) has none, and its post kit names the song (songLine).
 const dramaMusicLine = reel => `\nBackground music: ON, because the owner picked Drama on the website, which comes with music the owner wants clearly heard under the whole story. Make it first, before the voice (step 4 says how): \`"$MPY" "$VS/musika.py" <mood> ${Math.min(600, lengthOf(reel).seconds[1] + 15)} audio/musika.wav\`. Then lay it under the voice in step 5 with music.py, \`--drama --track audio/musika.wav\`. If musika.py is not installed or fails, use music.py with \`--drama\` alone and say so in post.md. Mood: pag-ibig for a couple (sweethearts, husband and wife), pamilya for a family (a parent and child, siblings), pag-asa only if the story ends in hope. Never use a song or a recording from anywhere else.`;
 // With a song picked on the website (reel.kanta) the post kit names exactly that one; without, the notes' or the default.
 const songLine = reel => (uriOf(reel) === 'drama' && reel.music === false

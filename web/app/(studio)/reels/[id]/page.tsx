@@ -121,7 +121,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
 
       {reel.status === 'done' && <Done reel={reel} />}
 
-      {reel.episode && canContinue(reel) && latest && <NextEpisode id={reel.id} episode={reel.episode} uri={reel.uri} kanta={reel.kanta} />}
+      {reel.episode && canContinue(reel) && latest && <NextEpisode id={reel.id} episode={reel.episode} />}
 
       {reel.status === 'done' && steps}
 

@@ -34,10 +34,10 @@ export type Reel = {
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
   folder: string | null;                               // the folder the owner put it in, or none
-  music: boolean;                                      // background music under the voice: no new reel has it (newReel)
+  music: boolean;                                      // background music under the voice: only a new Drama has it (newReel)
   own_script: boolean;                                 // the owner wrote the script (the form's Script box), not Claude
   uri: Uri | null;                                     // the story's kind picked on the form; reels from before have none
-  kanta: string | null;                                // a Drama's song, picked on the form: named in the post kit, never in the video
+  kanta: string | null;                                // the song to add in the app, of a Drama queued without music (2026-12-19)
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -142,18 +142,19 @@ export const durationText = (minutes: number) => {
 };
 
 // Every new reel is made with no background music, only the voice and its sound effects: the owner chose that for all
-// reels (2026-12-16), and adds a song when posting if they want one. A Drama had the channel's own music for one day
-// (2026-12-19); since the same day it has none either: a real song can't go inside the video (copyright), so the owner
-// adds it in the Facebook or TikTok app, where it is licensed, and the post kit names it (worker songLine). Each insert
-// into reels goes through here, so none can forget it; the column stays, so reels made before keep what they had.
+// reels (2026-12-16). The one exception is a Drama (Uri): it comes with the channel's own music, made on the PC and
+// clearly heard under the whole story (worker/lib/reel.mjs dramaMusicLine), never a real song (copyright). For part of
+// 2026-12-19 a Drama had none, its song to be added in the Facebook or TikTok app; the owner asked the same day for the
+// music back inside the video. Each insert into reels goes through here, so none can forget it; the column stays, so
+// reels made before keep what they had.
 export const newReel = <T extends object>(fields: T): T & { music: boolean } =>
-  ({ ...fields, music: false });
+  ({ ...fields, music: (fields as { uri?: Uri | null }).uri === 'drama' });
 
 // The story's kind (Uri), picked on the form and sent to the PC with the reel (worker/lib/reel.mjs writes the script and
 // picks the narrator's pace from it). The hint is the helper line under "Gusto mo". A reel from before has none.
 export const URI: { value: Uri; label: string; hint: string }[] = [
   { value: 'araw-araw', label: 'Araw-araw', hint: 'Kwentong madalas mangyari sa atin: tawa muna, tapos damdamin o isang twist.' },
-  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa. Ikaw ang maglalagay ng kanta sa app pagpo-post; piliin ito sa Kanta sa ibaba.' },
+  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa, may sariling background music sa ilalim ng buong kwento.' },
   { value: 'misteryo', label: 'Misteryo', hint: 'May tanong na hindi masasagot hanggang sa dulo.' },
   { value: 'nakakatakot', label: 'Nakakatakot', hint: 'Takot na paunti-unting lumalakas; mabagal ang basa.' },
   { value: 'paliwanag', label: 'Paliwanag (totoo)', hint: 'Totoong paliwanag kung bakit o paano: mga totoong datos lang, may pinagmulan.' },
@@ -170,7 +171,7 @@ export type Kind = (typeof KINDS)[number]['value'];
 export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value === value)?.value ?? null;
 
 // The row a new reel is inserted as (app/actions.ts queueReel), checked before: in line for the PC, with no background
-// music, a Drama too (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's
+// music unless it is a Drama (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's
 // own script (lib/script.ts parseOwnScript) its lines go in already, marked as the owner's, and its length comes from
 // the script (scriptLength, at a Drama's slower pace for a Drama), not from the Haba picker: the PC makes the video
 // from those lines without writing a new script.
@@ -178,20 +179,18 @@ export type QueueReel = {
   id: string; topic: string; engine: Engine; language: Language; voice: string; notes: string; kind: Kind;
   length?: Length;                                     // the Haba the owner picked; ignored with a script
   uri?: Uri | null;                                    // the story's kind, if the owner picked one
-  kanta?: string | null;                               // a Drama's song, if the owner picked one
   script?: string[];                                   // the owner's own script, already parsed
 };
 export type QueuedRow = Pick<Reel, 'id' | 'topic' | 'engine' | 'language' | 'voice' | 'notes' | 'length'> & {
-  status: 'queued'; music: boolean; series?: string; episode?: number; script?: string[]; own_script?: true; uri?: Uri; kanta?: string;
+  status: 'queued'; music: boolean; series?: string; episode?: number; script?: string[]; own_script?: true; uri?: Uri;
 };
 export function queuedReel(r: QueueReel): QueuedRow {
   const series: { series?: string; episode?: number } = r.kind === 'series' ? { series: r.id, episode: 1 } : {};
   const own: { script?: string[]; own_script?: true } = r.script ? { script: r.script, own_script: true } : {};
   const length = r.script ? scriptLength(r.script, r.language, r.uri) : r.length ?? 'short';
   const kind: { uri?: Uri } = r.uri ? { uri: r.uri } : {};
-  const song: { kanta?: string } = r.uri === 'drama' && r.kanta ? { kanta: r.kanta } : {};
   return newReel({ id: r.id, topic: r.topic, engine: r.engine, language: r.language, voice: r.voice, notes: r.notes, length,
-    status: 'queued' as const, ...series, ...own, ...kind, ...song });
+    status: 'queued' as const, ...series, ...own, ...kind });
 }
 
 // The next episode can be started once this one's script is approved: the worker writes it from the scripts before it.

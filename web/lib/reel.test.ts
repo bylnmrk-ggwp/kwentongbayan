@@ -244,18 +244,18 @@ test("a character's voice tag is not a spoken word", () => {
   assert.equal(wordCount(['Sabi niya [raw] totoo.']), 4, 'only a tag at the start of a line is a voice tag');
 });
 
-test('every new reel is made with no background music, a Drama too', () => {
+test('every new reel is made with no background music, but a Drama comes with it', () => {
   assert.deepEqual(newReel({ topic: 'Alamat ng Pinya', length: 'short' }), { topic: 'Alamat ng Pinya', length: 'short', music: false });
   assert.equal(newReel({ topic: 'T', music: true }).music, false, 'even a copy of a reel that had music');
   for (const uri of ['araw-araw', 'misteryo', 'nakakatakot', 'paliwanag', null] as const) assert.equal(newReel({ topic: 'T', uri }).music, false, String(uri));
-  assert.equal(newReel({ topic: 'T', uri: 'drama' }).music, false);
-  assert.equal(newReel({ topic: 'T', uri: 'drama', music: true }).music, false, 'the song is added in the app, not in the video');
+  assert.equal(newReel({ topic: 'T', uri: 'drama' }).music, true);
+  assert.equal(newReel({ topic: 'T', uri: 'drama', music: false }).music, true, 'a Drama always has it, its next episode too');
 });
 
-test('every insert into reels on the website goes through newReel, so none is made with music', () => {
+test('every insert into reels on the website goes through newReel, so only a Drama is made with music', () => {
   const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
   const inserts = actions.match(/from\('reels'\)\s*\.insert\(/g) ?? [];
-  // queuedReel is newReel with the new reel's fields (its own test below checks music stays off).
+  // queuedReel is newReel with the new reel's fields (its own tests below check the music).
   const wrapped = actions.match(/from\('reels'\)\s*\.insert\((newReel|queuedReel)\(/g) ?? [];
   assert.ok(inserts.length >= 2, 'createReel and the report suggestions (queueReel), and the next episode');
   assert.equal(wrapped.length, inserts.length);
@@ -549,9 +549,8 @@ test('URI are the five kinds of story, and parseUri accepts only those', () => {
   assert.deepEqual(URI.map(u => u.label), ['Araw-araw', 'Drama', 'Misteryo', 'Nakakatakot', 'Paliwanag (totoo)']);
   const dramaHint = URI.find(u => u.value === 'drama')!.hint;
   assert.match(dramaHint, /liham/);
-  assert.match(dramaHint, /kanta sa app/, 'the form says the owner adds the song in the app');
-  assert.match(dramaHint, /piliin ito sa Kanta sa ibaba/, 'the song is picked in the Kanta field, not typed in the notes');
-  assert.doesNotMatch(dramaHint, /sariling musika/);
+  assert.match(dramaHint, /background music/, 'the form says a Drama comes with music');
+  assert.doesNotMatch(dramaHint, /kanta|Kanta/, 'no song to add in the app any more');
   assert.ok(URI.every(u => u.hint.length > 0));
   for (const u of URI) assert.equal(parseUri(u.value), u.value);
   for (const bad of ['', 'Misteryo', 'horror', 'araw araw']) assert.equal(parseUri(bad), null);
@@ -561,15 +560,17 @@ test('a queued reel carries its Uri, and one without a Uri has no uri field (as 
   assert.equal(queuedReel({ ...NEW, length: 'short', uri: 'misteryo' }).uri, 'misteryo');
   assert.equal(queuedReel({ ...NEW, length: 'short', uri: 'misteryo' }).music, false);
   assert.deepEqual(queuedReel({ ...NEW, length: '90s', uri: 'drama' }), { id: 'r1', topic: 'Alamat ng Pinya', engine: 'auto', language: 'tagalog',
-    voice: '', notes: 'Para sa bata', length: '90s', status: 'queued', uri: 'drama', music: false });
+    voice: '', notes: 'Para sa bata', length: '90s', status: 'queued', uri: 'drama', music: true });
+  assert.equal(queuedReel({ ...NEW, script: ['Naranasan mo na ba?', 'Ako, oo.'], uri: 'drama' }).music, true, "a Drama from the owner's own script too");
   assert.equal('uri' in queuedReel({ ...NEW, length: 'short', uri: null }), false);
   assert.equal('uri' in queuedReel({ ...NEW, length: 'short' }), false);
 });
 
-test('a queued Drama carries its song (kanta); no other kind, and no blank song, has the field', () => {
-  assert.equal(queuedReel({ ...NEW, length: 'short', uri: 'drama', kanta: 'X — Y' }).kanta, 'X — Y');
-  assert.equal('kanta' in queuedReel({ ...NEW, length: 'short', uri: 'araw-araw', kanta: 'X — Y' }), false);
-  assert.equal('kanta' in queuedReel({ ...NEW, length: 'short', uri: 'drama', kanta: null }), false);
+test('the website no longer asks for a song (Kanta) to add in the app: a Drama has its music inside', () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  for (const file of ['../app/actions.ts', '../components/NewReelForm.tsx', '../components/NextEpisode.tsx']) {
+    assert.doesNotMatch(read(file), /kanta|Kanta/, file);
+  }
 });
 
 test('createReel reads the form field uri (empty is none) and passes it on', () => {

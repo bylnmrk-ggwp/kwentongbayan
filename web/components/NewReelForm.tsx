@@ -5,7 +5,6 @@ import { createReel } from '@/app/actions';
 import { ENGINES, KINDS, LANGUAGES, URI, durationText, makingMinutes, parseLanguage, parseLength, parseUri, readSeconds, scriptLength, type Kind, type Length, type Uri } from '@/lib/reel';
 import { SCRIPT_MAX, parseOwnScript } from '@/lib/script';
 import { LengthField } from '@/components/LengthField';
-import { KantaField } from '@/components/KantaField';
 
 // What the Script box holds, read as the PC will read it: its lines, or why it can't be read.
 function readScript(text: string): { lines: string[]; error?: undefined } | { error: string; lines?: undefined } | null {
@@ -163,8 +162,6 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
               : 'Kung walang napiling uri, si Claude ang huhusga mula sa topic mo.'}
           </p>
         </div>
-
-        {story === 'drama' && <KantaField key={sent.count} id="kanta" name="kanta" defaultValue={v?.kanta} />}
 
         <div>
           {/* Disabled as well as hidden while there is a script, so its value isn't sent and its minutes box can't block
