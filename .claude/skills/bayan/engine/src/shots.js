@@ -3,8 +3,8 @@
 // The camera work is kamera.js (read its header): every shot moves from its first frame, each one takes a new angle (a
 // drone, a low follow, a crane, over a shoulder, through the grill, a high angle, close-ups), a new view every 1-3 s,
 // and the beats land on the words (a white flash into the next day, a whip to the stranger, a kick when he turns).
-// People move as kilos.js and lakad.js move them, never by a snap from one pose to another: shot 7 walks Aling Rosa to
-// her sofa and sits her down (umupo), shots 9-11 are one walk cut three ways (lakadSa, filmed by K.lakadKuha).
+// People walk, sit and lie as kilos.js and lakad.js move them, never snapped between standing, seated and lying: shot 7
+// walks Aling Rosa to her sofa and sits her down (umupo), shots 9-11 are one walk cut three ways (lakadSa, K.lakadKuha).
 import * as THREE from 'three';
 import { bayanStage, barangay, motor, glowSprite, silid, sopa, tv, bentilador, altar, orasan, kalendaryo } from './bayan.js';
 import { tao, LOOKS, POSES, lakad, bula, marka } from './tauhan.js';
@@ -200,8 +200,9 @@ function silidNiRosa() {
   // a card leans back about its feet toward a camera above it: at shot 7's high angle her hips went back into the cushion
   // as she turned to sit. Kept nearly upright, she stands in front of the sofa
   rosa.maxTilt = .15;
-  // where her hips go: the seat's front edge, a little past it (at the seat's middle the front cushion hides the card)
-  const upuan = so.localToWorld(so.userData.upuan.clone()).add(V(.1, 0, .28)).toArray();
+  // where her hips go: the seat's front edge, a little past it (at the seat's middle the front cushion hides the card;
+  // .28 in front of the seat point its front still crossed her lap seen from above)
+  const upuan = so.localToWorld(so.userData.upuan.clone()).add(V(.1, 0, .35)).toArray();
   // from by the altar across the front of the sofa (a path of one point: the walk goes on from it to the spot in front
   // of the seat; across the frame, not away from the camera, so her face shows), turn to face the room (harap 0: +Z), sit
   const upo = T => umupo(rosa, T, { daan: [[-2.1, -.8]], upuan, harap: 0, simula: ROSA_UPO });

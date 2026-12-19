@@ -37,9 +37,10 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
 3. **Timing.** From the reel folder: `"$PY" tl_timing.py`. It works for Tagalog and English (the English-only aligners fail on Tagalog) and writes `audio/vo.words.json` and `src/words.js` (every word with `s`, `e` and its script `line`, and `LAKAS`, the voice's loudness every 10 ms for the mouths).
 4. **Captions.** `python captions.py audio/vo.words.json` prints `CAPTIONS` and `DURATION`; paste them over the ones in `src/shots.js`. Keep the `DURATION` it prints (the last word's end + 0.5 s) and no fade at the end: the reel stops on its last shot and the replay starts on the hook (`/viral-short` step 3). `FADES` is only for a dip to black inside the reel, such as a jump in time.
    For a Tagalog script use `python captions_tl.py` instead (same output, from `src/words.js`): it never ends a caption on a particle (`ng`, `sa`, `ang`, `mga`, `na`…) and never joins two script lines.
-5. **Shots.** Rewrite `src/shots.js` for the script, keeping its helpers (`lugar`, `put`, `LS`, `WS`) and `bibig` (`src/bibig.js`). A new shot every 2 to 4 s, cut on caption beats; time them from the words with `LS(line)` (when script line `line` starts) and `WS(line, k)` so they follow the voice. Every `update(t)` depends only on `t` (a render can start mid-shot).
+5. **Shots.** Rewrite `src/shots.js` for the script, keeping its helpers (`lugar`, `put`, `LS`, `WS`) and `bibig` (`src/bibig.js`). A new shot every 1 to 4 s, cut on caption beats; time them from the words with `LS(line)` (when script line `line` starts) and `WS(line, k)` so they follow the voice. Every `update(t)` depends only on `t` (a render can start mid-shot).
    **Walking** (`lakad.js`; `docs/kamera.md`, "Walking"; the template's shots 9 to 11):
    - Walks use `lakadSa` with `K.lakadKuha`. When several cuts show one walk, run it in the reel's time so they agree.
+   - A walk that ends in a `kilos.js` sit or lie is framed on `{ p, ...s.at(t) }` instead (shot 7): `lakadKuha` would swing round with the turn into the seat, and a U-turn flips it.
    - A side walk (`gilid`) is only one shot among others: never two in a row, and never the only walk angle in a reel.
    - Prefer `salubong` and `pahilis` for arriving, `sunod` for leaving or going into a place, and `paa` for tension.
    - Keep parked vehicles off a `lakadKuha` camera's path, or move them, and check the stills: its street guard keeps only |z| < 4.
@@ -47,8 +48,9 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
    **Sitting and lying** (`kilos.js`; `docs/tauhan.md`, "Sitting, lying"; the template's shots 7 and 8):
    - Someone who sits, stands, lies down or gets up uses `umupo`, `tumayo`, `humiga` or `bumangon`, never a pose snap.
    - A shot that takes a person over from a sequence with its own `set()` passes `higa: 0, hihiga: false` too.
+   - In bed for the whole shot: `humiga` with a `simula` early enough that its `tapos` comes before the shot (5 s or more before it, with no `daan`: the whole sequence is about 4.1 s on a papag).
    - Lying on a raised bed (`papag`, `kama`) uses `humiga` and `bumangon`: a `kama` needs `lapad: 1.5`, `ospitalSilid`'s bed `lapad: 1`. A sleeper on a `banig` on the floor is set by hand (the recipe: `docs/tauhan.md`, "Known limits").
-   - Known: during the turn onto a bed the shins hang through it in the front and back views. Film that turn from beside the bed, or from its head end looking along it (its end hides the legs), or cut during it.
+   - Known: from the turn onto a bed until the hips have moved in (and back out when getting up), a camera at either end of the bed sees the shins hang through it. Film that part from beside the bed, or cut past it.
 
    Show every line literally: what a line names (the prop, the face, the place) is on screen when its word is said. Each doubter's quoted line gets a quick shot of that person talking or a speech bubble (`bula`). A line spoken in a character's voice (its `voice` in `audio/lines.json` is not the narrator's) shows that character talking, matched to the voice: a `lola` line is an old woman, a `batang-lalaki` line a boy.
    **Mouths follow the voice** (`src/bibig.js`, from the owner's 2026-12-18 reference): whoever says a line on screen moves their lips with its words, `mukha: { mata: 'normal', ...bibig(T, line) }` in `update(t, T)` (`T` is the reel's time, main.js's second argument; spread it last). One opening per syllable shaped by its vowel (a wide, e/i flat with teeth, o/u round), the lips shut on m, b, p and in the voice's pauses (the loudness `LAKAS` that tl_timing.py writes into `src/words.js`), and a small smile between the words. `bibig(T, [2, 3])` for several lines; `{ sigla: -1 }` for sad talk (corners down, shuts to a frown), `{ sigla: 0 }` a flat line, `{ sara: 'o' }` any shut mouth. When the narrator tells the story as "ako" (first person), the narrator is that character: give the narration lines to their mouth in the shots where they face the camera. Never `buka` from a sine: a mouth that flaps out of time with the voice looks wrong. The last shot is the striking one: the cover is grabbed from it.
@@ -178,7 +180,7 @@ then the reflection can act on its own (stop brushing, grin, go dark) while he d
 reflection for the bare wall (the mirror taken down: move `salamin`). For a shot from the mirror's side hide `R.likod`,
 `salamin` and `M.G` and stand the camera behind the wall (z about -3.5, fov 32 to 38: him and the wall behind both fit).
 Also `sapader(p, at, n)` (a card laid flat on a wall as a shadow: set `anino`; give its mirror twin `flip: -1`),
-`higa(p, yaw)` (a card lying face up), `kabaongBukas()` (an open coffin, `userData.higaan`), `korona()` (a funeral
+`higa(p, yaw)` (a card laid flat face up: for a body in a coffin only; someone in a bed lies with `kilos.js`, step 5), `kabaongBukas()` (an open coffin, `userData.higaan`), `korona()` (a funeral
 wreath), `kuwadro(draw, { w, h, laso })` (a framed photo, a black ribbon), `lumangLarawan(draw, { w, h })` (an old
 curled print), and 2D `ui` screens `uiVideo(g, W, H, { k, haba, rec, glitch, T, pamagat })` (a phone recording or its
 playback) and `uiLarawan(g, W, H, { k, petsa, petsaK })` (an old print's border, scratches and orange date stamp).
