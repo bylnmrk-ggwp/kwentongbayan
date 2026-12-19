@@ -17,8 +17,8 @@ It reads like a person telling a story, not lines pasted end to end:
   drama (a Drama: a sad story told by "ako", read like a letter): about 0.9 s, as the radio drama the owner chose on
   2026-12-19 rests (median 0.9 s, 90th percentile 1.34 s), 1.0 s when another voice takes over or the story turns,
   about 1.3 s on a time jump ("Kinaumagahan,", "Nung gabing 'yon,") and a held beat of 1.6 s after a trailing "…"
-  (the beat before the quiet last lines). Like kuwento it never shortens a pause inside a take; like mabilis, between takes the quiet kept at the
-  take edges counts toward the pause.
+  (the beat before the quiet last lines). Like kuwento it never shortens a pause inside a take; like mabilis,
+  between takes the quiet kept at the take edges counts toward the pause.
 - The quiet breath before a take's first word is kept; only plain silence is cut.
 - Every take is brought to the same loudness (at most 3 dB either way) and eased in and out, so nothing clicks.
 

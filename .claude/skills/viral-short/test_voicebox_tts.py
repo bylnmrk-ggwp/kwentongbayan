@@ -285,7 +285,8 @@ class DramaPauses(unittest.TestCase):
             plain = vt.pause_before('Rider ako.', 'Siya, bagong pasok.', i, False, hinto='drama')
             self.assertGreater(vt.pause_before('Boyfriend mo?', 'Siya, bagong pasok.', i, False, hinto='drama'), plain)
             self.assertGreaterEqual(vt.pause_before('Rider ako.', 'Siya, bagong pasok.', i, True, hinto='drama'), .96)
-            self.assertGreaterEqual(vt.pause_before('Rider ako.', 'Pero sa kanto lang.', i, False, hinto='drama'), .6)
+            for p in self.both('Rider ako.', 'Pero sa kanto lang.', i):
+                self.assertGreaterEqual(p, .96, (i, p))
 
     def test_a_time_jump_rests_about_a_second_and_a_third(self):
         for nxt in ('Kinaumagahan, hinatid ko ulit siya.', "Nung gabing 'yon, nag-text siya.",
