@@ -93,3 +93,30 @@ test('an explicit lapad (higaan, ulo, unan) beats the bed\'s; neither gives 1.2'
   bumangon(r, bumangon(r, 0, o3).tapos + 1, o3);
   near(Math.abs(r.root.position.x - 5), .8, 1e-9, 'explicit higaan, bed width');
 });
+
+test('a bed group without userData.lapad is a papag\'s 1.2 wide (times its scale), not NaN; a rolled banig says so', () => {
+  const bed = papag(); delete bed.userData.lapad; bed.scale.x = .5;
+  near(saKama(bed).lapad, .6, 1e-12, 'no lapad: 1.2 times the scale');
+  const p = fake(), o = { kama: bed, wakas: 'upo' };
+  bumangon(p, bumangon(p, 0, o).tapos + 1, o);
+  near(Math.abs(p.root.position.x), .3 + .05, 1e-9, 'its edge seat');
+  // a rolled banig has no higaan: a clear error, not a TypeError from inside
+  for (const f of [humiga, bumangon]) {
+    assert.throws(() => f(fake(), 0, { kama: banig({ rolyo: true }) }), e => !(e instanceof TypeError) && /higaan/.test(e.message) && /rolyo/.test(e.message) && e.message.startsWith(f.name), f.name);
+  }
+});
+
+test('kama: banig() lies on the floor: a turned or moved mat gives the same motion as its values by hand', () => {
+  const p = fake(), mat = banig(); mat.position.set(1, 0, -2); mat.rotation.y = .7; mat.updateWorldMatrix(true, false);
+  const K = saKama(mat);
+  assert.equal(K.sahig, true); assert.equal(K.unan, 0); near(K.higaan[1], .015, 1e-12, 'its top');
+  for (const [f, extra] of [[humiga, { daan: [[4, 4], [2, 0]], simula: .5 }], [bumangon, { simula: .5, daan: [[2, 0], [4, 4]] }]]) {
+    const hand = { higaan: K.higaan, ulo: K.ulo, ...extra }, viaBed = { kama: mat, ...extra };
+    const { tapos } = f(p, 0, hand);
+    assert.equal(f(p, 0, viaBed).tapos, tapos);
+    assert.deepEqual(frames(f, p, viaBed, tapos), frames(f, p, hand, tapos));
+    // lying, on the mat
+    f(p, f === humiga ? tapos + 1 : -1, viaBed);
+    near(p.root.position.y, .015 - p.upoTaas, 1e-12, `${f.name}: on the mat`); assert.equal(p.last.higa, 1); assert.equal(p.last.unan, 0);
+  }
+});

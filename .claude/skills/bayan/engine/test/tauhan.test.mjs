@@ -157,3 +157,98 @@ test('a shadow the reel hid stays hidden through the fade, and its opacity is th
   anino.visible = true; harap();
   assert.equal(anino.material.opacity, .2);
 });
+
+// ---- A: down onto a banig on the floor and up again ----
+const MAT = { higaan: [0, .015, 0], ulo: Math.PI };   // a banig at the world's middle, the head toward -z
+// every camera round the mat at 5 deg steps (2.5 and 5 m out, a little above), each run through fn
+const ikot = fn => {
+  for (let c = 0; c < 72; c++) for (const r of [2.5, 5]) {
+    const az = (c * 5 + 1.3) * Math.PI / 180;
+    cam.position.set(r * Math.sin(az), 1.2, r * Math.cos(az)); cam.lookAt(0, .3, 0); cam.updateMatrixWorld();
+    fn(`camera ${c * 5 + 1.3} deg ${r} m`);
+  }
+  cam.position.set(0, 1.2, 3); cam.lookAt(0, .5, 0); cam.updateMatrixWorld();
+};
+// the drawn view of each frame (1/120 s) of move on the mat until it ends, with the frame's state
+const tanaw = (move, o = MAT) => {
+  const { P, harap } = tao0(), m = move(P, 0, o), out = [];
+  for (let i = 0; i <= Math.round((m.tapos + .2) * 120); i++) {
+    const t = i / 120, s = move(P, t, o).at?.(t); harap();
+    out.push({ t, v: `${P.anyo.view} ${P.anyo.flip} ${P.anyo.higa ?? ''}`, upo: P.pose.upo, higa: P.pose.higa ?? 0, sahig: P.pose.sahig === true, s });
+  }
+  return out;
+};
+test('down onto a banig and up: the floor sit keeps the view it stood in; it changes once at most as the hips come down onto the mat', () => {
+  const bad = [];
+  ikot(where => {
+    for (const move of [humiga, bumangon]) {
+      // the floor sit only (not lying back or getting up from lying: the lying pick's own changes, as on a bed)
+      const xs = tanaw(move).filter(x => x.sahig && !(x.higa > 0));
+      let n = 0; for (let i = 1; i < xs.length; i++) if (xs[i].v !== xs[i - 1].v) n++;
+      if (n > 1) bad.push(`${move.name} ${where}: ${n} changes (${[...new Set(xs.map(x => x.v))].join(', ')})`);
+    }
+  });
+  assert.deepEqual(bad, []);
+});
+
+test('through humiga and bumangon on a banig at 120 fps the card never jumps while seated and the shadow fades no faster than over .25 s', () => {
+  // the most the card moves in a frame while seated (lying moves it about the hips, as on a bed), the most the shadow
+  // changes, and whether it stayed on the floor
+  const run = (move, look, o) => {
+    const { P, anino, harap } = tao0(look), m = move(P, 0, o);
+    let prev = null, prevE = null, maxY = 0, maxE = 0;
+    for (let i = 0; i <= Math.round((m.tapos + .2) * 120); i++) {
+      const t = i / 120; move(P, t, o); harap();
+      const y = P.pose.higa > 0 ? null : P.card.position.y, e = effective(anino);
+      if (prev !== null && y !== null) maxY = Math.max(maxY, Math.abs(y - prev));
+      if (prevE !== null) maxE = Math.max(maxE, Math.abs(e - prevE));
+      assert.ok(Math.abs(worldY(P, anino) - .012) < 1e-9, `t ${t}: the shadow at ${worldY(P, anino)}, on the floor`);
+      prev = y; prevE = e;
+    }
+    return { maxY, maxE };
+  };
+  const KAMA = { higaan: [0, .52, 0], ulo: Math.PI, lapad: 1.5, sahig: 0 };
+  for (const [name, move] of [['humiga', humiga], ['bumangon', bumangon]]) {
+    for (const look of [LOOKS.tatay, LOOKS.bata, LOOKS.bidaButil, LOOKS.lola]) for (const camPos of [[0, 1.3, 2.3], [2.5, 1.2, 0], [0, 2.5, .6], [0, 1.2, -2.5]]) {
+      cam.position.set(...camPos); cam.lookAt(0, .3, 0); cam.updateMatrixWorld();
+      const m2 = `${name} ${look.damit ?? ''} from ${camPos}`, banig = run(move, look, MAT), kama = run(move, look, KAMA);
+      // the card rises onto the thighs (angat, about 6 cm on an adult; more seen from above, the lean's share) as the
+      // legs go out: over about a fifth of a second (a bed's turn: a quarter), not in a frame
+      assert.ok(banig.maxY < 1.5 * kama.maxY + 1e-4, `${m2}: the card moved ${banig.maxY.toFixed(4)} m in a frame (a bed's turn ${kama.maxY.toFixed(4)})`);
+      assert.ok(banig.maxE <= .38 / (.25 * 120) + 1e-9, `${m2}: the shadow changed by ${banig.maxE} in a frame`);
+    }
+  }
+  cam.position.set(0, 1.2, 3); cam.lookAt(0, .5, 0); cam.updateMatrixWorld();
+});
+
+test('on a banig too, a shadow the reel hid stays hidden, and its opacity is the reel\'s after', () => {
+  const { P, anino, harap } = tao0();
+  anino.material.opacity = .2; anino.visible = false;
+  const m = humiga(P, 0, MAT);
+  for (let t = 0; t <= m.tapos; t += 1 / 120) { humiga(P, t, MAT); harap(); assert.equal(anino.visible, false); }
+  const u = bumangon(P, 0, MAT);
+  for (let t = 0; t <= u.tapos + 1; t += 1 / 120) { bumangon(P, t, MAT); harap(); assert.equal(anino.visible, false); }
+  assert.equal(anino.material.opacity, .2);
+  anino.visible = true; harap(); assert.equal(anino.material.opacity, .2);
+});
+
+const { SAHIG_UPO } = await import('../src/lakad.js');
+test('sitting down on a banig seen from above, the card leans about the floor: what touches it is not taken under it', () => {
+  const { P, harap } = tao0(), m = humiga(P, 0, MAT);
+  for (const [pos, c0] of [[[0, 1.2, 3], null], [[0, 3, .8], Math.cos(.75)]]) {
+    cam.position.set(...pos); cam.lookAt(0, .3, 0); cam.updateMatrixWorld();
+    let seen = 0;
+    for (let t = 0; t < m.tapos; t += 1 / 60) {
+      const s = humiga(P, t, MAT).at(t); harap();
+      if (s.higa > 0 || s.upo >= SAHIG_UPO) continue;   // until the hips are down (hihiga): no rise onto the thighs yet
+      const lalim = Math.max(0, -P.root.position.y), wp = P.root.getWorldPosition(new THREE.Vector3());
+      const d = cam.position.clone().sub(wp), p = Math.min(.75, Math.max(0, Math.atan2(d.y - P.taas * .5, Math.hypot(d.x, d.z))));
+      assert.ok(Math.abs(P.card.position.y - lalim * (1 - Math.cos(p))) < 1e-12, `t ${t}: the card at ${P.card.position.y}, ${lalim} under the floor`);
+      if (c0 != null && lalim > .1) { seen++; assert.ok(Math.abs(Math.cos(p) - c0) < .05, `t ${t}: from above`); }
+    }
+    if (c0 != null) assert.ok(seen > 10, 'seen from above, the root well under the floor');
+  }
+  // standing (k 0) the card is on the root
+  humiga(P, 0, MAT); harap(); assert.equal(P.card.position.y, 0);
+  cam.position.set(0, 1.2, 3); cam.lookAt(0, .5, 0); cam.updateMatrixWorld();
+});

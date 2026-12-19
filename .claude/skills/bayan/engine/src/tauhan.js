@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
 import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo,
-  HIGA_LALIM, HIGA_IKLI, kamaHalo, kamaAnino, harapPaaLalim, ULO_HR } from './lakad.js';
+  HIGA_LALIM, HIGA_IKLI, kamaHalo, kamaAnino, harapPaaLalim, ULO_HR, upoSahig, SAHIG_UPO } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -299,18 +299,23 @@ export function tao(look = {}) {
     const parentQ = root.parent ? root.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
     if (higaNg(state) > 0) { higaHarap(camera, wp, parentQ, yaw, pitch); return; }
     // seated on a bed: up on the thighs (the card leaning back toward a camera above shortens them by cos p0), and
-    // that lean (about the card's feet, under the bed) takes the hips no lower (as angat comes)
+    // that lean (about the card's feet, under the bed) takes the hips no lower (as angat comes). Sitting down on the
+    // floor (sahig: lakad.js upoSahig) the root goes under it (as far as the floor is over it, lalim), and the lean
+    // would take what touches the floor (the feet, the knees, then the hips) under it by lalim (1 - cos p0): it does not
     const pose = poseOf(state), angat = angatNg(state, pose, 0), u0 = pose.upo === true ? 1 : +pose.upo || 0;
-    if (angat) {
+    const lalim = pose.sahig && state.sahig != null ? Math.max(0, state.sahig - root.position.y) : 0;
+    if (angat || lalim) {
       const hipH = -(HIP + (pose.bob || 0) + (state.bob || 0) + .2 * u0) * L.taas;
       const c0 = Math.cos(clamp(pitch, 0, P.maxTilt));
-      card.position.set(0, angat * L.taas * c0 + angat / HITA * hipH * (1 - c0), 0); inilipat = true;
+      card.position.set(0, angat * L.taas * c0 + Math.max(angat / HITA * hipH, lalim) * (1 - c0), 0); inilipat = true;
     } else if (inilipat) { card.position.set(0, 0, 0); inilipat = false; }  // up again: back on the root
     // the contact shadow lies on the floor (aninoSahig); seated on a bed with the legs up it (hihiga, as the klip has it)
     // it would be under the bed, so it fades out as the legs come up (kamaAnino: 1 at mid-turn, 0 along the bed) and is hidden
-    // as lying is; seated on its edge with the legs hanging (before hihiga) the feet are near the floor and it stays
+    // as lying is; seated on its edge with the legs hanging (before hihiga) the feet are near the floor and it stays.
+    // Sitting down on the floor (sahig: lakad.js upoSahig) it fades as the legs go out, linearly in k (kilos.js: in time)
     aninoSahig();
-    aninoHalo(state.hihiga && u0 > 0 ? kamaAnino((pose.legs || POSES.tayo.legs).L) : 1);
+    const anino = pose.sahig ? clamp((1 - u0) / (1 - SAHIG_UPO)) : kamaAnino((pose.legs || POSES.tayo.legs).L);
+    aninoHalo(state.hihiga && u0 > 0 ? anino : 1);
     // the automatic view (papunta set; a given view turns it off): about to lie (hihiga) the lying pick's start view
     if (state.papunta != null) {
       if (state.hihiga) piliHihiga(camera, parentQ.clone(), yaw, pitch);   // a copy: parentQ.invert() below changes it
@@ -331,9 +336,9 @@ export function tao(look = {}) {
     // a sit move (upo a number: lakad.js upoTayo, kilos.js): seen from where it stood (the feet stay put while the root
     // goes back onto the seat), so a camera near the edge of two views does not flip the drawing as it sits, and the
     // move starts in the view the person stood in. The sit move's own feet, whatever the legs do (kilos.js swings them
-    // up onto a bed seated)
+    // up onto a bed seated); a floor sit's (sahig: lakad.js upoSahig) its own
     if (typeof pose.upo === 'number') {
-      const d = paaHarap(upoTayo(pose.upo), 'L', P.binti) - paaHarap(upoTayo(0), 'L', P.binti);
+      const sit = pose.sahig ? upoSahig : upoTayo, d = paaHarap(sit(pose.upo), 'L', P.binti) - paaHarap(sit(0), 'L', P.binti);
       saKamera[0] -= Math.sin(state.papunta) * d; saKamera[1] -= Math.cos(state.papunta) * d;
     }
     pinili = piliView(state.papunta, saKamera, { views: pose.views, flip: state.flip || 1, tingin, pahilis: pose.pahilis, dulo: pose.pahilisDulo });
@@ -604,7 +609,7 @@ export function tao(look = {}) {
     // under the surface), the knee scaled with it, so lying back starts from them. kamaPaa(k, sd, p): the seated leg p,
     // blended (kamaW 0: p as it is)
     const kamaW = !higa && s.hihiga && u > 0 && !side ? kamaHalo(legs.L) : 0;
-    const kamaLalim = kamaW > 0 ? harapPaaLalim(legs, u, { hita: P.hita, binti: P.binti, angat: angat * L.taas, hihiga: s.hihiga }) / L.taas : 0;
+    const kamaLalim = kamaW > 0 ? harapPaaLalim(legs, u, { hita: P.hita, binti: P.binti, angat: angat * L.taas, hihiga: s.hihiga, sahig: pose.sahig }) / L.taas : 0;
     const kamaPaa = (k, sd, p) => {
       if (!(kamaW > 0)) return p;
       const q = higaPaa(k, sd, 0, 'flat', 1), m = [0, 1, 2, 3].map(i => i < 3 ? [0, 1].map(j => p[i][j] + (q[i][j] - p[i][j]) * kamaW) : p[3] + (q[3] - p[3]) * kamaW);
@@ -618,6 +623,13 @@ export function tao(look = {}) {
       a1 += kamaHilig;
       const th = TH - (BUT ? .03 : 0);                     // a bean's legs start a little lower, inside its round bottom
       let l1 = th;
+      // a floor sit (sahig: lakad.js upoSahig) seen from the front, the back or a diagonal: its own legs projected as a
+      // walk's are (walkLimb), splayed as tayo stands, so the knees come up and the feet stay on the floor (never lower
+      // than harapPaaLalim's sahig depth, which kilos.js's height keeps over it); on the mat (hihiga) on to lying's
+      if (pose.sahig && !side) {
+        const [o1, o2] = POSES.tayo.legs[k];
+        return [kamaPaa(k, sd, palabas(walkLimb(hipX(k), HIP + (BUT ? .03 : 0), a1, a2, th, SH, psi), sd, o1, o1 + o2)), sd, dim, k];
+      }
       // seen from the front, the thighs come toward us: short, the knees apart (a sit move: also at u 0, tayo's legs)
       if ((u > 0 || kilos) && !side) { const [buka, hita] = upoHarap(u); a1 = buka; a2 = 0; l1 = th * hita; }
       if (walk && !kilos) {                                // splayed as tayo stands; the hip swayed, the foot not

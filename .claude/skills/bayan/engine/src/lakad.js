@@ -341,6 +341,86 @@ export function upoY(binti, k, sahig, upuan, upoTaas, sukat = {}) {
   return Math.max(saSahig(k) - lubog * smooth((k - .5) / .5), saUpuan(k) - akyat * (1 - smooth(k / .5)));
 }
 
+// how far under the hips the lowest drawn knee or foot of a pose is (metres, + down), as tauhan.js draws its legs: the
+// side view's, turned by the body's stoop (sukat.hilig) and by a pose's lean where it turns the legs too (not a sit
+// move's: that one bends at the hips); and the front and back views' where they hang lower: a seated pose's (upo > 0 or
+// a sit move: upoHarap's spread and short thigh, the shins hanging), a floor sit's (sahig: its side legs projected,
+// turned out .05 as tayo's). sukat: binti (P.binti, the whole leg), hita (P.hita; by default an adult's share), hilig
+export function paaLalim(pose, { binti, hita, hilig = 0 } = {}) {
+  if (!(binti > 0)) throw new Error('paaLalim: sukat.binti (the leg length in metres) is missing');
+  hita ??= binti * TH / (TH + SH);
+  const sh = binti - hita, u = pose.upo === true ? 1 : +pose.upo || 0, galaw = !!pose.lakad && typeof pose.upo === 'number';
+  const a = hilig + (galaw ? 0 : pose.lean || 0), sa = Math.sin(a), ca = Math.cos(a);
+  let lalim = -Infinity;
+  for (const k of ['L', 'R']) {
+    const [a1, a2] = pose.legs[k], tf = hita * Math.sin(a1), ty = hita * Math.cos(a1), y = ty + sh * Math.cos(a1 + a2);
+    lalim = Math.max(lalim, tf * sa + ty * ca, (tf + sh * Math.sin(a1 + a2)) * sa + y * ca);
+    if (pose.sahig) lalim = Math.max(lalim, Math.cos(TAYO) * Math.max(ty, y) * Math.cos(hilig));
+  }
+  if (!pose.sahig && (u > 0 || galaw)) { const [buka, bahagi] = upoHarap(u); lalim = Math.max(lalim, Math.cos(buka) * (hita * bahagi + sh) * Math.cos(hilig)); }
+  return lalim;
+}
+
+// ---- sitting down on the floor ----
+
+// a floor sit (a banig: kilos.js humiga and bumangon on one) by its keys: standing (tayo), a kneel (POSES.luhod's legs)
+// at k .5, sat back on the floor with the knees up at SAHIG_UPO (the hips are down), the long sit at 1 (the legs straight
+// out along the mat, as on a bed). Down to SAHIG_UPO the hips go in a straight line as seen from the feet between two
+// keys, from rest to rest (smoothstep), the knees bending as they must (the adult's thigh and shin): the hips never rise
+// on the way down. After it only the legs move, the hips on the mat: their angles go straight to the long sit's
+// (smoothstep), so the shins come down along the mat evenly (as a bed's turn swings them), not all at the end as a
+// straightening leg's would, the feet no lower than at SAHIG_UPO. There the shins are no more than half way up and bent
+// more than half the seat's, so tauhan.js's rise onto the thighs and its front legs' turn to lying's (hihiga) start
+// after it, where kilos.js turns hihiga on
+export const SAHIG_UPO = .7;
+const LUHOD = [.9, -2.2], TUHOD_TAAS = [2.27, -1.49], HABA = [Math.PI / 2, 0];
+const SAHIG_SUSI = [[0, TAYO_BINTI], [.5, LUHOD], [SAHIG_UPO, TUHOD_TAAS], [1, HABA]];
+const HITA_B = TH / (TH + SH), BINTI_B = SH / (TH + SH);   // the thigh and the shin, of the leg's length
+// the foot from the hip [forward, down], of the leg's length; and back: the legs with the knee forward (the shin folds
+// back under the thigh, a2 <= 0)
+const paaMula = ([a1, a2]) => [HITA_B * Math.sin(a1) + BINTI_B * Math.sin(a1 + a2), HITA_B * Math.cos(a1) + BINTI_B * Math.cos(a1 + a2)];
+const acos1 = x => Math.acos(Math.min(1, Math.max(-1, x)));
+function bintiMula([f, y]) {
+  const L = Math.min(1, Math.max(Math.abs(HITA_B - BINTI_B), Math.hypot(f, y))), phi = Math.atan2(f, y);
+  const al = acos1((HITA_B * HITA_B + L * L - BINTI_B * BINTI_B) / (2 * HITA_B * L));
+  const be = acos1((BINTI_B * BINTI_B + L * L - HITA_B * HITA_B) / (2 * BINTI_B * L));
+  return [phi + al, -(al + be)];
+}
+// a floor sit at k (0 standing, 1 sat on the floor with the legs out), to pass as a pose: upoTayo's (the seat drop with
+// k, its lean, arms, a load, its views) with the floor's legs, marked sahig (tauhan.js draws its front and back views'
+// legs projected from the side's). Getting up is the same move backward, upoSahig(1 - k). The caller times k (kilos.js:
+// linearly; each key's stretch eases itself)
+export function upoSahig(k, { istilo = 'karaniwan' } = {}) {
+  const u = upoTayo(k, { istilo });
+  k = u.upo;
+  const j = SAHIG_SUSI.findIndex(([q]) => q >= k), [q1, b] = SAHIG_SUSI[j];
+  let leg = b;
+  if (q1 !== k) {
+    const [q0, a] = SAHIG_SUSI[j - 1], s = smooth((k - q0) / (q1 - q0)), pa = paaMula(a), pb = paaMula(b);
+    leg = q0 >= SAHIG_UPO ? a.map((x, i) => x + (b[i] - x) * s) : bintiMula([pa[0] + (pb[0] - pa[0]) * s, pa[1] + (pb[1] - pa[1]) * s]);
+  }
+  return { ...u, legs: { L: [...leg], R: [...leg] }, sahig: true };
+}
+
+// the root's y at k of a floor sit (upoSahig) by a person with legs binti metres long (P.binti), from the floor sahig
+// down onto a mat whose top is at surface, its hips upoTaas over the root when seated (P.upoTaas). The higher of:
+// - the lowest drawn knee or foot (paaLalim, every view) where it stands at k 0: on the floor;
+// - the hips on the mat: never under surface.
+// k 0 gives sahig, k 1 surface - upoTaas (upoY's contract), and it is continuous: a person whose seated legs would end
+// under the floor (an old person's stoop turns the legs out along it down) sinks onto the mat after SAHIG_UPO, where
+// kilos.js has hihiga on and tauhan.js lays the legs on the mat. sukat as upoY's: taas, hita, hilig (the person, P)
+export function sahigY(binti, k, sahig, surface, upoTaas, sukat = {}) {
+  const { taas = binti / (TH + SH) } = sukat, m = { binti, hita: sukat.hita, hilig: sukat.hilig };
+  k = Math.min(1, Math.max(0, +k || 0));
+  if (k === 0) return sahig;
+  if (k === 1) return surface - upoTaas;
+  const L0 = paaLalim(upoSahig(0), m);
+  const saSahig = q => sahig + .2 * q * taas + paaLalim(upoSahig(q), m) - L0;   // the knees and feet on the floor
+  const saBanig = q => surface - upoTaas - .2 * (1 - q) * taas;                  // the hips on the mat
+  const lubog = Math.max(0, saSahig(1) - saBanig(1)), akyat = Math.max(0, saBanig(0) - sahig);
+  return Math.max(saSahig(k) - lubog * smooth((k - SAHIG_UPO) / (1 - SAHIG_UPO)), saBanig(k) - akyat * (1 - smooth(k / .5)));
+}
+
 // ---- lying down ----
 
 // A lying person (tauhan.js set({ higa, panig, ulo })) is drawn one of two ways, picked from the camera:
@@ -400,9 +480,11 @@ export const kamaAnino = ([a1, a2]) => {
 // (upoHarap), the shins hanging whatever the pose's legs, so on a bed they went 33-40 cm into it. With hihiga (and u > 0)
 // the legs go over by kamaHalo (of legs.L: kilos.js swings both alike, and tauhan.js's angat reads L too) to lying's at
 // higa 0: straight down the card, turned out .05 as tayo's, HIGA_IKLI of their length or as short as reaches
-// HIGA_LALIM under the surface. tauhan.js draws the foot this far down
-export function harapPaaLalim(legs, u, { hita, binti, angat = 0, hihiga = false } = {}) {
-  const [buka, bahagi] = upoHarap(u), upo = Math.cos(buka) * (hita * bahagi + binti - hita);
+// HIGA_LALIM under the surface. tauhan.js draws the foot this far down. A floor sit (sahig: upoSahig's pose) is drawn
+// from the front with its own legs projected, turned out .05, not the seated drawing's hanging shins
+export function harapPaaLalim(legs, u, { hita, binti, angat = 0, hihiga = false, sahig = false } = {}) {
+  const [buka, bahagi] = upoHarap(u), [a1, a2] = legs.L;
+  const upo = sahig ? Math.cos(TAYO) * (hita * Math.cos(a1) + (binti - hita) * Math.cos(a1 + a2)) : Math.cos(buka) * (hita * bahagi + binti - hita);
   const w = hihiga && u > 0 ? kamaHalo(legs.L) : 0;
   if (!(w > 0)) return upo;
   const higa = Math.cos(.05) * binti * Math.min(HIGA_IKLI, (angat + HIGA_LALIM) / binti);

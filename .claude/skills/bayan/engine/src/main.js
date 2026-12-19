@@ -10,6 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { InkPass, OverlayPass } from './ink.js';
 import { dofFix, headOf, uloNgKard, CAP_TOP } from './kamera.js';
+import { paaLalim } from './lakad.js';
 import { SHOTS, CAPTIONS, DURATION, FADES } from './shots.js';
 
 const W = 720, H = 1280;
@@ -267,11 +268,12 @@ window.suri = (t, o = {}) => {
       // feet are wider than a point, and a card sits on the front edge of its seat); sinking from the point itself.
       // Part way down or up (0 < upo < 1, lakad.js upoY) either holds the body: the feet on the floor (the root) or the
       // hips on the seat (upoTaas over the root, and .2 (1 - upo) of the height more, as drawn); the one that does is
-      // checked, else the nearer to its surface
+      // checked, else the nearer to its surface. Sitting down on the floor (sahig: lakad.js upoSahig, kilos.js on a
+      // banig) the root goes under the floor: the lowest drawn knee or foot (paaLalim under the hips) stands on it
       if (ground) {
-        const supports = [];
-        if (upo < 1) supports.push(wp.clone());
-        if (upo > 0) supports.push(wp.clone().add(V3(0, (P.upoTaas ?? 0) + .2 * (1 - upo) * T, 0)));
+        const supports = [], balakang = (P.upoTaas ?? 0) + .2 * (1 - upo) * T;
+        if (upo < 1) supports.push(po.sahig ? wp.clone().add(V3(0, balakang - paaLalim(po, P), 0)) : wp.clone());
+        if (upo > 0) supports.push(wp.clone().add(V3(0, balakang, 0)));
         const sukat = foot => {
           const gap = (dx, dz) => {
             const h = firstHit(foot.clone().add(V3(dx, .3, dz)), DOWN, 1e4, list, skip, root);
