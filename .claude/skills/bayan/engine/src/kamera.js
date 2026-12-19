@@ -8,7 +8,7 @@
 // impacts are 6-8 frame kicks that flip sign every frame, whips are short and smeared.
 import * as THREE from 'three';
 import { mat, std, mesh, rng } from './bayan.js';
-import { uloNg, ULO_HR } from './lakad.js';
+import { uloNg } from './lakad.js';
 
 export const W = 720, H = 1280, ASPECT = W / H;
 export const CAP_TOP = 860;            // captions grow up to about y 875: faces stay above this (px from the top)
@@ -49,12 +49,11 @@ export function face(p, from, upo, o = {}) {
   if (!p.root) return v3(p);
   return faceAt(p, p.root.getWorldPosition(V()), from, upo, o);
 }
-// the head faceAt, uloNgKard and scaleOf aim at: the older looks' (dati) numbers whatever the look, as they always did, about
-// 5 cm above the drawn kinang head (a stand-in with only the look's age gets lakad.js uloNg's dati)
-const datiUlo = p => uloNg({ taas: p.taas, binti: p.binti, look: { edad: p.look?.edad } });
-// face() for p standing at wp (their feet, a Vector3 it changes and returns), wherever the root is now
+// face() for p standing at wp (their feet, a Vector3 it changes and returns), wherever the root is now. The head is the
+// one the person's look draws (lakad.js uloNg: a tao()'s own P.uloTaas and P.uloR, a stand-in's look, else the older
+// looks'); R, which a lying head rests on, is the radius with the hair (P.uloR: the back of the head on the mat is hair)
 function faceAt(p, wp, from, upo, { higa, ulo, lean: yuko, papunta } = {}) {
-  const T = p.taas, { gitna: H0, R } = datiUlo(p);
+  const T = p.taas, { gitna: H0, R } = uloNg(p);
   const drawn = typeof p.pose?.higa === 'number' ? p.pose : null;
   const hh = clamp(+(higa ?? drawn?.higa ?? 0) || 0);
   const u = upo === true ? 1 : clamp(+upo || 0), u0 = hh > 0 && upo == null ? 1 : u;
@@ -76,18 +75,15 @@ function faceAt(p, wp, from, upo, { higa, ulo, lean: yuko, papunta } = {}) {
   return wp.add(head.addScaledVector(lean.sub(V(0, h, 0)), 1 - hh));
 }
 const items = who => [].concat(who).map(w => w?.p?.root ? w : w?.root ? { p: w } : { pt: w });
-// (exported for the debug output of main.js's check before the render, window.suri: where the older looks put the face)
+// (exported for the debug output of main.js's check before the render, window.suri: where the camera aims)
 export const headOf = (it, from) => it.p ? face(it.p, from, it.upo, it) : v3(call(it.pt));
 // the head as a card draws it, for main.js's check: its centre on the card (ulo, card space: tauhan.js's P.gitnaUlo,
-// with the seat drop, a lean, a stoop and a lying head; without it the older looks' standing head, at P.uloCy or the
-// looks' height, lowered by .2 x upo of the height and by bob), its drawn radius Rl (from the standing head's height:
-// tauhan.js HY = -(1 - HR) - .004), and in the world its centre (gitna) and the point one radius from it along the
-// card's width (gilid): the two projected give the head's size on screen wherever on the card the head is drawn
+// with the seat drop, a lean, a stoop and a lying head; without it the standing head, lakad.js uloNg's, lowered by
+// .2 x upo of the height and by bob), its drawn radius Rl (uloNg's R: P.uloR, with the hair, as the card draws it), and
+// in the world its centre (gitna) and the point one radius from it along the card's width (gilid): the two projected
+// give the head's size on screen wherever on the card the head is drawn
 export function uloNgKard(P, upo = 0, bob = 0) {
-  const g = P.card.geometry; if (!g.boundingBox) g.computeBoundingBox();
-  const bb = g.boundingBox, T = P.taas;
-  const hl0 = P.uloCy != null ? bb.max.y - P.uloCy * (bb.max.y - bb.min.y) : datiUlo(P).taas;
-  const Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / T)) * T;
+  const T = P.taas, { taas: hl0, R: Rl } = uloNg(P);
   const ulo = P.gitnaUlo ? P.gitnaUlo.clone() : V(0, hl0 - (.2 * upo + bob) * T, 0);
   return { ulo, Rl, gitna: P.card.localToWorld(ulo.clone()), gilid: P.card.localToWorld(ulo.clone().add(V(Rl, 0, 0))) };
 }
@@ -101,11 +97,14 @@ export const point = x => x?.root ? face(x) : x?.p?.root ? face(x.p, null, x.upo
 export const SIZE = { ecu: .8, cu: 1.3, mcu: 1.9, ms: 2.6, fs: 3.4, ws: 7, ews: 16 };
 export const FACE_Y = { ecu: .42, cu: .4, mcu: .37, ms: .35, fs: .3, ws: .36, ews: .4 };
 const BYHEAD = { ecu: 1, cu: 1, mcu: 1 };
+// a head size scales by the head as drawn, hair and all (uloNg's R), against the bare head of a 1.6 m adult in the same
+// look: an adult's close-up is as wide as it was before the looks' heads were read (the hair adds 3-4%: a little room
+// for a bun or curlers), a child's wider by its bigger head
 function scaleOf(list, size) {
   let s = 0;
   for (const it of list) {
     if (!it.p) { s = Math.max(s, 1); continue; }
-    s = Math.max(s, BYHEAD[size] ? datiUlo(it.p).R / (ULO_HR.dati[0] * 1.6) : it.p.taas / 1.6);
+    s = Math.max(s, BYHEAD[size] ? uloNg(it.p).R / uloNg({ taas: 1.6, look: { estilo: it.p.look?.estilo } }).R : it.p.taas / 1.6);
   }
   return s || 1;
 }

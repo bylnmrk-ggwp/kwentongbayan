@@ -700,7 +700,7 @@ test('kamaAnino: the shadow share is 1 until mid-turn, 0 along the bed, linear i
   assert.equal(kamaAnino([Math.PI / 2, 0]), 0);
 });
 
-// uloNg: the one place that knows how big the drawn head is and where it sits (tauhan.js draws from ULO_HR; kilos, kamera, siwang ask)
+// uloNg: the one place that knows how big the drawn head is and where it sits (tauhan.js draws from ULO_HR; kilos and kamera ask)
 test('uloNg gives what tao() draws, for every look estilo, adult and child', async () => {
   const wala = new Proxy(function () {}, {
     get: (_, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : wala, apply: () => wala, set: () => true,

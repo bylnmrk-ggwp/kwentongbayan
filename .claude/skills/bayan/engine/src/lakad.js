@@ -8,7 +8,7 @@ export function limbPts(ox, oy, side, a1, a2, l1, l2) {
   return [[ox, oy], [ex, ey], [hx, hy], b];
 }
 
-// the drawn head's size, the one copy (tauhan.js draws from it; kilos, kamera and siwang ask uloNg): its radius as a
+// the drawn head's size, the one copy (tauhan.js draws from it; kilos and kamera ask uloNg): its radius as a
 // fraction of the body's height, [adult, child], per look estilo. The centre stands 1.004 - radius up (tauhan.js HY)
 export const ULO_HR = { kinang: [.2, .228], bilog: [.178, .212], dati: [.168, .2] };
 // the head of person (or stand-in) p: taas its standing centre's height (m), gitna the same as a fraction of the body's

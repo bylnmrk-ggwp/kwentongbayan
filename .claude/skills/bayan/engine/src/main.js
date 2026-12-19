@@ -234,7 +234,7 @@ window.suri = (t, o = {}) => {
       if (near < cam.near + .05) F.push({ check: 'camera', who, value: near, mali: true });
       // the face: the head's centre where the card draws it (tauhan.js's P.gitnaUlo: with the seat drop, part way too,
       // a kneel's bob, a lean, an old body's stoop and a lying head moved onto its back; kamera.js's headOf is the same
-      // point on a standing card turned to the camera, at the older looks' head height), on the card as it stands,
+      // point on a standing card turned to the camera, at the look's drawn head height), on the card as it stands,
       // leans or lies, and the point one drawn radius from it along the card (kamera.js uloNgKard): its size on screen
       const T = P.taas, { ulo, Rl, gitna: head, gilid } = uloNgKard(P, upo, po.bob || 0), hl = ulo.y, R = head.distanceTo(gilid);
       const D = dbg && { who, near: +near.toFixed(3), view: P.view }; if (D) dbg.push(D);

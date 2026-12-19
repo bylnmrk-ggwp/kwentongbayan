@@ -459,7 +459,9 @@ export function telepono(o = {}) {
 
 // ---------------- 2D: people drawn from their cards ----------------
 // draws person P's head and shoulders (from its card canvas) to fill the box x, y, w, h; cy: the head's centre as a
-// fraction of the card's height (about .21 standing, .38 seated), zoom: the box shows the card's height / zoom
+// fraction of the card's height (about .21 standing, .38 seated; a crop set by eye, not the drawn head: a standing kinang
+// head is at P.uloCy .238, so .21 leaves it a little low, near a round avatar's middle), zoom: the box shows the card's
+// height / zoom
 export function ulo(g, P, x, y, w, h, o = {}) {
   const cv = P.canvas; const z = o.zoom ?? 2.2, cy = o.cy ?? .21;
   const sh = cv.height / z, sw = sh * w / h;

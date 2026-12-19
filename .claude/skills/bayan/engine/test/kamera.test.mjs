@@ -10,8 +10,9 @@ const BILIS = 1.2;
 const TIMES = []; for (let i = 0; i <= 14; i++) TIMES.push(1 + i * .5);   // 1 .. 8 s, step .5
 const deg = r => r * 180 / Math.PI;
 
-// a stand-in for a tao() person: what lakadSa and lakadKuha read
-const walker = () => ({ root: new THREE.Group(), taas: 1.62, binti: .567, set() {} });
+// a stand-in for a tao() person: what lakadSa and lakadKuha read; its look the default, kinang (lakad.js uloNg: its face
+// .804 of the height up, as tauhan.js draws it)
+const walker = () => ({ root: new THREE.Group(), taas: 1.62, binti: .567, look: { estilo: 'kinang' }, set() {} });
 // the heading as a ground vector (0 = +Z, PI/2 = +X)
 const dir = a => new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
 
@@ -160,23 +161,28 @@ test('lakadKuha: a steady walk holds the angle and the camera glides; no style f
 });
 
 // ---- a seated or lying face (Task 7C) ----
-// a stand-in for a tao() person at (1, .2, -2): an adult of 1.7 m (hips upoTaas over the root when seated)
-const tao7 = (o = {}) => { const root = new THREE.Group(); root.position.set(1, .2, -2); root.updateMatrixWorld(true); return { root, taas: 1.7, upoTaas: (.355 - .2) * 1.7, ...o }; };
+// a stand-in for a tao() person at (1, .2, -2): an adult of 1.7 m (hips upoTaas over the root when seated) in the
+// default look, kinang. The camera aims at the head that look draws (Part 3 D2): its centre H0 = 1.004 - .2 of the height
+// up and its radius R0 = .2 of it (lakad.js ULO_HR.kinang; before D2 every look got the older dati .836 and .168)
+const H0 = .804, R0 = .2;
+const tao7 = (o = {}) => { const root = new THREE.Group(); root.position.set(1, .2, -2); root.updateMatrixWorld(true); return { root, taas: 1.7, upoTaas: (.355 - .2) * 1.7, look: { estilo: 'kinang' }, ...o }; };
 const at3 = (v, x, y, z, m) => { for (const [a, b, n] of [[v.x, x, 'x'], [v.y, y, 'y'], [v.z, z, 'z']]) assert.ok(Math.abs(a - b) < 1e-9, `${m} ${n}: ${a} vs ${b}`); };
 test('face: part way down, the head drops by .2 x upo of the height (true is 1); headOf and point read it', () => {
   const p = tao7();
   for (const [upo, drop] of [[undefined, 0], [false, 0], [0, 0], [.25, .05], [.5, .1], [1, .2], [true, .2]]) {
-    at3(K.face(p, null, upo), 1, .2 + (.836 - drop) * 1.7, -2, `upo ${upo}`);
-    at3(K.headOf({ p, upo }), 1, .2 + (.836 - drop) * 1.7, -2, `headOf upo ${upo}`);
-    at3(K.point({ p, upo }), 1, .2 + (.836 - drop) * 1.7, -2, `point upo ${upo}`);
+    // (H0, was .836: the kinang head as drawn, D2)
+    at3(K.face(p, null, upo), 1, .2 + (H0 - drop) * 1.7, -2, `upo ${upo}`);
+    at3(K.headOf({ p, upo }), 1, .2 + (H0 - drop) * 1.7, -2, `headOf upo ${upo}`);
+    at3(K.point({ p, upo }), 1, .2 + (H0 - drop) * 1.7, -2, `point upo ${upo}`);
   }
-  // leaned toward a camera above, by the same rule as standing, at the dropped height
-  const from = new THREE.Vector3(1, 3, 1), h = (.836 - .1) * 1.7, f = K.face(p, from, .5);
+  // leaned toward a camera above, by the same rule as standing, at the dropped height (H0, was .836: D2)
+  const from = new THREE.Vector3(1, 3, 1), h = (H0 - .1) * 1.7, f = K.face(p, from, .5);
   assert.ok(Math.abs(f.distanceTo(p.root.position) - h) < 1e-9, 'the lean keeps the height from the feet');
   assert.ok(f.z < -2 && f.y < .2 + h, 'leaned back, away from the camera');
 });
 test('face: lying, the head goes back about the hips toward ulo and rests about a head radius over the surface', () => {
-  const p = tao7(), hips = .2 + p.upoTaas, L = (.836 - .2) * 1.7 - p.upoTaas, R = (1.004 - .836) * 1.7;
+  // (H0 and R0, were .836 and 1.004 - .836: the kinang head as drawn lies further down the body and is bigger, D2)
+  const p = tao7(), hips = .2 + p.upoTaas, L = (H0 - .2) * 1.7 - p.upoTaas, R = R0 * 1.7;
   for (const ulo of [0, Math.PI / 2, -2.4]) {
     at3(K.face(p, null, undefined, { higa: 1, ulo }), 1 + Math.sin(ulo) * L, hips + R, -2 + Math.cos(ulo) * L, `ulo ${ulo} flat`);
     // part way: on the circle about the hips, a radius' share up
@@ -192,12 +198,13 @@ test('face: lying, the head goes back about the hips toward ulo and rests about 
   const q = tao7({ pose: { upo: 0, higa: 1, ulo: Math.PI / 2 } });
   at3(K.face(q), 1 + L, hips + R, -2, 'read from P.pose');
   at3(K.headOf({ p: q }), 1 + L, hips + R, -2, 'headOf reads it too');
-  at3(K.face(q, null, undefined, { higa: 0 }), 1, .2 + .836 * 1.7, -2, 'higa 0 given: upright, standing');
-  // an older reel's mark (higa: true on a pose) is not a lying drawing: upright as before
-  at3(K.face(tao7({ pose: { higa: true } })), 1, .2 + .836 * 1.7, -2, 'a boolean mark');
+  at3(K.face(q, null, undefined, { higa: 0 }), 1, .2 + H0 * 1.7, -2, 'higa 0 given: upright, standing');   // (H0, was .836: D2)
+  // an older reel's mark (higa: true on a pose) is not a lying drawing: upright as before (H0, was .836: D2)
+  at3(K.face(tao7({ pose: { higa: true } })), 1, .2 + H0 * 1.7, -2, 'a boolean mark');
 });
 test('face: a lean (with the heading) bends the head forward about the hips; headOf and point read a kilos at(t)', () => {
-  const p = tao7(), hips = .2 + p.upoTaas + .2 * .5 * 1.7, L = (.836 - .1) * 1.7 - (p.upoTaas + .1 * 1.7), a = .4;
+  // (H0, was .836: the kinang head as drawn, D2)
+  const p = tao7(), hips = .2 + p.upoTaas + .2 * .5 * 1.7, L = (H0 - .1) * 1.7 - (p.upoTaas + .1 * 1.7), a = .4;
   for (const papunta of [0, Math.PI / 2, -2]) {
     const want = [1 + Math.sin(papunta) * L * Math.sin(a), hips + L * Math.cos(a), -2 + Math.cos(papunta) * L * Math.sin(a)];
     at3(K.face(p, null, .5, { lean: a, papunta }), ...want, `papunta ${papunta}`);
@@ -205,24 +212,84 @@ test('face: a lean (with the heading) bends the head forward about the hips; hea
     at3(K.point({ p, upo: .5, lean: a, papunta }), ...want, `point ${papunta}`);
   }
   // no heading, no lean: upright
-  at3(K.face(p, null, .5, { lean: a }), 1, .2 + (.836 - .1) * 1.7, -2, 'no heading');
+  at3(K.face(p, null, .5, { lean: a }), 1, .2 + (H0 - .1) * 1.7, -2, 'no heading');   // (H0, was .836: D2)
 });
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} vs ${b}`);
 test('uloNgKard: the head\'s radius point is one drawn radius from the drawn centre along the card, wherever the head is', () => {
   // a 1.7 m card (feet at its origin) on a root turned and moved, its head drawn off the card's middle (a lying profile
-  // head, a lean) or not given (the older looks)
+  // head, a lean) or not given (a stand-in: its look's standing head). The head's height and radius are the person's own,
+  // as tao() sets them (P.uloTaas, P.uloR: with the hair), else the look's (D2: before it the radius came from
+  // P.uloCy's height, 1.004 - that, without the hair, and a stand-in without P.uloCy got the dati head)
   const root = new THREE.Group(), card = new THREE.Mesh(new THREE.PlaneGeometry(.9, 1.7).translate(0, .85, 0));
   root.add(card); root.position.set(1, .2, -2); root.rotation.y = .7; card.rotation.x = -.3; root.updateMatrixWorld(true);
-  const uloCy = .1, hl0 = 1.7 - uloCy * 1.7, Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / 1.7)) * 1.7;
-  const xAxis = new THREE.Vector3(1, 0, 0).transformDirection(card.matrixWorld);
-  for (const gitnaUlo of [new THREE.Vector3(.8, .4, 0), new THREE.Vector3(-.8, 1.2, 0), new THREE.Vector3(.1, 1.3, 0), null]) {
-    const P = { card, taas: 1.7, uloCy, gitnaUlo }, u = K.uloNgKard(P, .5, .01);
-    const want = gitnaUlo ?? new THREE.Vector3(0, hl0 - (.2 * .5 + .01) * 1.7, 0), m = `head at ${want.x}, ${want.y}`;
-    assert.ok(u.ulo.distanceTo(want) < 1e-6, `${m}: ulo ${u.ulo.toArray()}`);   // (the card's box is float32)
+  const xAxis = new THREE.Vector3(1, 0, 0).transformDirection(card.matrixWorld), look = { estilo: 'kinang' };
+  for (const [own, hl0, Rl] of [[{ uloTaas: 1.53, uloR: .35 }, 1.53, .35], [{}, H0 * 1.7, R0 * 1.7]]) for (const gitnaUlo of [new THREE.Vector3(.8, .4, 0), new THREE.Vector3(-.8, 1.2, 0), new THREE.Vector3(.1, 1.3, 0), null]) {
+    const P = { card, taas: 1.7, look, gitnaUlo, ...own }, u = K.uloNgKard(P, .5, .01);
+    const want = gitnaUlo ?? new THREE.Vector3(0, hl0 - (.2 * .5 + .01) * 1.7, 0), m = `${own.uloR ? 'its own' : 'the look\'s'} head at ${want.x}, ${want.y}`;
+    assert.ok(u.ulo.distanceTo(want) < 1e-6, `${m}: ulo ${u.ulo.toArray()}`);
     assert.ok(u.gitna.distanceTo(card.localToWorld(want.clone())) < 1e-6, `${m}: centre`);
     near(u.Rl, Rl, 1e-6, `${m}: Rl`);
     near(u.gilid.distanceTo(u.gitna), Rl, 1e-9, `${m}: the radius point is Rl from the centre`);
     near(u.gilid.clone().sub(u.gitna).normalize().dot(xAxis), 1, 1e-9, `${m}: along the card's width`);
+  }
+});
+
+// ---- the head the look draws (Part 3 D2) ----
+// any property is a no-op function that returns another; as a number it is 0 (tao() in node: its canvas draws nothing)
+const wala = new Proxy(function () {}, {
+  get: (_, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : wala, apply: () => wala, set: () => true,
+});
+const ULO = { kinang: [.804, .2], bilog: [.826, .178], dati: [.836, .168] };   // the adult head: centre up, radius (x height)
+// lakad.js ULO_HR: the bare head's radius (x height), adult or child
+const uloHR = (estilo, edad) => ({ kinang: [.2, .228], bilog: [.178, .212], dati: [.168, .2] })[estilo][edad ? 1 : 0];
+test('face aims at the head the look draws: its centre 1.004 - its radius up; a tao()\'s own numbers first', async () => {
+  for (const [estilo, [up, r]] of Object.entries(ULO)) {
+    const p = tao7({ look: { estilo } });
+    at3(K.face(p), 1, .2 + up * 1.7, -2, `${estilo} standing`);
+    at3(K.face(p, null, true), 1, .2 + (up - .2) * 1.7, -2, `${estilo} seated`);
+    const hips = .2 + p.upoTaas, L = (up - .2) * 1.7 - p.upoTaas;
+    at3(K.face(p, null, undefined, { higa: 1, ulo: 0 }), 1, hips + r * 1.7, -2 + L, `${estilo} lying`);
+  }
+  // a child: its bigger head lower (kinang .228, bilog .212, dati .2 of the height)
+  for (const [estilo, r] of [['kinang', .228], ['bilog', .212], ['dati', .2]])
+    at3(K.face(tao7({ look: { estilo, edad: 'bata' } })), 1, .2 + (1.004 - r) * 1.7, -2, `${estilo} child`);
+  // no look at all (a reel's own stand-in, an older reel's person): the older looks' head, as before
+  at3(K.face(tao7({ look: undefined })), 1, .2 + .836 * 1.7, -2, 'no look');
+  // a person drawn by tao(): its own head (P.uloTaas, and P.uloR, with the hair, for a lying head), whatever the look
+  // says, and in every look the camera's point is that drawn centre
+  const q = tao7({ uloTaas: 1.3, uloR: .4, uloLayo: .6 });
+  at3(K.face(q), 1, .2 + 1.3, -2, 'its own standing head');
+  at3(K.face(q, null, undefined, { higa: 1, ulo: 0 }), 1, .2 + q.upoTaas + .4, -2 + (1.3 - .2 * 1.7 - q.upoTaas), 'its own lying head');
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => wala }) };
+  const { tao, LOOKS } = await import('../src/tauhan.js');
+  for (const estilo of Object.keys(ULO)) for (const edad of [undefined, 'bata']) {
+    const P = tao({ ...LOOKS.tatay, estilo, edad }), at = `tao() ${estilo} ${edad ?? 'adult'}`;
+    P.root.position.set(-1, .16, 2); P.root.updateMatrixWorld(true);
+    at3(K.face(P), -1, .16 + P.uloTaas, 2, at);
+    assert.ok(Math.abs(P.uloTaas - (1.004 - uloHR(estilo, edad)) * P.taas) < 1e-12, `${at}: the drawn centre (tauhan.js HY)`);
+  }
+});
+test('close-up sizes scale with the head as drawn, hair and all, against a 1.6 m adult\'s bare head in the same look', async () => {
+  const H = (p, size) => K.frame(p, { size }).H;
+  for (const estilo of Object.keys(ULO)) {
+    // a stand-in of the look without its own radius: an adult's close-ups as wide as before D2, the rest by its height
+    const a = tao7({ taas: 1.6, look: { estilo } });
+    for (const [size, h] of Object.entries(K.SIZE)) near(H(a, size), h, 1e-9, `${estilo} adult 1.6 m ${size}`);
+    // a child of 1.1 m: wider by its bigger head (before D2: by dati's .2 / .168 whatever the look)
+    const k = tao7({ taas: 1.1, look: { estilo, edad: 'bata' } });
+    near(H(k, 'cu'), K.SIZE.cu * uloHR(estilo, 'bata') * 1.1 / (uloHR(estilo) * 1.6), 1e-9, `${estilo} child cu`);
+    near(H(k, 'ms'), K.SIZE.ms * 1.1 / 1.6, 1e-9, `${estilo} child ms: by the height`);
+  }
+  // no look: the older looks' head, as before
+  near(H(tao7({ taas: 1.6, look: undefined }), 'mcu'), K.SIZE.mcu, 1e-9, 'no look');
+  // a person drawn by tao(): P.uloR, the radius with the hair (3-4% over the bare head), widens its close-ups that much
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => wala }) };
+  const { tao, LOOKS } = await import('../src/tauhan.js');
+  for (const estilo of Object.keys(ULO)) {
+    const P = tao({ ...LOOKS.tatay, estilo }), hair = P.uloR / (uloHR(estilo) * P.taas);
+    assert.ok(hair > 1.03 && hair < 1.04, `${estilo}: the hair adds ${((hair - 1) * 100).toFixed(1)}%`);
+    for (const size of ['ecu', 'cu', 'mcu']) near(H(P, size), K.SIZE[size] * hair * P.taas / 1.6, 1e-9, `tao() ${estilo} ${size}`);
+    near(H(P, 'fs'), K.SIZE.fs * P.taas / 1.6, 1e-9, `tao() ${estilo} fs: by the height`);
   }
 });
 
