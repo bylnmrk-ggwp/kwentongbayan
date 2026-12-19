@@ -48,10 +48,12 @@ const PAA = [Math.PI / 2, 0];    // the legs straight out along the bed
 // hips back about .05 m)
 const LAMPAS = .05;
 // lying, the head's centre goes UNAN_LAYO from higaan along ulo (the engine beds' pillows: papag's .62 to .92 m, its
-// middle .77; kama's .525 to .875, .7) and its top no further than ABOT (papag's head rail is .97 m away, kama's
-// headboard .96: the beds were made for smaller heads), so a tall person's hips go toward the foot end and a child's
-// toward the head end (usog); the beds' anchors stay as they are. A head over .33 m across its radius (kinang adults
-// over about 1.6 m) has its top at ABOT and its centre short of papag's pillow
+// middle .77; kama's .525 to .875, .7) and its top no further than ABOT (papag's head rail is .97 m away, 2 cm clear,
+// and its head corner posts' faces .958, .8 cm clear: at x +-.55, at the bed's sides, they overlap the head only on
+// screen; kama's headboard .96, 1 cm: the beds were made for smaller heads), so a tall person's hips go toward the foot
+// end and a child's toward the head end (usog); the beds' anchors stay as they are. A head over .33 m across its radius
+// (kinang adults over about 1.6 m, the 1.95 m nilalang in every look) has its top at ABOT and its centre short of
+// papag's pillow
 const ABOT = .95, UNAN_LAYO = .74;
 const UNAN = .12;            // the pillow's height (m): papag's and kama's; 0 for a banig or papag({ unan: false })
 
