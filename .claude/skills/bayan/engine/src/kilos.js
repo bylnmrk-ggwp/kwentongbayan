@@ -20,7 +20,9 @@
 //
 // Common options: simula (when it starts, s; before it the person is in the start state, after tapos in the end one),
 // istilo (the walk style: also the steps, the sitting lean and a load), bilis (1: every move's length is divided by it,
-// and the walk goes at the style's speed times it), sahig (the floor's height, 0).
+// and the walk goes at the style's speed times it; 0 or less is 1, not lakadSa's standing still), sahig (the floor's
+// height, 0). The places (upuan, higaan, daan) and headings (harap, ulo) are in the root's parent's space: kilos.js sets
+// root.position itself, so put the root straight in the scene and they are world points.
 // The contract with tauhan.js (keep it): a seated person's root is at root.y = the seat's (or the bed's) surface -
 // p.upoTaas, the hips on the surface; part way down root.y = lakad.js upoY(p.binti, k, sahig, seat, p.upoTaas, p), and
 // lying keeps the seated root while the card turns about the hips. Each frame sets pose, papunta, higa, panig, ulo,
@@ -72,6 +74,12 @@ const punto = (v, sino, ano) => {
   return v;
 };
 const anggulo = (a, sino, ano) => { if (!Number.isFinite(a)) throw new Error(`${sino}: ${ano} is a heading in radians (as papunta)`); return a; };
+// the side of a bed to sit on: 1 or -1 (0 would seat them on its middle line, 2 twice as far out); unset or null: none
+const suriinDako = (d, sino) => {
+  if (d != null && d !== 1 && d !== -1) throw new Error(`${sino}: dako is 1 or -1 (the side of the bed to sit on: 1 its own +x), not ${String(d)}`);
+  return d;
+};
+// bilis 0 (or below, or unset) is the normal speed, 1: unlike lakadSa's, where 0 stands still
 const bilisNg = b => (b > 0 ? b : 1);
 
 // the feet's forward offset from the root at sit move k (the root is under the hips)
@@ -279,7 +287,7 @@ export function humiga(p, t, o = {}) {
   const { daan, higaan, ulo, simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
   suriin(p, 'humiga', istilo);
   const { panig, unan } = higaOpts(o, 'humiga'), b = bilisNg(bilis), K = kamaNg(p, o);
-  const s = o.dako ?? (daan?.length ? K.dakoNg(daan.at(-1)) : 1), E = K.gilid(s), y = higaan[1] - p.upoTaas;
+  const s = suriinDako(o.dako, 'humiga') ?? (daan?.length ? K.dakoNg(daan.at(-1)) : 1), E = K.gilid(s), y = higaan[1] - p.upoTaas;
   const { moves, tapos, H } = paupo(p, simula, { daan, upuan: [E[0], higaan[1], E[1]], harap: K.harap(s), istilo, b, sahig });
   const higa = { panig, ulo, unan }, H1 = H + wrap(ulo + Math.PI - H);
   const turn = baling({ t0: tapos, b, E, hips: K.hips, y, H0: H, H1, istilo, higa });
@@ -297,7 +305,7 @@ export function bumangon(p, t, o = {}) {
   suriin(p, 'bumangon', istilo);
   if (wakas !== 'tayo' && wakas !== 'upo') throw new Error(`bumangon: unknown wakas '${wakas}' ('tayo', 'upo')`);
   const { panig, unan } = higaOpts(o, 'bumangon'), b = bilisNg(bilis), K = kamaNg(p, o);
-  const s = o.dako ?? (daan?.length ? K.dakoNg(daan[0]) : 1), E = K.gilid(s), y = higaan[1] - p.upoTaas, harap = K.harap(s);
+  const s = suriinDako(o.dako, 'bumangon') ?? (daan?.length ? K.dakoNg(daan[0]) : 1), E = K.gilid(s), y = higaan[1] - p.upoTaas, harap = K.harap(s);
   const higa = { panig, ulo, unan }, H0 = ulo + Math.PI, D = HIGA / b, t1 = simula + D;
   const up = { t0: simula, t1, sa: time => ({ x: K.hips[0], y, z: K.hips[1], papunta: H0, pose: { ...upoPose(1, istilo), legs: bothLegs(PAA) }, upo: 1, higa: 1 - smoother(bahagi(time, simula, D)), hihiga: [...K.hips], ...higa }) };
   const H1 = H0 + wrap(harap - H0);

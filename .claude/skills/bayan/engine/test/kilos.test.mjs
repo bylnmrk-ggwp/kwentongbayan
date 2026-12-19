@@ -310,3 +310,21 @@ test('kilos: wrong options throw', () => {
   assert.throws(() => bumangon(fake(), 0, { higaan: BED, ulo: ULO, wakas: 'lakad' }), /wakas/);
   assert.throws(() => umupo(fake(), 0, { upuan: SEAT, harap: 0, istilo: 'sayaw', daan: [[0, 0], [1, 1]] }), /istilo/);
 });
+
+test('humiga / bumangon: dako is 1 or -1 (0 used to seat them on the middle line, 2 twice as far out); a wrong one throws', () => {
+  for (const f of [humiga, bumangon]) for (const dako of [0, 2, -.5, NaN, '1', true]) {
+    assert.throws(() => f(fake(), 0, { higaan: BED, ulo: ULO, dako }), /dako/, `${f.name} dako ${String(dako)}`);
+  }
+  // 1 and -1 are the two edges, just past the bed's sides (a papag 1.2 m wide: .65 m from its middle line); unset: 1.
+  // humiga seated on the edge (sat down by .9 s, turning along it until 1.4 s), bumangon seated there at the end
+  const edge = (f, dako) => {
+    const p = fake(), o = { higaan: BED, ulo: ULO, wakas: 'upo', ...(dako === undefined ? {} : { dako }) };
+    const { tapos } = f(p, 0, o); f(p, f === humiga ? 1 : tapos + 1, o);
+    return p.root.position.x - BED[0];
+  };
+  for (const f of [humiga, bumangon]) {
+    const a = edge(f, 1), b = edge(f, -1);
+    near(Math.abs(a), .65, 1e-9, `${f.name} dako 1`); near(b, -a, 1e-9, `${f.name} dako -1: the other side`);
+    near(edge(f, undefined), a, 1e-12, `${f.name}: no dako (and no daan) is 1`);
+  }
+});

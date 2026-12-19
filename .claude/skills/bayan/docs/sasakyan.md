@@ -93,7 +93,7 @@ Shared userData (where it applies):
 - Headlights pointing into the lens flood the frame through bloom. Film a police car's flashing bar with `ilaw` off, from the front 3/4 off-axis.
 - Seen from every angle (`$ROOT/references/bayan-assets/sasakyan/ikot/`):
   - At night a car's headlight (`ilaw: true`) blows a card nearby to white (a walker in `kalye/sunod-gabi`, `taas-gabi`): keep walkers out of the beam or leave `ilaw` off.
-  - The motor's and the tricycle's rear plates are half covered by the fender; the tricycle's sidecar has no seat inside, so seat nobody in it.
+  - The motor's and the tricycle's rear plates are partly covered by the fender. The tricycle's `upuanSidecar` anchor exists but is buried inside the sidecar's solid body box, so seat nobody in it.
   - The kalesa has shafts and no horse (3 m of shafts reach the camera from the front): add a horse or film it from behind.
   - The bus door is only on its +Z side (`az` 90 in the strip); the other side has none.
 - In `barangay()` the south houses start at z 4.3. Street cameras stay at |z| < 4.1, or the camera ends up inside a house or a post.
