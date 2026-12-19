@@ -232,11 +232,12 @@ test('humiga: sits on the edge, swings the legs up along the bed, lies back: hig
       assert.equal(p.last.higa, 1); assert.equal(p.last.ulo, ULO); assert.equal(p.last.panig, o.panig ?? 'tihaya');
       near(p.root.position.y, BED[1] - p.upoTaas, 1e-12, `${name}: the hips on the bed`);
       near(p.root.position.x, BED[0], 1e-9, `${name}: on the bed's middle line`);
-      // the head (kamera.js face: its centre .836 of the height up seated less .2, from the hips; its top 1.004 of it)
-      // on the pillow, .74 m from higaan, its top within .93 m: this one's head is big for the bed, the top decides
+      // the head (a stand-in without P.uloLayo / P.uloR: kamera.js face's, its centre .836 of the height up seated less
+      // .2, from the hips; its top 1.004 of it) on the pillow, .74 m from higaan, its top within .95 m: this one's head
+      // is big for the bed, the top decides
       const taas = BINTI / .35, toHead = (p.root.position.z - BED[2]) * -dir(ULO)[1], L = (.836 - .2) * taas - p.upoTaas;
       const top = L + (1.004 - .836) * taas - toHead;
-      near(top, .93, 1e-9, `${name}: the head's top past higaan`);
+      near(top, .95, 1e-9, `${name}: the head's top past higaan`);
       assert.ok(L - toHead < .74 && p.root.position.z > BED[2], `${name}: the hips moved toward the foot end`);
     }
     // the pillow's height goes to tauhan; 0 for a banig
@@ -273,9 +274,33 @@ test('humiga: sits on the edge, swings the legs up along the bed, lies back: hig
   const kid = fake({ binti: .315 * 1.12, taas: 1.12, upoTaas: .13 * 1.12, look: { edad: 'bata' } }), w = f(kid, 0, o);
   f(kid, w.tapos, o);
   const toHead = (kid.root.position.z - BED[2]) * -dir(ULO)[1], gitna = (.804 - .2) * 1.12 - kid.upoTaas - toHead;
-  near(gitna, Math.min(.74, .93 - (1.004 - .804) * 1.12), 1e-9, 'the child\'s head');
+  near(gitna, Math.min(.74, .95 - (1.004 - .804) * 1.12), 1e-9, 'the child\'s head');
   assert.ok(gitna > .62 && gitna < .92, `the child's head on the pillow: ${gitna}`);
   assert.ok(kid.root.position.z < BED[2], 'the child lies toward the head end');
+  // a person drawn by tauhan.js says where its head is (P.uloLayo: its centre from the hips, P.uloR: its radius with
+  // the hair): the centre on the pillow (.74 m from higaan: papag's pillow .62 to .92, kama's .525 to .875) as far as
+  // the top stays .95 m from higaan (papag's head rail is .97 away, kama's headboard .96)
+  for (const [uloLayo, uloR, gitna] of [[.7, .3, .65], [.6, .2, .74], [.75, .35, .6]]) {
+    const q = fake({ uloLayo, uloR }), w2 = f(q, 0, o); f(q, w2.tapos, o);
+    const toHead2 = (q.root.position.z - BED[2]) * -dir(ULO)[1];
+    near(uloLayo - toHead2, gitna, 1e-9, `the head (centre ${uloLayo} from the hips, radius ${uloR}): its centre past higaan`);
+  }
+});
+
+test('usod: the hips slide across the bed no faster than a slow shuffle, from rest to rest, in a time that fits the way', () => {
+  for (const name of ['humiga', 'humiga tagilid, fast', 'bumangon']) {
+    const [f, o] = CASES[name], b = o.bilis ?? 1, { out } = run(f, o);
+    // the samples seated with the legs along the bed, not lying: the hips on the edge, sliding, or where they lie
+    const along = out.filter(x => upoNg(x.set.pose) === 1 && !(x.set.higa > 0) && x.set.pose.legs.L[1] > -1e-9);
+    const v = along.slice(1).map((x, i) => Math.hypot(x.pos.x - along[i].pos.x, x.pos.z - along[i].pos.z) * 120);
+    const moving = v.map((s, i) => [s, i]).filter(([s]) => s > 1e-9);
+    const D = Math.hypot(along.at(-1).pos.x - along[0].pos.x, along.at(-1).pos.z - along[0].pos.z);
+    near(D, .65, 2e-3, `${name}: from the edge to the middle line`);
+    const peak = Math.max(...v), haba = (moving.at(-1)[1] - moving[0][1] + 1) / 120;
+    assert.ok(peak <= .76 * b, `${name}: the hips peak at ${peak.toFixed(3)} m/s (a slow shuffle: .75 m/s at bilis 1)`);
+    near(haba, D / .4 / b, 1 / 60, `${name}: the slide's time, .4 m/s on average`);
+    assert.ok(moving[0][0] < .02 * b && moving.at(-1)[0] < .02 * b, `${name}: from rest to rest (${moving[0][0]}, ${moving.at(-1)[0]} m/s)`);
+  }
 });
 
 test('bumangon: sits up, legs down, then stands and walks away (or stays seated on the edge)', () => {
@@ -297,7 +322,7 @@ test('bumangon: sits up, legs down, then stands and walks away (or stays seated 
   }
   // a kama, 1.5 m wide: just past its side too
   g(q, w.tapos + 1, { ...o2, lapad: 1.5 }); near(Math.abs(q.root.position.x - BED[0]), .75 + .05, 1e-9, 'kama: just past its side');
-  near(w.tapos, .5 + 1.1 + .35 + .5, 1e-9, 'lying up 1.1 s + to the edge .35 s + legs down .5 s');
+  near(w.tapos, .5 + 1.1 + .65 / .4 + .5, 1e-9, 'lying up 1.1 s + to the edge .65 m at .4 m/s + legs down .5 s');
 });
 
 test('kilos: wrong options throw', () => {

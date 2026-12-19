@@ -38,7 +38,8 @@ const HILIG = .25;           // standing up: the forward lean before rising (s)
 const HILIG_K = .2;          // how far it leans then (rad), over the sit move's own lean
 const TAYO = 1;              // rising (s)
 const BALING = .5;           // on a bed's edge: turning along it with the legs up (s)
-const USOD = .35;            // then moving the hips in from the edge to where they lie (s)
+const USOD = .4;             // then moving the hips in from the edge to where they lie: .4 m/s on average (a slow
+                             // shuffle, its peak .75 m/s: smoother's 1.875 times), at least .35 s
 const HIGA = 1.1;            // lying back (s)
 const PAA = [Math.PI / 2, 0];    // the legs straight out along the bed
 // on a bed's edge the root (under the hips) goes this far past the bed's side (m): a card is flat, so seated over the
@@ -46,10 +47,12 @@ const PAA = [Math.PI / 2, 0];    // the legs straight out along the bed
 // as a bench's or chair's seat point is given at its front edge (a card leaning back toward a camera above moves its
 // hips back about .05 m)
 const LAMPAS = .05;
-// lying, the head's centre goes UNAN_LAYO from higaan along ulo (the engine beds' pillows: papag's .77 m, kama's .7) and
-// its top no further than ABOT (papag's rail is ~.97 m away: the beds were made for smaller heads), so a tall person's
-// hips go toward the foot end and a child's toward the head end (usog); the beds' anchors stay as they are
-const ABOT = .93, UNAN_LAYO = .74;
+// lying, the head's centre goes UNAN_LAYO from higaan along ulo (the engine beds' pillows: papag's .62 to .92 m, its
+// middle .77; kama's .525 to .875, .7) and its top no further than ABOT (papag's head rail is .97 m away, kama's
+// headboard .96: the beds were made for smaller heads), so a tall person's hips go toward the foot end and a child's
+// toward the head end (usog); the beds' anchors stay as they are. A head over .33 m across its radius (kinang adults
+// over about 1.6 m) has its top at ABOT and its centre short of papag's pillow
+const ABOT = .95, UNAN_LAYO = .74;
 const UNAN = .12;            // the pillow's height (m): papag's and kama's; 0 for a banig or papag({ unan: false })
 
 const clamp01 = x => Math.min(1, Math.max(0, x));
@@ -202,9 +205,10 @@ function patayo(p, simula, { upuan, harap, H = harap, daan, istilo, b, sahig }) 
 function kamaNg(p, { higaan, ulo, usog, lapad = 1.2 }) {
   const [ax, az] = dir(ulo), nx = -Math.cos(ulo), nz = Math.sin(ulo);
   const taas = p.taas > 0 ? p.taas : p.binti / .35;
-  // the lying head as kamera.js face() has it: its centre L from the hips (the face's height seated, less the hips'), R
-  // its radius
-  const H0 = p.look?.edad === 'bata' ? .804 : .836, L = (H0 - .2) * taas - p.upoTaas, R = (1.004 - H0) * taas;
+  // the lying head: its centre L from the hips, R its radius with the hair, as tauhan.js draws it (P.uloLayo, P.uloR);
+  // a stand-in without them: as kamera.js face() has it (the face's height seated, less the hips')
+  const H0 = p.look?.edad === 'bata' ? .804 : .836;
+  const L = p.uloLayo ?? (H0 - .2) * taas - p.upoTaas, R = p.uloR ?? (1.004 - H0) * taas;
   const u = usog ?? Math.max(L - UNAN_LAYO, L + R - ABOT);
   const hips = [higaan[0] - ax * u, higaan[2] - az * u], e = lapad / 2 + LAMPAS;
   return {
@@ -233,9 +237,10 @@ function baling({ t0, b, E, hips, y, H0, H1, istilo, higa, pabalik }) {
     return { x: E[0], y, z: E[1], papunta: lerp(H0, H1, s), pose, upo: 1, higa: 0, hihiga: qq >= .5 ? [...hips] : false, ...higa };
   } };
 }
-// with the legs along the bed, the hips moving in from the edge E to where they lie (or back out: pabalik)
+// with the legs along the bed, the hips moving in from the edge E to where they lie (or back out: pabalik), at USOD m/s
+// on average, from rest to rest
 function usod({ t0, b, E, hips, y, H, istilo, higa, pabalik }) {
-  const haba = USOD / b, pose = { ...upoPose(1, istilo), legs: bothLegs(PAA) };
+  const haba = Math.max(.35, Math.hypot(hips[0] - E[0], hips[1] - E[1]) / USOD) / b, pose = { ...upoPose(1, istilo), legs: bothLegs(PAA) };
   return { t0, t1: t0 + haba, sa: time => {
     const r = smoother(pabalik ? 1 - bahagi(time, t0, haba) : bahagi(time, t0, haba));
     return { x: lerp(E[0], hips[0], r), y, z: lerp(E[1], hips[1], r), papunta: H, pose, upo: 1, higa: 0, hihiga: [...hips], ...higa };
@@ -277,11 +282,12 @@ export function tumayo(p, t, o = {}) {
 }
 
 // walk daan (optional) to a bed, sit on its edge (as umupo), turn along it with the legs up (~.5 s), move the hips in
-// (~.35 s), lie back (~1.1 s) to higa 1, the head toward ulo. Options: panig ('tihaya' on the back, 'tagilid' on the side), unan (the pillow's height
+// (.4 m/s: ~1.6 s on a papag), lie back (~1.1 s) to higa 1, the head toward ulo. Options: panig ('tihaya' on the back,
+// 'tagilid' on the side), unan (the pillow's height
 // for tauhan.js: .12, 0 for a banig or papag({ unan: false })), lapad (the bed's width: papag's 1.2, kama's 1.5; the
 // root sits .05 m past its side, the seat and legs drawn in front of it), usog (how far the hips lie toward the foot end
 // from higaan, - toward the head; by default the head's centre lies .74 m from higaan, on an engine bed's pillow, its top
-// no further than .93 m), dako (1 or -1: which side to sit on, 1 the bed's own +x; by default the side daan ends on,
+// no further than .95 m), dako (1 or -1: which side to sit on, 1 the bed's own +x; by default the side daan ends on,
 // else 1)
 export function humiga(p, t, o = {}) {
   const { daan, higaan, ulo, simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
@@ -298,7 +304,8 @@ export function humiga(p, t, o = {}) {
 }
 
 // lying on a bed (higa 1, the head toward ulo, as humiga leaves a person): sit up (~1.1 s), move the hips out to the
-// edge (~.35 s), turn to face out with the legs down (~.5 s), then wakas 'tayo' (the default) stand up and walk daan as tumayo, or 'upo' stay seated on the edge.
+// edge (.4 m/s), turn to face out with the legs down (~.5 s), then wakas 'tayo' (the default) stand up and walk daan
+// as tumayo, or 'upo' stay seated on the edge.
 // The side: dako, or the one daan starts on, else 1. Options as humiga's
 export function bumangon(p, t, o = {}) {
   const { higaan, ulo, daan, wakas = 'tayo', simula = 0, istilo = 'karaniwan', bilis, sahig = 0 } = o;
