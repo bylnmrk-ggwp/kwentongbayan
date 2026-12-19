@@ -12,6 +12,9 @@ calm one before it, and lalaki-dati stay for anyone who asks for them.
 The character voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each) were made once with
 VoxCPM2's Voice Design, from a description alone such as "An elderly Filipino woman in her seventies, gentle, soft and
 slightly shaky voice", and kept as clips; voicebox_tts.py gives a script line tagged [lola] the voice voxcpm:lola.
+babae was made again on 2026-12-20, when the owner asked for a new one (Whisper misheard 2 of 3 lines read with the
+old clip), from "A Filipino woman in her twenties, relaxed natural speaking voice, not high-pitched, clear and
+expressive, casual Tagalog": Whisper heard every word of its drama test lines, at 260-330 Hz.
 The model loads on the first request and leaves the graphics card after VOICE_IDLE_SECONDS (default 600) of quiet.
 """
 import gc, io, json, os, shutil, subprocess, sys, tempfile, threading, time, warnings
