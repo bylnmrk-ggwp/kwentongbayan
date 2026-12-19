@@ -2,7 +2,9 @@
 // Everything the website changes. Each call runs as the signed-in owner, so row-level security limits it to their reels.
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
+import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { LINK_EXPIRED, authErrorLine, cameFromEmailLink, passwordProblem } from '@/lib/auth';
 import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
 import { parseOwnScript, scriptTopic } from '@/lib/script';
 import { reelFiles } from '@/lib/pieces';
@@ -30,17 +32,81 @@ export async function signOut() {
 
 export async function changePassword(_: FormState, form: FormData): Promise<FormState> {
   const current = String(form.get('current') ?? ''), next = String(form.get('password') ?? '');
-  if (next.length < 12) return { error: 'The new password needs at least 12 characters.' };
-  if (next !== form.get('confirm')) return { error: 'The two new passwords are different.' };
+  const problem = passwordProblem(next, String(form.get('confirm') ?? ''));
+  if (problem) return { error: problem };
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const email = data?.claims.email;
   if (!email) redirect('/login');
   // Someone who finds the studio open on your phone still can't lock you out without the current password.
   if ((await supabase.auth.signInWithPassword({ email, password: current })).error) return { error: 'The current password is wrong.' };
-  const { error } = await supabase.auth.updateUser({ password: next });
-  if (error) return { error: error.message };
+  // Sent too for Supabase's "Require current password when changing password" (README), which keeps an open session
+  // from changing the password straight through the Supabase API. With that setting off, Supabase ignores it.
+  const { error } = await supabase.auth.updateUser({ password: next, current_password: current });
+  if (error) {
+    console.error(authErrorLine('changePassword', error));
+    return { error: error.message };
+  }
   return { ok: 'Password changed.' };
+}
+
+// "Nakalimutan ang password?": Supabase emails a link to /auth/confirm, which signs this browser in and opens
+// /bagong-password. The link's address is taken from the request, never the form. Supabase's Redirect URLs list is the
+// guard: for a forged Origin or Host it links to the Site URL instead, and a ?code link is useless anyway without the
+// code verifier this browser keeps.
+export async function requestPasswordReset(_: FormState, form: FormData): Promise<FormState> {
+  const email = text(form, 'email');
+  if (!email) return { error: 'Ilagay ang email mo.' };
+  const h = await headers();
+  const origin = h.get('origin') ?? `https://${h.get('host')}`;
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/confirm?next=/bagong-password` });
+  if (error) console.error(authErrorLine('requestPasswordReset', error));
+  // The same answer whatever happened, a refusal for asking too often included: Supabase limits how often one account
+  // is sent a link, so a different answer would tell whether the email has an account.
+  return { ok: 'Kung tama ang email, may darating na link sa inbox mo (tingnan din ang Spam). Buksan ito sa browser na ito. '
+    + 'Kung walang dumating, maghintay ng ilang minuto bago humingi ulit.', values: { email } };
+}
+
+// The new password, from the email link only (lib/auth.ts cameFromEmailLink): like the current password in
+// changePassword, this keeps someone who finds the studio open on your phone from setting one. The page checks too;
+// this check is the one that counts.
+export async function setNewPassword(_: FormState, form: FormData): Promise<FormState> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data || !cameFromEmailLink(data.claims.amr, Date.now() / 1000)) return { error: LINK_EXPIRED };
+  const next = String(form.get('password') ?? '');
+  const problem = passwordProblem(next, String(form.get('confirm') ?? ''), 'tl');
+  if (problem) return { error: problem };
+  const { error } = await supabase.auth.updateUser({ password: next });
+  if (error) {
+    console.error(authErrorLine('setNewPassword', error));
+    return { error: error.message };
+  }
+  // A fresh password session replaces the one from the link, so the link's session can't set another password later.
+  // The password is changed either way: if signing in again fails, the owner signs in with it at /login.
+  const email = data.claims.email;
+  const out = (await supabase.auth.signOut({ scope: 'local' })).error;
+  if (out) {
+    // The link's session is still in this browser, so /login would only bounce back to the studio with it.
+    console.error(authErrorLine('setNewPassword sign-out', out));
+    return { ok: 'Napalitan na ang password. Mag-sign out at mag-sign in ulit gamit ang bago.' };
+  }
+  const again = email ? (await supabase.auth.signInWithPassword({ email, password: next })).error : null;
+  if (!email || again) {
+    if (again) console.error(authErrorLine('setNewPassword sign-in', again));
+    redirect('/login');
+  }
+  redirect('/');
+}
+
+// "Mag-sign out" on /bagong-password when the session didn't come from the email link: /login/nakalimutan is for
+// signed-out browsers (proxy.ts), so this browser signs out first.
+export async function signOutForNewLink() {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) console.error(authErrorLine('signOutForNewLink', error));
+  redirect('/login/nakalimutan');
 }
 
 // A new reel. With the owner's own script (the Script box), the PC makes the video from those lines as they are instead

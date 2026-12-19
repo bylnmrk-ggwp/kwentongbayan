@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useActionState } from 'react';
 import { signIn } from '@/app/actions';
 
@@ -17,6 +18,9 @@ export function LoginForm() {
       </div>
       {state?.error && <p role="alert" className="text-sm text-[#f0a49b]">{state.error}</p>}
       <button type="submit" disabled={pending} className="btn-gold w-full">{pending ? 'Signing in…' : 'Sign in'}</button>
+      <p className="text-center text-sm">
+        <Link href="/login/nakalimutan" className="inline-flex min-h-11 items-center text-cream/70 underline-offset-4 hover:text-gold hover:underline">Nakalimutan ang password?</Link>
+      </p>
     </form>
   );
 }
