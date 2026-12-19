@@ -1,7 +1,9 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { routeAccess } from '@/lib/auth';
 
-// Keeps the Supabase session fresh and sends anyone who isn't signed in to /login.
+// Keeps the Supabase session fresh, sends anyone who isn't signed in to /login, and a signed-in browser away from the
+// sign-in pages (lib/auth.ts routeAccess).
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   let noCache: Record<string, string> = {};    // Supabase's headers that keep auth cookies out of any cache
@@ -19,10 +21,11 @@ export async function proxy(request: NextRequest) {
   });
   const { data } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims);
-  const onLogin = request.nextUrl.pathname === '/login';
+  const access = routeAccess(request.nextUrl.pathname);
+  const away = access === 'signedOut' && signedIn ? '/' : access === 'signedIn' && !signedIn ? '/login' : null;
 
-  if (signedIn === onLogin) {
-    const to = NextResponse.redirect(new URL(onLogin ? '/' : '/login', request.url));
+  if (away) {
+    const to = NextResponse.redirect(new URL(away, request.url));
     for (const c of response.cookies.getAll()) to.cookies.set(c);
     for (const [key, value] of Object.entries(noCache)) to.headers.set(key, value);
     return to;
