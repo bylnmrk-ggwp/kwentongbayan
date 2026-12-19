@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { umupo, tumayo, humiga, bumangon } from '../src/kilos.js';
-import { upoTayo, upoY, paaHarap, piliView, UPO_VIEWS, VIEWS } from '../src/lakad.js';
+import { createHash } from 'node:crypto';
+import { umupo, tumayo, humiga, bumangon, saKama } from '../src/kilos.js';
+import { upoTayo, upoY, paaHarap, piliView, UPO_VIEWS, VIEWS, harapPaaLalim, HIGA_LALIM, HIGA_IKLI, kamaHalo } from '../src/lakad.js';
+import * as lakad from '../src/lakad.js';
+
+// a canvas stand-in (as in kama.test.mjs): gamit.js builds a banig in node, nothing is drawn
+const wala = new Proxy(function () {}, {
+  get: (_, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : wala,
+  apply: () => wala, set: () => true,
+});
+globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => wala }) };
+const { banig } = await import('../src/gamit.js');
 
 // a stand-in person as in lakad.test.mjs, seated hips .25 m over the root
 const BINTI = .567;
@@ -20,6 +30,9 @@ const fwd = k => paaHarap(upoTayo(k), 'L', BINTI), D0 = fwd(1) - fwd(0);
 
 // a bangko's seat top at (2, .45, 1), seated facing +X; a papag's higaan at (0, .5, .1), the head toward -Z
 const SEAT = [2, .45, 1], HARAP = Math.PI / 2, BED = [0, .5, .1], ULO = Math.PI;
+// a banig on the floor: its higaan (the mat's top) at (0, .015, .1), the head toward -Z; and the same mat as a bed group
+const MAT = [0, .015, .1], BANIG = banig();
+BANIG.position.set(0, 0, .1);
 const CASES = {
   umupo: [umupo, { daan: [[-2, -1], [0, -1], [1.2, 1]], upuan: SEAT, harap: HARAP, simula: .5 }],
   'umupo pasan, slow': [umupo, { daan: [[4, 4], [2.5, 2]], upuan: SEAT, harap: HARAP, istilo: 'pasan', bilis: .7 }],
@@ -30,6 +43,10 @@ const CASES = {
   'humiga tagilid, fast': [humiga, { daan: [[-3, -1], [-1.4, .3]], higaan: BED, ulo: ULO, panig: 'tagilid', bilis: 1.5 }],
   bumangon: [bumangon, { higaan: BED, ulo: ULO, daan: [[1.4, .3], [3, 2]], simula: .5 }],
   'bumangon upo': [bumangon, { higaan: BED, ulo: ULO, wakas: 'upo', simula: .5 }],
+  'humiga banig': [humiga, { daan: [[2, 2], [.5, 1.2]], higaan: MAT, ulo: ULO, simula: .5 }],
+  'humiga banig, kama': [humiga, { kama: BANIG, simula: .5 }],
+  'bumangon banig': [bumangon, { higaan: MAT, ulo: ULO, daan: [[.5, 1.2], [2, 2]], simula: .5 }],
+  'bumangon banig, kama': [bumangon, { kama: BANIG, daan: [[-1.5, 1.5]], simula: .5 }],
 };
 // the arms of a set pose: { uri: 'swing' (angles) or 'fixed' (an arm pose by hand points, as pasan's load), v: numbers }
 const braso = s => {
@@ -352,4 +369,176 @@ test('humiga / bumangon: dako is 1 or -1 (0 used to seat them on the middle line
     near(Math.abs(a), .65, 1e-9, `${f.name} dako 1`); near(b, -a, 1e-9, `${f.name} dako -1: the other side`);
     near(edge(f, undefined), a, 1e-12, `${f.name}: no dako (and no daan) is 1`);
   }
+});
+
+test('humiga / bumangon: seen from the front, the feet come up with the legs (harapPaaLalim), no jump, onto lying\'s start', () => {
+  // tauhan.js lifts the hips (angat) seated with hihiga, as the shins come up from half way (a thigh's half thickness:
+  // .07 m here); the front view's foot is harapPaaLalim's, with the stand-in's thigh .18 of its .35 leg
+  const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const ANGAT = .07, hita = BINTI * .18 / .35;
+  const angat = s => s.hihiga && upoNg(s.pose) > 0 ? ANGAT * sm(2 * (1 + s.pose.legs.L[1] / 1.45) - 1) : 0;
+  const lalim = s => harapPaaLalim(s.pose.legs, upoNg(s.pose), { hita, binti: BINTI, angat: angat(s), hihiga: s.hihiga, sahig: s.pose.sahig });
+  // the lying legs at higa 0, as tauhan.js draws them flat (straight down the card, turned out .05)
+  const higa0 = Math.cos(.05) * BINTI * Math.min(HIGA_IKLI, (ANGAT + HIGA_LALIM) / BINTI);
+  // (on a banig the floor sit's own legs, projected: kneeling and sitting back the feet go up from standing's to about
+  // the hips' height, then over to lying's as on a bed)
+  for (const name of ['humiga', 'humiga tagilid, fast', 'bumangon', 'bumangon upo', 'humiga banig', 'bumangon banig']) {
+    const [f, o] = CASES[name], { out } = run(f, o);
+    // seated (or part way), not lying: each frame and the one before
+    const upo = s => typeof s.pose === 'object' && upoNg(s.pose) > 0 && !(s.higa > 0);
+    let pares = 0;
+    for (let i = 1; i < out.length; i++) {
+      const a = out[i - 1].set, b = out[i].set;
+      if (upo(a) && upo(b)) {
+        pares++;
+        const d = Math.abs(lalim(b) - lalim(a));
+        // (the turn's second half: up to about 2.2 cm a frame, bilis times faster)
+        assert.ok(d < .025 * (o.bilis ?? 1), `${name} t ${out[i].t.toFixed(3)}: the foot steps ${d.toFixed(4)} m in 1/120 s`);
+      }
+      // where lying begins or ends, the seated feet are lying's at higa 0: what the lying legs start from
+      if (upo(a) !== upo(b) && (a.higa > 0 || b.higa > 0)) {
+        // (on a banig the sit's last frame is 1/120 s short of the legs out, its ease flat there: under a micrometre)
+        near(lalim(upo(a) ? a : b), higa0, name.includes('banig') ? 1e-6 : 1e-12, `${name} t ${out[i].t.toFixed(3)}: seated next to lying`);
+        assert.ok(higa0 <= ANGAT + HIGA_LALIM, `${name}: within HIGA_LALIM of the surface`);
+      }
+    }
+    assert.ok(pares > 100, `${name}: ${pares} seated frame pairs`);
+  }
+});
+
+// ---- the raised beds and seats as they were: every frame (1/120 s) of today's sequences, by a hash of its values ----
+// (keys sorted, so only the values count, as deepEqual's). A change here is a change to a reel already made: if it is
+// meant, print the new hashes (DATI_PRINT=1 node --test test/kilos.test.mjs) and say why in the commit
+const kanon = v => v === undefined ? '<undefined>' : Array.isArray(v) ? v.map(kanon)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, kanon(v[k])])) : v;
+const hashNg = (f, o) => {
+  const { out } = run(f, o), h = createHash('sha256');
+  for (const x of out) h.update(JSON.stringify(kanon({ t: x.t, set: x.set, pos: x.pos, at: x.w.at(x.t), papunta: x.w.papunta, tapos: x.w.tapos })));
+  return h.digest('hex');
+};
+const KAMA = [0, .52, 0];
+const DATI_CASES = {
+  ...Object.fromEntries(['umupo', 'umupo pasan, slow', 'tumayo', 'tumayo in place', 'tumayo pasan', 'humiga', 'humiga tagilid, fast', 'bumangon', 'bumangon upo'].map(n => [n, CASES[n]])),
+  'humiga dako -1, usog 0': [humiga, { higaan: BED, ulo: ULO, dako: -1, usog: 0, simula: .2 }],
+  'humiga kama': [humiga, { daan: [[2, 2], [1, .4]], higaan: KAMA, ulo: 0, lapad: 1.5, simula: .3 }],
+  'bumangon kama': [bumangon, { higaan: KAMA, ulo: 0, lapad: 1.5, daan: [[1, .4], [2, 2]], simula: .3 }],
+  'bumangon kama upo, unan 0': [bumangon, { higaan: KAMA, ulo: 0, lapad: 1.5, wakas: 'upo', unan: 0 }],
+};
+const DATI = {
+  'umupo': '6bce3d2dda254d5ccb06de61eda8212895c8d57fb28802485ec7cc12ac589d33',
+  'umupo pasan, slow': '47ee1650b447ffdf119f4bd39ef2a3bea4a656e2a1a1f580ad2b00408ec00432',
+  'tumayo': 'bf49e53a7a8e32ef0cffa67648a1fa7df72e1ab24b8370e38b9d38e8ef1c7c21',
+  'tumayo in place': 'bce99a7ea0a96ffbd634d42848de41fe8c94241786681390b40e03fc13d8281e',
+  'tumayo pasan': '9a3507b0640a540b06a0b2a44ca674f652c364a95010f1e63ec7d6d09ccc82c8',
+  'humiga': 'e4db3a577c45a90db067b2ba712089be671ffb782ba2d0869e2de02a189ece79',
+  'humiga tagilid, fast': '569c1a7a077c9ef02e690b44991dcf07225db8fdf96006323592d02560651245',
+  'bumangon': 'bd0e75bb887176e18281adc9dc44b9781f8bc9d7eb75cab763abb210b7560d95',
+  'bumangon upo': 'e76326dd9d8685dc2641f2e9f60c7778d0bc2b7c34475eb010435a088b23e97e',
+  'humiga dako -1, usog 0': 'c939e7db81e9a29456e5f39481748506e6e33cc02247a122afcfd5a9e9303d07',
+  'humiga kama': '2993c66dd77316d1013c677e67506540a2443a35a01fd738fd18d86fad2e10ac',
+  'bumangon kama': '348649ea16e2f079c554dcb5f70f18a19d289bcdc72157abb361dc7398b96fec',
+  'bumangon kama upo, unan 0': 'd24656f6f90979467cdf134e1f5a7c74bec79ca4293cc4440d6e5ef2965ffb1c',
+};
+test('the raised beds and seats move exactly as before (papag, kama, bangko: every frame\'s values)', () => {
+  const now = Object.fromEntries(Object.entries(DATI_CASES).map(([n, [f, o]]) => [n, hashNg(f, o)]));
+  if (process.env.DATI_PRINT) console.log(JSON.stringify(now, null, 2));
+  for (const n of Object.keys(DATI_CASES)) assert.equal(now[n], DATI[n], `${n}: its frames changed`);
+});
+
+// ---- A: lying down on and getting up from a banig on the floor ----
+const TAAS = BINTI / .35;
+// the hips over the root as tauhan.js draws a pose: upoTaas seated, .2 of the height more standing, less a walk's bob
+const balakang = (p, pose) => p.upoTaas + (.2 * (1 - upoNg(pose)) - (pose.bobSa?.gilid ?? pose.bob ?? 0)) * TAAS;
+const poseNg = pose => typeof pose === 'object' ? pose : { legs: { L: [.05, 0], R: [.05, 0] } };   // 'tayo'
+const BANIG_CASES = ['humiga banig', 'humiga banig, kama', 'bumangon banig', 'bumangon banig, kama'];
+const sahigNg = s => typeof s.pose === 'object' && s.pose.sahig === true;   // a set() of the floor's poses
+
+test('on a banig the drawn knees and feet never go under the floor, and once down the hips never under the mat', () => {
+  for (const name of BANIG_CASES) {
+    const [f, o] = CASES[name], p = fake(), { out } = run(f, o, p);
+    let paraan = 0, baba = 0;
+    for (const x of out) {
+      const pose = poseNg(x.set.pose), hips = x.pos.y + balakang(p, pose), m = `${name} t ${x.t.toFixed(3)}`;
+      const paa = hips - lakad.paaLalim(pose, p);
+      assert.ok(paa >= -1e-3, `${m}: the lowest knee or foot at ${paa.toFixed(4)} m (the floor at 0)`);
+      if (x.set.hihiga || upoNg(pose) === 1) { baba++; assert.ok(hips >= MAT[1] - 1e-9, `${m}: the hips at ${hips} under the mat`); }
+      if (upoNg(pose) > 0 && upoNg(pose) < 1) paraan++;
+      assert.equal(x.set.sahig, 0, `${m}: the floor goes to tauhan.js`);
+    }
+    assert.ok(paraan > 100 && baba > 100, `${name}: ${paraan} frames part way down, ${baba} down`);
+  }
+});
+
+test('humiga on a banig: kneels, sits back, the legs out, lies back on the mat where a bed would have the hips (higa 1, unan 0)', () => {
+  for (const name of ['humiga banig', 'humiga banig, kama']) {
+    const [f, o] = CASES[name], p = fake(), { tapos } = f(p, 0, o), { out } = run(f, o);
+    // the hips' point a papag at the same place lies them at (the bed's height does not move it)
+    const q = fake(), bed = { higaan: [MAT[0], .5, MAT[2]], ulo: ULO }; humiga(q, humiga(q, 0, bed).tapos, bed);
+    const hips = [q.root.position.x, q.root.position.z];
+    for (const t of [tapos, tapos + 3]) {
+      f(p, t, o);
+      near(p.root.position.x, hips[0], 1e-9, `${name}: x`); near(p.root.position.z, hips[1], 1e-9, `${name}: z`);
+      near(p.root.position.y, MAT[1] - p.upoTaas, 1e-12, `${name}: the hips on the mat`);
+      assert.equal(p.last.higa, 1); assert.equal(p.last.unan, 0, `${name}: no pillow on a banig`); near(wrap(p.last.ulo - ULO), 0, 1e-12, `${name}: ulo`);
+      p.last.hihiga.forEach((v, j) => near(v, hips[j], 1e-12, `${name}: hihiga`)); assert.deepEqual(p.last.pose.legs.L, [Math.PI / 2, 0]);
+    }
+    f(p, tapos, { ...o, unan: .05 }); assert.equal(p.last.unan, .05, `${name}: a given unan still wins`);
+    // the sit move (the floor's poses, not yet lying): from standing (on the floor) facing the foot end, 1.6 s long
+    const sit = out.filter(x => sahigNg(x.set) && !(x.set.higa > 0));
+    near(sit.findLast(x => x.set.pose.upo < 1).t - sit.find(x => x.set.pose.upo > 0).t + 1 / 120, 1.6, 1.5 / 120, `${name}: the sit lasts 1.6 s`);
+    for (const x of sit) near(wrap(x.set.papunta - (ULO + Math.PI)), 0, 1e-9, `${name} t ${x.t}: facing the foot end`);
+    // never to an edge: from the sit on the root is on the mat's middle line, and no turn on the mat (baling)
+    for (const x of out.slice(out.indexOf(sit[0]))) near(x.pos.x, MAT[0], 1e-9, `${name} t ${x.t.toFixed(3)}: on the middle line`);
+    // half way the kneel (POSES.luhod's legs); the feet stay where they stand until the hips are down, then slide out
+    const kalahati = sit.reduce((a, x) => Math.abs(x.set.pose.upo - .5) < Math.abs(a.set.pose.upo - .5) ? x : a);
+    near(kalahati.set.pose.upo, .5, 1 / 300, `${name}: half way`); kalahati.set.pose.legs.L.forEach((a, j) => near(a, [.9, -2.2][j], .02, `${name}: kneeling half way`));
+    const paa = x => x.pos.z + paaHarap(x.set.pose, 'L', BINTI);   // facing +z (ulo -z)
+    const tapak = sit.filter(x => !x.set.hihiga), f0 = paa(tapak[0]);
+    for (const x of tapak) near(paa(x), f0, 1e-9, `${name} t ${x.t.toFixed(3)}: the feet slid`);
+    // hihiga (the hips' point) from when the hips are down: on the mat within 1 cm, the knees up and the shins no more
+    // than half way up, so tauhan.js's turn onto it changes nothing drawn but the view pick (no rise onto the thighs yet,
+    // no legs over to lying's yet); from there the root stays on the hips' point
+    const i = out.findIndex(x => x.set.hihiga), a = out[i].set, legs = a.pose.legs.L;
+    a.hihiga.forEach((v, j) => near(v, hips[j], 1e-12, `${name}: hihiga, the hips' point`)); assert.equal(out[i - 1].set.hihiga, false);
+    assert.ok(out[i].pos.y + p.upoTaas + .2 * (1 - a.pose.upo) * TAAS - MAT[1] < .01, `${name}: the hips down when hihiga turns on`);
+    assert.ok(legs[0] > Math.PI / 2 && kamaHalo(legs) === 0 && legs[1] <= -.725, `${name}: the legs ${legs} when hihiga turns on`);
+    for (const x of out.slice(i)) { near(x.pos.x, hips[0], 1e-12, `${name}: x after`); near(x.pos.z, hips[1], 1e-12, `${name}: z after`); }
+  }
+});
+
+test('bumangon on a banig: sits up, draws the legs in, gets up onto the feet and walks daan (or stays seated on the mat)', () => {
+  const [f, o] = CASES['bumangon banig'], p = fake(), { tapos } = f(p, 0, o);
+  for (const t of [-1, .5]) { f(p, t, o); assert.equal(p.last.higa, 1); assert.equal(p.last.unan, 0); near(p.root.position.y, MAT[1] - p.upoTaas, 1e-12, 'lying on the mat'); }
+  f(p, tapos + 1, o);
+  assert.equal(p.last.higa, 0); assert.equal(upoNg(p.last.pose), 0); assert.equal(p.last.hihiga, false);
+  near(p.root.position.x, 2, 1e-9, 'end x'); near(p.root.position.z, 2, 1e-9, 'end z'); near(p.root.position.y, 0, 1e-12, 'on the floor');
+  // the reverse of humiga's sit: up 1.1 s, then the floor sit backward 1.6 s; on the middle line until standing
+  const { out } = run(f, o), up = out.filter(x => sahigNg(x.set));
+  near(out.find(x => x.t > o.simula && !sahigNg(x.set)).t - o.simula, 1.1 + 1.6, 1.5 / 120, 'lying up 1.1 s + getting up 1.6 s');
+  for (const x of up) near(x.pos.x, MAT[0], 1e-9, `t ${x.t.toFixed(3)}: on the middle line`);
+  // wakas 'upo': seated on the mat, the legs out along it
+  const q = fake(), o2 = { higaan: MAT, ulo: ULO, wakas: 'upo' }, w = bumangon(q, 0, o2);
+  near(w.tapos, 1.1, 1e-12, 'sitting up 1.1 s');
+  bumangon(q, w.tapos + 1, o2);
+  assert.equal(q.last.higa, 0); assert.equal(upoNg(q.last.pose), 1); assert.deepEqual(q.last.pose.legs.L, [Math.PI / 2, 0]);
+  near(q.root.position.y, MAT[1] - q.upoTaas, 1e-12, 'seated on the mat');
+});
+
+test('the floor path: a banig\'s higaan under .2 m over sahig, or a bed group marked sahig (kama: banig()); a raised floor too', () => {
+  // kama: banig() is the same motion as its values by hand
+  for (const [f, extra] of [[humiga, { daan: [[2, 2], [.5, 1.2]] }], [bumangon, { daan: [[.5, 1.2], [2, 2]] }]]) {
+    // (the unturned mat's head heading reads -PI, the same as PI: the turns go the same way, papunta by 2 PI apart)
+    const K = saKama(BANIG), hand = { higaan: K.higaan, ulo: K.ulo, simula: .5, ...extra }, viaBed = { kama: BANIG, simula: .5, ...extra };
+    assert.deepEqual(K.higaan, MAT); near(wrap(K.ulo - ULO), 0, 1e-12, 'its head toward -z');
+    const a = run(f, hand).out, b = run(f, viaBed).out;
+    assert.equal(b.length, a.length, `${f.name}: as long`);
+    for (const [i, x] of a.entries()) assert.deepEqual([b[i].set, b[i].pos], [x.set, x.pos], `${f.name} t ${x.t.toFixed(3)}: kama: banig() as by hand`);
+  }
+  // a floor .3 m up (a house on posts): a mat on it lies on it, the feet never under it
+  const p = fake(), o = { higaan: [0, .315, .1], ulo: ULO, sahig: .3 }, { tapos, out } = run(humiga, o, p);
+  humiga(p, tapos, o); near(p.root.position.y, .315 - p.upoTaas, 1e-12, 'on the raised mat');
+  for (const x of out) assert.ok(x.pos.y + balakang(p, poseNg(x.set.pose)) - lakad.paaLalim(poseNg(x.set.pose), p) >= .3 - 1e-3, `t ${x.t}: under the raised floor`);
+  assert.ok(out.some(x => sahigNg(x.set)), 'the floor path');
+  // .2 m and more over the floor is a raised bed: its edge seat as before (no floor sit)
+  assert.ok(!run(humiga, { higaan: [0, .5, .1], ulo: ULO, sahig: .3 }).out.some(x => sahigNg(x.set)), 'a bed .2 m over a raised floor');
 });

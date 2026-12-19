@@ -8,6 +8,7 @@
 // impacts are 6-8 frame kicks that flip sign every frame, whips are short and smeared.
 import * as THREE from 'three';
 import { mat, std, mesh, rng } from './bayan.js';
+import { uloNg } from './lakad.js';
 
 export const W = 720, H = 1280, ASPECT = W / H;
 export const CAP_TOP = 860;            // captions grow up to about y 875: faces stay above this (px from the top)
@@ -48,9 +49,11 @@ export function face(p, from, upo, o = {}) {
   if (!p.root) return v3(p);
   return faceAt(p, p.root.getWorldPosition(V()), from, upo, o);
 }
-// face() for p standing at wp (their feet, a Vector3 it changes and returns), wherever the root is now
+// face() for p standing at wp (their feet, a Vector3 it changes and returns), wherever the root is now. The head is the
+// one the person's look draws (lakad.js uloNg: a tao()'s own P.uloTaas and P.uloR, a stand-in's look, else the older
+// looks'); R, which a lying head rests on, is the radius with the hair (P.uloR: the back of the head on the mat is hair)
 function faceAt(p, wp, from, upo, { higa, ulo, lean: yuko, papunta } = {}) {
-  const kid = p.look?.edad === 'bata', T = p.taas, H0 = kid ? .804 : .836;
+  const T = p.taas, { gitna: H0, R } = uloNg(p);
   const drawn = typeof p.pose?.higa === 'number' ? p.pose : null;
   const hh = clamp(+(higa ?? drawn?.higa ?? 0) || 0);
   const u = upo === true ? 1 : clamp(+upo || 0), u0 = hh > 0 && upo == null ? 1 : u;
@@ -67,23 +70,20 @@ function faceAt(p, wp, from, upo, { higa, ulo, lean: yuko, papunta } = {}) {
   if (!(hh > 0)) return wp.add(lean);
   // lying: the body turns back about the hips by higa x 90 deg, the head toward ulo, and rests on the surface (its
   // centre about one head radius over it, as tauhan.js lies the big head on its back); the leans fade
-  const a = (ulo ?? drawn?.ulo ?? Math.PI), e = hh * Math.PI / 2, R = (1.004 - H0) * T;
+  const a = (ulo ?? drawn?.ulo ?? Math.PI), e = hh * Math.PI / 2;
   const head = V(Math.sin(a) * L * Math.sin(e), hips + L * Math.cos(e) + R * Math.sin(e), Math.cos(a) * L * Math.sin(e));
   return wp.add(head.addScaledVector(lean.sub(V(0, h, 0)), 1 - hh));
 }
 const items = who => [].concat(who).map(w => w?.p?.root ? w : w?.root ? { p: w } : { pt: w });
-// (exported for the debug output of main.js's check before the render, window.suri: where the older looks put the face)
+// (exported for the debug output of main.js's check before the render, window.suri: where the camera aims)
 export const headOf = (it, from) => it.p ? face(it.p, from, it.upo, it) : v3(call(it.pt));
 // the head as a card draws it, for main.js's check: its centre on the card (ulo, card space: tauhan.js's P.gitnaUlo,
-// with the seat drop, a lean, a stoop and a lying head; without it the older looks' standing head, at P.uloCy or the
-// looks' height, lowered by .2 x upo of the height and by bob), its drawn radius Rl (from the standing head's height:
-// tauhan.js HY = -(1 - HR) - .004), and in the world its centre (gitna) and the point one radius from it along the
-// card's width (gilid): the two projected give the head's size on screen wherever on the card the head is drawn
+// with the seat drop, a lean, a stoop and a lying head; without it the standing head, lakad.js uloNg's, lowered by
+// .2 x upo of the height and by bob), its drawn radius Rl (uloNg's R: P.uloR, with the hair, as the card draws it), and
+// in the world its centre (gitna) and the point one radius from it along the card's width (gilid): the two projected
+// give the head's size on screen wherever on the card the head is drawn
 export function uloNgKard(P, upo = 0, bob = 0) {
-  const g = P.card.geometry; if (!g.boundingBox) g.computeBoundingBox();
-  const bb = g.boundingBox, T = P.taas;
-  const hl0 = P.uloCy != null ? bb.max.y - P.uloCy * (bb.max.y - bb.min.y) : (P.look?.edad === 'bata' ? .804 : .836) * T;
-  const Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / T)) * T;
+  const T = P.taas, { taas: hl0, R: Rl } = uloNg(P);
   const ulo = P.gitnaUlo ? P.gitnaUlo.clone() : V(0, hl0 - (.2 * upo + bob) * T, 0);
   return { ulo, Rl, gitna: P.card.localToWorld(ulo.clone()), gilid: P.card.localToWorld(ulo.clone().add(V(Rl, 0, 0))) };
 }
@@ -97,12 +97,14 @@ export const point = x => x?.root ? face(x) : x?.p?.root ? face(x.p, null, x.upo
 export const SIZE = { ecu: .8, cu: 1.3, mcu: 1.9, ms: 2.6, fs: 3.4, ws: 7, ews: 16 };
 export const FACE_Y = { ecu: .42, cu: .4, mcu: .37, ms: .35, fs: .3, ws: .36, ews: .4 };
 const BYHEAD = { ecu: 1, cu: 1, mcu: 1 };
+// a head size scales by the head as drawn, hair and all (uloNg's R), against the bare head of a 1.6 m adult in the same
+// look: an adult's close-up is as wide as it was before the looks' heads were read (the hair adds 3-4%: a little room
+// for a bun or curlers), a child's wider by its bigger head
 function scaleOf(list, size) {
   let s = 0;
   for (const it of list) {
     if (!it.p) { s = Math.max(s, 1); continue; }
-    const kid = it.p.look?.edad === 'bata';
-    s = Math.max(s, BYHEAD[size] ? (kid ? .2 : .168) * it.p.taas / (.168 * 1.6) : it.p.taas / 1.6);
+    s = Math.max(s, BYHEAD[size] ? uloNg(it.p).R / uloNg({ taas: 1.6, look: { estilo: it.p.look?.estilo } }).R : it.p.taas / 1.6);
   }
   return s || 1;
 }
@@ -284,8 +286,9 @@ const FOLLOW_DELAY = (() => { let a = 0, b = 0; for (let i = 0; i < 12; i++) { c
 // o: anggulo ('pahilis' | 'salubong' | 'sunod' | 'gilid' | 'paa' | 'taas'), size ('ms', as frame(): the distance),
 // panig (1: the camera on the walker's right, so across the frame they walk left to right; -1 the other side; for
 // pahilis, gilid, paa and taas), fov (38), lag (.35 s), lead (.12 of the width: room ahead as they cross the frame,
-// eased in after a start and out after a stop), street (4: guard(); 0 for indoors), roll, ap, maxblur. The face sits
-// at FACE_Y[size] on screen, the card's lean toward the camera allowed for. lakad.at's points are read as world
+// eased in after a start and out after a stop), street (4: guard(); 0 for indoors), iwas (parked vehicles: iwasan()
+// lifts the camera over them; give them here or to apply(), not both), roll, ap, maxblur. The face sits at
+// FACE_Y[size] on screen, the card's lean toward the camera allowed for. lakad.at's points are read as world
 // points: the walker's root sits in the scene, not in a moved group.
 export function lakadKuha(t, lakad, o = {}) {
   const A = LAKAD_KUHA[o.anggulo ?? 'pahilis'];
@@ -321,6 +324,7 @@ export function lakadKuha(t, lakad, o = {}) {
   const look = F.clone().addScaledVector(u, -(.5 - y) * Hd).addScaledVector(r, lead * Hd * ASPECT);
   let K = { pos, look, fov, roll: o.roll ?? 0, fp: faceAt(p, now.clone(), pos), ap: o.ap, maxblur: o.maxblur };
   if (street) K = guard(K, street);
+  if (o.iwas) K = iwasan(K, o.iwas);   // before the lampas, so its aim is laid from where the camera ends up
   if (A.lampas) K = { ...K, look: K.look.clone().sub(K.pos).multiplyScalar(1 + A.lampas / K.look.distanceTo(K.pos)).add(K.pos) };
   return K;
 }
@@ -559,6 +563,47 @@ export function guard(K, street = 4, roof = 9) {
   const fov = Math.min(70, 2 * Math.atan(tanH(K.fov) / s) * 180 / Math.PI);
   return { ...K, pos, fov };
 }
+// keep a camera out of parked vehicles (harang: a list of Object3Ds, boxed where they are now, or Box3s; one hidden
+// itself or under a hidden parent is skipped): each box grown by gilid, the camera rises toward gilid over its top as
+// it comes within lambot of its footprint, all the way once over it, so it is never inside (for a lift up to a metre:
+// below); the aim stays (a small crane over the vehicle) and so does the rest of K. Each lift is from the camera's own
+// height, the highest wins.
+// A lift over a metre would change the shot: from 1 m (IWAS_MAX) to 1.4 m (+ IWAS_FADE) of needed lift it fades out
+// (smoothstep), so a camera craning down past a vehicle, or shaking at that height, glides instead of dropping a metre
+// in one frame; from 1.4 m (a bus, a jeep, a paa camera by a motorcycle: 1.42 m) the camera stays and the render log
+// says so, once per vehicle. It says so too when a camera over a vehicle is lifted only part way (in the fade) and
+// is still inside it.
+const IWAS_MAX = 1, IWAS_FADE = .4, iwasWarned = new WeakSet();
+const iwasBabala = (h, b, need, sabi) => {
+  if (iwasWarned.has(h)) return;
+  iwasWarned.add(h);
+  const c = b.getCenter(V());
+  console.warn(`[kamera] iwas: the camera would have to rise ${need.toFixed(2)} m over the vehicle at x ${c.x.toFixed(1)}, z ${c.z.toFixed(1)}: ${sabi} (move the camera or the vehicle)`);
+};
+export function iwasan(K, harang, { gilid = .3, lambot = .8 } = {}) {
+  const P = K.pos, kulang = []; let y = P.y;
+  for (const h of [].concat(harang ?? [])) {
+    let shown = !!h;
+    for (let o = h; shown && o?.isObject3D; o = o.parent) shown = o.visible;
+    if (!shown) continue;
+    if (h.isObject3D) h.updateWorldMatrix(true, false);              // where it is now, even before the frame's update
+    const b = h.isBox3 ? h.clone() : new THREE.Box3().setFromObject(h);
+    if (b.isEmpty()) continue;
+    b.expandByScalar(gilid);
+    const d = Math.hypot(Math.max(b.min.x - P.x, 0, P.x - b.max.x), Math.max(b.min.z - P.z, 0, P.z - b.max.z));
+    const top = b.max.y, need = top - P.y;
+    let w = 1 - smooth(lambot > 0 ? d / lambot : d > 0 ? 1 : 0);
+    if (!(w > 0) || !(need > 0)) continue;
+    if (need >= IWAS_MAX + IWAS_FADE) { iwasBabala(h, b, need, 'it stays'); continue; }
+    w *= 1 - smooth((need - IWAS_MAX) / IWAS_FADE);                  // 1 up to a metre, 0 at 1.4 m
+    if (need > IWAS_MAX) kulang.push([h, b, need]);
+    y = Math.max(y, w * top + (1 - w) * P.y);                        // w 1: exactly gilid over the top
+  }
+  for (const [h, b, need] of kulang) {                                // part way up, and still in the vehicle itself?
+    if (b.clone().expandByScalar(-gilid).containsPoint(V(P.x, y, P.z))) iwasBabala(h, b, need, `it rises only ${(y - P.y).toFixed(2)} m and is still inside it`);
+  }
+  return y === P.y ? K : { ...K, pos: V(P.x, y, P.z) };
+}
 // main.js's depth of field reads a depth picture drawn with one plain material that knows nothing of see-through parts:
 // a card person writes its whole rectangle (the background round them stays sharp), a grill its whole pane (whatever is
 // behind it takes the grill's focus), a lamp's light beam its cone (a person under it blurs). Call dofFix(scene) at the
@@ -588,9 +633,11 @@ export function dofFix(root) {
   });
   return root;
 }
-// put a kuha on a camera; returns { dof?, ui? } for update's return. o.street (e.g. 4) runs guard() first.
+// put a kuha on a camera; returns { dof?, ui? } for update's return. o.street (e.g. 4) runs guard() first, then
+// o.iwas (parked vehicles, as iwasan(); not again for a lakadKuha given them) lifts the camera over them.
 export function apply(c, K, o = {}) {
-  const k = o.street ? guard(K, o.street, o.roof) : K;
+  let k = o.street ? guard(K, o.street, o.roof) : K;
+  if (o.iwas) k = iwasan(k, o.iwas);
   if (c.view?.enabled) c.clearViewOffset();
   c.fov = k.fov; c.aspect = ASPECT;
   c.position.copy(k.pos); c.up.copy(k.up || UP); c.lookAt(k.look); if (k.roll) c.rotateZ(k.roll);

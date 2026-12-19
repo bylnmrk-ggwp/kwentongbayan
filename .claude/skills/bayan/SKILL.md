@@ -43,18 +43,18 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
    - A walk that ends in a `kilos.js` sit or lie is framed on `{ p, ...s.at(t) }` instead (shot 7): `lakadKuha` would swing round with the turn into the seat, and a U-turn flips it.
    - A side walk (`gilid`) is only one shot among others: never two in a row, and never the only walk angle in a reel.
    - Prefer `salubong` and `pahilis` for arriving, `sunod` for leaving or going into a place, and `paa` for tension.
-   - Keep parked vehicles off a `lakadKuha` camera's path, or move them, and check the stills: its street guard keeps only |z| < 4.
+   - Parked vehicles: the template's `film()` passes the street's `A.sasakyan` (its motorcycle and tricycle) as `iwas`, so a walk camera that comes to one rises over it; push a reel's own parked vehicles into `A.sasakyan`, and give `iwas` to `K.apply` yourself in a shot that skips `film()`. It goes over nothing more than a metre above the camera (the lift fades out between 1 and 1.4 m; a jeep, a bus; any vehicle for `paa`), and the render log says `[kamera] iwas: …` when it stays: keep those off the camera's path or move them, and check the stills (the street guard keeps only |z| < 4).
 
    **Sitting and lying** (`kilos.js`; `docs/tauhan.md`, "Sitting, lying"; the template's shots 7 and 8):
    - Someone who sits, stands, lies down or gets up uses `umupo`, `tumayo`, `humiga` or `bumangon`, never a pose snap.
-   - A shot that takes a person over from a sequence with its own `set()` passes `higa: 0, hihiga: false` too.
+   - A shot that takes a person over from a sequence with its own `set()` passes `higa: 0, hihiga: false, sahig: null` too.
    - In bed for the whole shot: `humiga` with a `simula` early enough that its `tapos` comes before the shot (5 s or more before it, with no `daan`: the whole sequence is about 4.1 s on a papag).
-   - Lying on a raised bed (`papag`, `kama`) uses `humiga` and `bumangon`: a `kama` needs `lapad: 1.5`, `ospitalSilid`'s bed `lapad: 1`. A sleeper on a `banig` on the floor is set by hand (the recipe: `docs/tauhan.md`, "Known limits").
-   - Known: from the turn onto a bed until the hips have moved in (and back out when getting up), a camera at either end of the bed sees the shins hang through it. Film that part from beside the bed, or cut past it.
+   - Lying on a bed (`papag`, `kama`) or a `banig` on the floor uses `humiga` and `bumangon`: pass `kama: bed` (the bed group: its width, pillow, `higaan` and heading come from it; `ospitalSilid`'s bed is `room.userData.kama`). On a `banig` the person walks to the mat's foot half, kneels, sits back and lies down (about 2.7 s with no `daan`), and gets up the same way backward (`docs/tauhan.md`, "Sitting, lying").
+   - Known: for about .1 s just after the middle of the turn onto a bed (and before the middle of the turn off it), where the drawing switches to lying's view, the shins still hang at the bed's side, so from either end of the bed they show below its frame. Film that moment from beside the bed, or cut past it.
 
    Show every line literally: what a line names (the prop, the face, the place) is on screen when its word is said. Each doubter's quoted line gets a quick shot of that person talking or a speech bubble (`bula`). A line spoken in a character's voice (its `voice` in `audio/lines.json` is not the narrator's) shows that character talking, matched to the voice: a `lola` line is an old woman, a `batang-lalaki` line a boy.
    **Mouths follow the voice** (`src/bibig.js`, from the owner's 2026-12-18 reference): whoever says a line on screen moves their lips with its words, `mukha: { mata: 'normal', ...bibig(T, line) }` in `update(t, T)` (`T` is the reel's time, main.js's second argument; spread it last). One opening per syllable shaped by its vowel (a wide, e/i flat with teeth, o/u round), the lips shut on m, b, p and in the voice's pauses (the loudness `LAKAS` that tl_timing.py writes into `src/words.js`), and a small smile between the words. `bibig(T, [2, 3])` for several lines; `{ sigla: -1 }` for sad talk (corners down, shuts to a frown), `{ sigla: 0 }` a flat line, `{ sara: 'o' }` any shut mouth. When the narrator tells the story as "ako" (first person), the narrator is that character: give the narration lines to their mouth in the shots where they face the camera. Never `buka` from a sine: a mouth that flaps out of time with the voice looks wrong. The last shot is the striking one: the cover is grabbed from it.
-6. **Stills.** `node render.mjs stills 1.5,4.2,… stills` (one or two per shot) and look at every one before rendering: faces and key props sit above the captions and inside the frame, nobody stands inside a wall, the camera is not inside a house, nor inside or behind a parked vehicle.
+6. **Stills.** `node render.mjs stills 1.5,4.2,… stills` (one or two per shot) and look at every one before rendering: faces and key props sit above the captions and inside the frame, nobody stands inside a wall, the camera is not inside a house, nor inside or behind a parked vehicle (`iwas` lifts it over the ones in `A.sasakyan`, not over a jeep or a bus, and a vehicle in front of it still blocks the view).
    Then the check: `node render.mjs suri` (a few seconds, draws nothing). It poses every shot each 0.25 s and prints what it finds, `MALI` first (`shot N` counts from 1: the first entry of `SH` is shot 1), and writes `suri.json`:
    ```
    MALI   t 3.25-4.50  shot 2  nanay: the face is under the captions (y 912)
@@ -201,7 +201,7 @@ whose green line is `userData.beat(t, bpm, spike)`, a stool `userData.upuanBata`
 stopping, a red X: pass `ulo1`/`ulo2` head drawers from siwang's `ulo`) and `uiKalendaryo` (a month page, a day ringed).
 - A stopped world: people stopped in time get a fixed `t` and `mukha.kurap: 0`; return `{ sat: .66, tint: [.95, .99, 1.06] }`
   from `update` to drain and cool the picture while the world is stopped.
-- Someone in the hospital bed lies down and gets up with `humiga` and `bumangon` and `lapad: 1` (step 5); frame the
+- Someone in the hospital bed lies down and gets up with `humiga` and `bumangon` with `kama: room.userData.kama` (step 5); frame the
   face with `K.frame({ p, ...s.at(t) })` (`docs/kamera.md`).
 - A card standing behind a window leans back toward the camera too and its head slips behind the dark backing: set
   `p.maxTilt = 0` for people at windows.

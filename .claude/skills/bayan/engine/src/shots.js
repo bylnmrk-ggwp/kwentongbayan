@@ -38,16 +38,21 @@ function lugar(oras = 'gabi', o = {}) {
   const scene = bayanStage({ oras, sentro: o.sentro ?? [0, 0, 0], laki: o.laki ?? 26 });
   const B = barangay({ oras, seed: 4, tindahan: 'TINDAHAN NI ALING ROSA', ...o });
   scene.add(B.group);
+  scene.userData.iwas = B.anchors.sasakyan;   // its parked vehicles: shot() hands them to the camera, film() goes over them
   return { scene, B, A: B.anchors };
 }
 function put(scene, p, pos) { p.root.position.copy(pos); scene.add(p.root); return p; }
 // end every build with return shot({ scene, camera, update }): dofFix makes the depth of field see the cut-outs (cards,
-// grills) and skip the light beams; main.js runs it on every shot too, so a reel's own build needs nothing more
-const shot = o => ({ ...o, scene: K.dofFix(o.scene) });
+// grills) and skip the light beams; main.js runs it on every shot too, so a reel's own build needs nothing more. It also
+// gives the camera the street's parked vehicles (lugar()'s A.sasakyan) for film(), every time (a camera reused from
+// another shot gets this scene's list, or none). To leave them out on purpose (a passenger inside the parked
+// tricycle), set camera.userData.iwas = [] after shot()
+const shot = o => { if (o.camera) o.camera.userData.iwas = o.scene.userData.iwas; return { ...o, scene: K.dofFix(o.scene) }; };
 // a talking mouth follows the voice: mukha: { ..., ...bibig(T, line) } in update(t, T), T the reel's time (bibig.js)
 // put a kuha (a camera setting from kamera.js) on the camera, keep it out of the houses (|z| < 4 on the street) and
-// warn in the render log when a face is cut by the frame or under the captions
-function film(c, k, who, tag = '') { const r = K.apply(c, k, { street: 4 }); if (who && !k.ui) K.checkFaces(c, who, tag); return r; }   // (not mid-whip)
+// out of the parked vehicles (iwas: it rises over one in its way; a hidden one, A.motor.visible = false, is left
+// out), and warn in the render log when a face is cut by the frame or under the captions
+function film(c, k, who, tag = '') { const r = K.apply(c, k, { street: 4, iwas: c.userData.iwas }); if (who && !k.ui) K.checkFaces(c, who, tag); return r; }   // (not mid-whip)
 // a fresh motorcycle with its light on, added to the scene (the street's parked one has its light off)
 function bagongMotor(scene) { const b = motor({ kulay: 0x23252c, ilaw: true, plaka: 'NBX 0012' }); scene.add(b); return b; }
 // where the motorcycle is on the street at reel time T, so shots 1-4 agree: 5.5 m/s, brakes from T 2.5, stops at T 3.7
@@ -278,7 +283,8 @@ function umaga() {                           // the next morning: Nena on her wa
   const end = [at.x + NENA_AT.x, at.z + NENA_AT.z], start = [end[0] - 1.2 * (NENA_DATING - NENA), end[1]];   // karaniwan: 1.2 m/s
   const paglakad = T => lakadSa(nena, T, { daan: [start, end], simula: NENA });   // (tauhan.js's lakad is the bare pose)
   // the street's parked motorcycle (by the store) and tricycle (x -9, across the road) are well clear of these cameras;
-  // one in a camera's way is moved or hidden (A.motor.visible = false), or the camera ends up inside or behind it
+  // film() lifts a camera that comes to one over it (up to a metre), but one that blocks the view is moved or hidden
+  // (A.motor.visible = false)
   return { scene, A, nena, lola, paglakad };
 }
 // one cut of the walk: the camera angle and size, and what else the shot does (its flash, Lola's face)

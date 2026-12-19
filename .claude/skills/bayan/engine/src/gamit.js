@@ -333,7 +333,7 @@ export function banig(o = {}) {
   }
   const m = mat('gamit-banig-' + pal.join(), () => std(0xffffff, { map: tex, roughness: .9 }));
   const b = mesh(new THREE.BoxGeometry(w, .012, d), m, false, true); b.position.y = .006; G.add(b);
-  G.userData.higaan = V(0, .015, 0);
+  G.userData.higaan = V(0, .015, 0); G.userData.lapad = w; G.userData.unan = 0; G.userData.sahig = true;   // a floor mat: kilos.js saKama
   return G;
 }
 
@@ -369,6 +369,7 @@ export function papag(o = {}) {
     G.userData.kulambo = N;
   }
   G.userData.higaan = V(0, top + .01, .1); G.userData.upuan = V(0, top, d / 2 - .25);
+  G.userData.lapad = w; G.userData.unan = o.unan === false ? 0 : .12;   // kilos.js saKama: the width and pillow height
   return G;
 }
 

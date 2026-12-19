@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   limbPts, lakad, takbo, walkLimb, ISTILO, PSI, hakbangHaba, paaHarap, VIEWS, piliView, daanSa, lakadSa, bobSagad,
-  WALK_KALIM, upoTayo, upoY, upoHarap, higaAnyo, higaTanaw, higaBinti,
+  WALK_KALIM, upoTayo, upoY, upoHarap, higaAnyo, higaTanaw, higaBinti, harapPaaLalim, HIGA_LALIM,
 } from '../src/lakad.js';
 
 // oracle: the old tauhan.js bodies
@@ -249,8 +249,9 @@ test('lakadSa: stands before and after the walk, and ends on both feet', () => {
     near(w.layo, 5, 1e-12, 'layo');
     near(w.tapos, simula + 5 / ISTILO[istilo].bilis, 1e-12, 'tapos');
     assert.equal(w.p, p);
-    assert.deepEqual(Object.keys(p.last).sort(), ['papunta', 'pose', 't']);
-    assert.equal(p.last.pose, 'tayo'); assert.equal(p.last.t, .5);
+    // sahig null: a floor kilos.js left on the person does not hold the shadow there (docs/tauhan.md, "Taking over")
+    assert.deepEqual(Object.keys(p.last).sort(), ['papunta', 'pose', 'sahig', 't']);
+    assert.equal(p.last.pose, 'tayo'); assert.equal(p.last.t, .5); assert.equal(p.last.sahig, null);
     near(p.root.position.x, 0, 1e-12, 'start x'); near(p.root.position.z, 0, 1e-12, 'start z');
     near(p.last.papunta, Math.PI / 2, 1e-12, 'first heading');
     lakadSa(p, w.tapos + 1, o);
@@ -614,4 +615,220 @@ test('higaBinti: the side view\'s legs stay along the bed while the body rolls b
   // out of range or not a number: held at the ends
   assert.deepEqual(higaBinti(-1, 'tihaya'), higaBinti(0, 'tihaya')); assert.deepEqual(higaBinti(2, 'tihaya'), higaBinti(1, 'tihaya'));
   assert.deepEqual(higaBinti(NaN, 'tihaya'), higaBinti(0, 'tihaya'));
+});
+
+// ---- the front view's feet, seated on a bed (harapPaaLalim) ----
+// the front and back views' foot under the hips as tauhan.js drew it before the bed blend (draw()'s seated front legs:
+// limbPts from the hip, upoHarap's spread and short thigh, the shin at the same angle), metres
+const harapNgayon = (u, hita, binti) => {
+  const [buka, bahagi] = upoHarap(u);
+  return limbPts(0, 0, 1, buka, 0, hita * bahagi, binti - hita)[2][1];
+};
+const BANGKO = [1.45, -1.45], KAMA = [Math.PI / 2, 0];
+const legsOf = l => ({ L: [...l], R: [...l] });
+// three bodies as tauhan.js measures them (P.hita, P.binti, m), and the seated foot's depth it drew for each (pinned
+// from the code before the blend: tauhan.js limbPts(hipX, HIP, sd, .12, 0, .35 th, SH), times the height): an adult
+// (tatay, 1.7 m), a bean (bidaButil, 1.66 m: its thigh .03 of the height shorter), a child (bata, 1.12 m)
+const KATAWAN = {
+  tatay: { hita: .18 * 1.7, binti: .35 * 1.7, ngayon: 0.39325150066171644 },
+  bidaButil: { hita: .15 * 1.66, binti: .32 * 1.66, ngayon: 0.3666938696526255 },
+  bata: { hita: .16 * 1.12, binti: .315 * 1.12, ngayon: 0.23462053682498568 },
+};
+const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+test('harapPaaLalim: seated on a bench (or on a bed\'s edge, the legs hanging) as far under the hips as tauhan.js drew it', () => {
+  for (const [name, { hita, binti, ngayon }] of Object.entries(KATAWAN)) {
+    near(harapNgayon(1, hita, binti), ngayon, 1e-12, `${name}: the oracle`);
+    near(harapPaaLalim(legsOf(BANGKO), 1, { hita, binti }), ngayon, 1e-12, name);
+    // hihiga (from halfway through the turn onto a bed), the legs not yet half way up: the same
+    for (const hihiga of [false, true, [0, .1]]) {
+      near(harapPaaLalim(legsOf(BANGKO), 1, { hita, binti, angat: .05, hihiga }), ngayon, 1e-12, `${name} hihiga ${hihiga}`);
+    }
+  }
+});
+test('harapPaaLalim: the legs along a bed (hihiga): at most HIGA_LALIM under its surface, as lying back starts', () => {
+  assert.equal(HIGA_LALIM, .02);
+  for (const [name, { hita, binti, ngayon }] of Object.entries(KATAWAN)) {
+    for (const angat of [0, .03, .07, .12, .5]) {
+      for (const hihiga of [true, [0, .1]]) {
+        const d = harapPaaLalim(legsOf(KAMA), 1, { hita, binti, angat, hihiga });
+        assert.ok(d > 0 && d <= angat + HIGA_LALIM + 1e-12, `${name} angat ${angat}: ${d} under the hips`);
+        // the lying legs at higa 0 as tauhan.js draws them flat: straight down the card, turned out .05 as tayo's,
+        // no longer than reaches HIGA_LALIM under the surface and at most .35 of their length
+        near(d, Math.cos(.05) * binti * Math.min(.35, (angat + HIGA_LALIM) / binti), 1e-12, `${name} angat ${angat}: lying's start`);
+      }
+      // without hihiga (a pose set by hand) nothing changes
+      near(harapPaaLalim(legsOf(KAMA), 1, { hita, binti, angat }), ngayon, 1e-12, `${name} angat ${angat}: no hihiga`);
+    }
+  }
+});
+test('harapPaaLalim: through kilos.js\'s turn onto a bed and off it, as before until half way, then no jump at 120 fps', () => {
+  // baling (.5 s): the legs from the bench's to along the bed by s (smooth of the time), hihiga from the turn's middle;
+  // angat as tauhan.js lifts the hips then (the thighs' half thickness, tatay's, as the shins come up from half way)
+  const HITA = .041 * 1.7, BALING = .5;
+  const depths = (fps, pabalik, hita, binti) => Array.from({ length: Math.round(BALING * fps) + 1 }, (_, i) => {
+    const q = i / (BALING * fps), s = sm(q), w = pabalik ? 1 - s : s, qq = pabalik ? 1 - q : q;
+    const leg = BANGKO.map((a, j) => a + (KAMA[j] - a) * w), angat = qq >= .5 ? HITA * sm(2 * (1 + leg[1] / -BANGKO[1]) - 1) : 0;
+    return { w, d: harapPaaLalim(legsOf(leg), 1, { hita, binti, angat, hihiga: qq >= .5 ? [0, .1] : false }) };
+  });
+  const hakbang = xs => Math.max(...xs.slice(1).map((x, i) => Math.abs(x.d - xs[i].d)));
+  for (const pabalik of [false, true]) for (const [name, { hita, binti, ngayon }] of Object.entries(KATAWAN)) {
+    const m = `${name}${pabalik ? ' (getting up)' : ''}`, xs = depths(120, pabalik, hita, binti);
+    for (const { w, d } of xs) if (w <= .5) near(d, ngayon, 1e-12, `${m}: legs ${w.toFixed(3)} of the way up`);
+    // up: on to lying's start; down: from it
+    const higa0 = Math.cos(.05) * binti * Math.min(.35, (HITA + HIGA_LALIM) / binti);
+    near(xs.at(pabalik ? 0 : -1).d, higa0, 1e-12, `${m}: the legs along the bed`);
+    // the feet come up over the turn's second half (a quarter second): no frame steps more than 2.5 cm (a 1.7 m adult's
+    // biggest is 2.2), and ten times the frames step about ten times less: a ramp, not a jump
+    const h120 = hakbang(xs), h1200 = hakbang(depths(1200, pabalik, hita, binti));
+    assert.ok(h120 < .025, `${m}: a step of ${h120.toFixed(4)} m in 1/120 s`);
+    assert.ok(h1200 < h120 / 5, `${m}: ${h1200.toFixed(5)} m in 1/1200 s against ${h120.toFixed(5)} in 1/120 s`);
+  }
+});
+test('harapPaaLalim: a sit move (upoTayo k) as tauhan.js drew it, hihiga or not (umupo, tumayo unchanged)', () => {
+  for (const [name, { hita, binti }] of Object.entries(KATAWAN)) for (const k of KS) {
+    const legs = upoTayo(k).legs, d = harapNgayon(k, hita, binti);
+    near(harapPaaLalim(legs, k, { hita, binti }), d, 1e-12, `${name} k ${k}`);
+    near(harapPaaLalim(legs, k, { hita, binti, angat: .05, hihiga: true }), d, 1e-12, `${name} k ${k}, hihiga`);
+  }
+});
+
+test('kamaAnino: the shadow share is 1 until mid-turn, 0 along the bed, linear in the turn\'s time (smoothstep legs)', async () => {
+  const { kamaAnino, upoTayo } = await import('../src/lakad.js');
+  const [h0, h1] = upoTayo(1).legs.L, sm = x => x * x * (3 - 2 * x);
+  const at = q => kamaAnino([h0 + (Math.PI / 2 - h0) * sm(q), h1 * (1 - sm(q))]);
+  assert.equal(at(0), 1); assert.ok(Math.abs(at(.5) - 1) < 1e-9); assert.equal(at(1), 0);
+  for (const q of [.55, .6, .75, .9]) assert.ok(Math.abs(at(q) - (2 - 2 * q)) < 1e-9, `q ${q}`);
+  assert.equal(kamaAnino([Math.PI / 2, 0]), 0);
+});
+
+// uloNg: the one place that knows how big the drawn head is and where it sits (tauhan.js draws from ULO_HR; kilos and kamera ask)
+test('uloNg gives what tao() draws, for every look estilo, adult and child', async () => {
+  const wala = new Proxy(function () {}, {
+    get: (_, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : wala, apply: () => wala, set: () => true,
+  });
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => wala }) };
+  const { tao, LOOKS } = await import('../src/tauhan.js');
+  const { uloNg, ULO_HR } = await import('../src/lakad.js');
+  for (const estilo of ['kinang', 'bilog', 'dati']) {
+    for (const edad of [undefined, 'bata']) {
+      const P = tao({ ...LOOKS.tatay, estilo, edad });
+      const u = uloNg(P);
+      assert.equal(u.layo, P.uloLayo, `${estilo} ${edad}: layo`);
+      assert.equal(u.R, P.uloR, `${estilo} ${edad}: R`);
+      assert.equal(u.taas, P.uloTaas, `${estilo} ${edad}: the standing centre's height`);
+      assert.ok(Math.abs(u.gitna * P.taas - P.uloTaas) < 1e-9, `${estilo} ${edad}: gitna is taas as a fraction`);
+      assert.ok(Math.abs(ULO_HR[estilo][edad ? 1 : 0] - (1.004 - u.gitna)) < 1e-12, `${estilo} ${edad}: ULO_HR`);
+    }
+  }
+  // without the person's own numbers (deleted from a built one) the look's give the same head; R is the hairless HR * T
+  for (const estilo of ['kinang', 'bilog', 'dati']) {
+    for (const edad of [undefined, 'bata']) {
+      const P = tao({ ...LOOKS.tatay, estilo, edad }), own = uloNg(P);
+      delete P.uloTaas; delete P.uloR; delete P.uloLayo;
+      const u = uloNg(P);
+      assert.ok(Math.abs(u.taas - own.taas) < 1e-9 && Math.abs(u.gitna - own.gitna) < 1e-9, `${estilo} ${edad}: taas, gitna from the look`);
+      assert.ok(Math.abs(u.R - ULO_HR[estilo][edad ? 1 : 0] * P.taas) < 1e-12, `${estilo} ${edad}: R is HR * T`);
+      assert.ok(Math.abs(u.layo - own.layo) < 1e-9, `${estilo} ${edad}: layo from the hips' height`);
+    }
+  }
+  // a stand-in with no look: today's dati numbers (kamera.js .836 / .804, 1.004 - that for the radius)
+  const T = 1.6, s = { taas: T, upoTaas: .155 * T };
+  const a = uloNg(s), k = uloNg({ ...s, look: { edad: 'bata' } });
+  assert.ok(Math.abs(a.gitna - .836) < 1e-12 && Math.abs(k.gitna - .804) < 1e-12);
+  assert.ok(Math.abs(a.R - .168 * T) < 1e-12 && Math.abs(k.R - .2 * T) < 1e-12);
+  assert.ok(Math.abs(a.layo - ((.836 - .2) * T - s.upoTaas)) < 1e-12);
+  // a stand-in's own numbers win
+  assert.deepEqual(uloNg({ ...s, uloLayo: .5, uloR: .3, uloTaas: 1.2 }), { taas: 1.2, gitna: 1.2 / T, R: .3, layo: .5 });
+});
+
+// ---- A: sitting down on the floor (a banig) ----
+const L = () => import('../src/lakad.js');
+const SAHIG_KID = { binti: .315 * 1.1, taas: 1.1, hita: .16 * 1.1, upoTaas: .13 * 1.1 };
+const SAHIG_ADULT = { binti: BINTI, upoTaas: UPOTAAS };   // no taas or hita: an adult's
+test('upoSahig: standing at k 0, kneeling (POSES.luhod\'s legs) at .5, the knees up as the hips come down, the legs out at 1', async () => {
+  const { upoSahig, SAHIG_UPO, kamaHalo } = await L();
+  assert.deepEqual(upoSahig(0).legs, { L: [.05, 0], R: [.05, 0] });
+  assert.deepEqual(upoSahig(.5).legs, { L: [.9, -2.2], R: [.9, -2.2] });
+  assert.deepEqual(upoSahig(1).legs, { L: [Math.PI / 2, 0], R: [Math.PI / 2, 0] });
+  assert.deepEqual(upoSahig(-1), upoSahig(0)); assert.deepEqual(upoSahig(2), upoSahig(1));
+  for (const k of [...KS, SAHIG_UPO]) {
+    const s = upoSahig(k), u = upoTayo(k);
+    // a sit move as upoTayo's (the seat drop with k, its arms, lean and views), its own legs, marked sahig
+    assert.equal(s.sahig, true); assert.equal(s.upo, k); assert.equal(s.lakad, true);
+    assert.deepEqual({ ...s, legs: null, sahig: null }, { ...u, legs: null, sahig: null }, `k ${k}`);
+    assert.deepEqual(s.legs.R, s.legs.L);
+  }
+  // the hips come down onto the floor at SAHIG_UPO with the knees up, the feet about as low as the hips, and the shins no
+  // more than half way up and bent more than half the seat's: tauhan.js's rise onto the thighs (angat) and the front
+  // legs going over to lying's (kamaHalo) both start there, after it
+  const [a1, a2] = upoSahig(SAHIG_UPO).legs.L;
+  assert.ok(a1 > Math.PI / 2 + .5, `the knee over the hip: ${a1}`);
+  assert.equal(kamaHalo([a1, a2]), 0); assert.ok(a2 < -1.45 / 2, `the shin: ${a2}`);
+  const lalim = (.18 * Math.cos(a1) + .17 * Math.cos(a1 + a2)) / .35;   // the foot under the hips, of the leg's length
+  assert.ok(lalim > 0 && lalim < .03, `the foot ${lalim} of the leg under the hips`);
+  // continuous: every 1/1000 of k the legs move less than .03 rad
+  let prev = upoSahig(0).legs.L;
+  for (let i = 1; i <= 1000; i++) {
+    const l = upoSahig(i / 1000).legs.L;
+    assert.ok(Math.abs(l[0] - prev[0]) < .03 && Math.abs(l[1] - prev[1]) < .03, `k ${i / 1000}: ${prev} to ${l}`);
+    prev = l;
+  }
+  assert.throws(() => upoSahig(.5, { istilo: 'sayaw' }), /istilo/);
+  assert.ok(!Array.isArray(upoSahig(.5, { istilo: 'pasan' }).arms.L), 'pasan keeps its load');
+});
+test('paaLalim: the lowest drawn knee or foot under the hips (side view, and the front of a seated pose)', async () => {
+  const { paaLalim, upoSahig } = await L();
+  const hita = BINTI * .18 / .35, shin = BINTI - hita, legs = l => ({ legs: { L: [...l], R: [...l] } });
+  near(paaLalim(legs([.05, 0]), { binti: BINTI }), BINTI * Math.cos(.05), 1e-12, 'standing');
+  near(paaLalim(legs([Math.PI / 2, 0]), { binti: BINTI }), 0, 1e-12, 'the legs straight out');
+  near(paaLalim(legs([.9, -2.2]), { binti: BINTI }), hita * Math.cos(.9) + shin * Math.cos(-1.3), 1e-12, 'kneeling: the foot');
+  near(paaLalim(legs([2.4, -.5]), { binti: BINTI }), hita * Math.cos(2.4), 1e-12, 'the knee and the foot over the hips: the knee the lower');
+  near(paaLalim(legs([1.2, 1]), { binti: BINTI }), hita * Math.cos(1.2), 1e-12, 'the knee lower than the foot');
+  // the lower leg of two
+  near(paaLalim({ legs: { L: [.3, -.6], R: [-.2, 0] } }, { binti: BINTI }), BINTI * Math.cos(.2), 1e-12, 'the lower leg');
+  // seated on a chair the front drawing's shins hang (upoHarap): lower than the side view's
+  const u1 = upoTayo(1), [buka, bahagi] = upoHarap(1);
+  near(paaLalim(u1, { binti: BINTI }), Math.cos(buka) * (hita * bahagi + shin), 1e-12, 'seated: the front view');
+  // a floor sit's front view is its side legs projected, turned out .05 (never lower than the side view)
+  for (const k of KS) { const s = upoSahig(k); near(paaLalim(s, { binti: BINTI }), paaLalim({ legs: s.legs }, { binti: BINTI }), 1e-12, `k ${k}`); }
+  // the body's stoop turns the legs (an old person's .05): the forward foot goes down
+  near(paaLalim(legs([Math.PI / 2, 0]), { binti: BINTI, hilig: .05 }), BINTI * Math.sin(.05), 1e-12, 'stooped');
+  // the person's own thigh
+  near(paaLalim(legs([.9, -2.2]), { binti: 1, hita: .6 }), .6 * Math.cos(.9) + .4 * Math.cos(-1.3), 1e-12, 'own thigh');
+  assert.throws(() => paaLalim(legs([0, 0]), {}), /binti/);
+});
+test('sahigY: k 0 the floor, k 1 the mat less upoTaas; continuous; the drawn knees and feet never under the floor, the hips never under the mat', async () => {
+  const { sahigY, upoSahig, paaLalim, SAHIG_UPO } = await L();
+  for (const [who, m] of [['adult', SAHIG_ADULT], ['kid', SAHIG_KID]]) {
+    const taas = m.taas ?? m.binti / .35;
+    for (const [sahig, surface] of [[0, .015], [.3, .315], [0, .06]]) {
+      const y = k => sahigY(m.binti, k, sahig, surface, m.upoTaas, m), msg = `${who} ${sahig}/${surface}`;
+      assert.equal(y(0), sahig, `${msg}: k 0`); assert.equal(y(1), surface - m.upoTaas, `${msg}: k 1`);
+      assert.equal(y(-1), sahig); assert.equal(y(2), surface - m.upoTaas);
+      let prev = sahig, down = null;
+      for (let i = 1; i <= 1000; i++) {
+        const k = i / 1000, r = y(k), hips = r + m.upoTaas + .2 * (1 - k) * taas, paa = hips - paaLalim(upoSahig(k), m);
+        assert.ok(Number.isFinite(r) && Math.abs(r - prev) < .005, `${msg} k ${k}: ${prev} to ${r}`);
+        assert.ok(paa >= sahig - 1e-9, `${msg} k ${k}: the lowest knee or foot ${((sahig - paa) * 100).toFixed(2)} cm under the floor`);
+        assert.ok(hips >= surface - 1e-9, `${msg} k ${k}: the hips ${((surface - hips) * 100).toFixed(2)} cm under the mat`);
+        if (down == null && hips - surface < .01) down = k;
+        prev = r;
+      }
+      // the hips come down on the mat about where the legs have the knees up (SAHIG_UPO), not before the kneel
+      if (surface - sahig < .03) assert.ok(down > .5 && down <= SAHIG_UPO + 1e-9, `${msg}: the hips down at k ${down}`);
+    }
+  }
+});
+test('harapPaaLalim: a floor sit (sahig) as tauhan.js draws it: its legs projected, turned out .05; with hihiga onto lying\'s', async () => {
+  const { upoSahig, SAHIG_UPO } = await L();
+  for (const [name, { hita, binti }] of Object.entries(KATAWAN)) for (const k of KS) {
+    const { legs } = upoSahig(k), [a1, a2] = legs.L;
+    const d = Math.cos(.05) * (hita * Math.cos(a1) + (binti - hita) * Math.cos(a1 + a2));
+    near(harapPaaLalim(legs, k, { hita, binti, sahig: true }), d, 1e-12, `${name} k ${k}`);
+    // hihiga turns on as the hips come down (SAHIG_UPO): from there the feet go over to lying's start, as on a bed
+    if (k >= SAHIG_UPO) {
+      const angat = .05, w = sm((a1 + a2 - Math.PI / 4) / (Math.PI / 4)), higa = Math.cos(.05) * binti * Math.min(.35, (angat + HIGA_LALIM) / binti);
+      near(harapPaaLalim(legs, k, { hita, binti, angat, hihiga: [0, .1], sahig: true }), d + (higa - d) * w, 1e-12, `${name} k ${k} hihiga`);
+    }
+  }
 });

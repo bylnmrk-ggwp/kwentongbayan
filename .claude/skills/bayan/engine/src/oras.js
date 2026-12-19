@@ -274,6 +274,7 @@ export function ospitalSilid(o = {}) {
   for (const x of [-.48, .48]) for (const z of [-.95, .95]) bed.add(box(.04, .55, .04, steel, x, .275, z));
   bed.add(box(1.0, .5, .04, steel, 0, .85, -1.0), box(1.0, .3, .04, steel, 0, .75, 1.0));
   for (const x of [-.5, .5]) bed.add(rod(V(x, .78, -.6), V(x, .78, .5), .015, steel));
+  bed.userData.higaan = V(0, .74, 0); bed.userData.lapad = 1; bed.userData.unan = .12;   // kilos.js saKama (humiga({ kama: room.userData.kama }))
   bed.position.set(-.5, 0, back + 1.25); room.add(bed);
   const st = new THREE.Group();
   st.add(rod(V(0, 0, 0), V(0, 1.9, 0), .015, steel), rod(V(-.2, 1.9, 0), V(.2, 1.9, 0), .012, steel));

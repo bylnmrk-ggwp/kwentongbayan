@@ -16,7 +16,8 @@
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
-import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo } from './lakad.js';
+import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo,
+  HIGA_LALIM, HIGA_IKLI, kamaHalo, kamaAnino, harapPaaLalim, ULO_HR, upoSahig, SAHIG_UPO } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -32,7 +33,6 @@ const DIAG_PISIL = .55;            // pahilis: the far half of the chest (toward
 const DIAG_SILIP = .28;            // pahilisLikod: the cheek's sliver, its widest (head radii)
 const HIGA_UNAN = .12;             // lying flat: a pillow's height (m) the head is raised over, unless set({ unan })
 const HIGA_AGWAT = .01;            // lying flat: the card this far over the surface, clear of it (m)
-const HIGA_LALIM = .02;            // lying back flat: the drawn feet at most this far under the surface (m; the bed hides it)
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 // Blinks as measured on viral cartoon shorts: every 0.5 to 2.3 s, 4 frames (half, shut, shut, half), each person on a
 // rhythm of their own (seed). Depends only on t, so a render can start mid-shot. Returns 0 open, .5 half, 1 shut.
@@ -205,7 +205,7 @@ export function tao(look = {}) {
     ['mahaba', 'bob', 'pigtails', 'curlers', 'nakapusod', 'tirintas'].includes(L.buhok));
   // proportions: a big cartoon head, bigger still on a child (bilog: about 2.8 heads tall, a child 2.4; kinang: about
   // 2.5, a child 2.2, the shoulders lower so the head sits on them)
-  const HR = KIN ? (kid ? .228 : .2) : BIL ? (kid ? .212 : .178) : (kid ? .2 : .168), HY = -(1 - HR) - .004;
+  const HR = ULO_HR[KIN ? 'kinang' : BIL ? 'bilog' : 'dati'][kid ? 1 : 0], HY = -(1 - HR) - .004;
   const SY = KIN ? (kid ? -.555 : -.615) : kid ? -.6 : -.655, HIP = kid ? -.33 : -.355;
   const UA = kid ? .13 : .155, LA = kid ? .12 : .142, TH = kid ? .16 : .18, SH = kid ? .155 : .17;
   const ARMW = (BIL ? (kid ? .034 : .03) : (kid ? .068 : .062)) * Math.sqrt(wide), LEGW = (BIL ? (kid ? .04 : .036) : (kid ? .08 : .074)) * Math.sqrt(wide);
@@ -227,7 +227,10 @@ export function tao(look = {}) {
   const mat = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xe8e8e8, emissiveIntensity: .36, color: 0xeeeeee, alphaTest: .5, side: THREE.DoubleSide });
   const card = new THREE.Mesh(geo, mat); card.castShadow = false; card.userData.own = true;
   card.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .5 });
-  const blob = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: 0x0a0812, transparent: true, opacity: .38, depthWrite: false }));
+  // polygonOffset: on a banig (its top .012 over the floor, gamit.js) the shadow lies in the mat's own plane, and would
+  // flicker in and out of it (z-fighting); pulled a depth step toward the camera it stays on top. It writes no depth,
+  // so nothing else changes
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: 0x0a0812, transparent: true, opacity: .38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   blob.rotation.x = -Math.PI / 2; blob.position.y = .012; blob.scale.set(L.taas * .34 * wide, L.taas * .2, 1); blob.renderOrder = 1;
   const root = new THREE.Group(); root.add(card, blob);
   root.name = L.pangalan || 'tao';
@@ -276,7 +279,23 @@ export function tao(look = {}) {
   // lying (set({ higa })): the pick harap(camera) made for the last camera (higaPili: the form and what the view and flip
   // come from), the drawn hips in the card's space (balakang, from draw()), and whether the card was moved off the root
   // or its contact shadow hidden (so a person who never lies or sits on a bed keeps both exactly as they were)
-  let higaPili = null, balakang = new THREE.Vector3(), balakang0 = new THREE.Vector3(), inilipat = false, itinago = false, aninoDati = true;
+  let higaPili = null, balakang = new THREE.Vector3(), balakang0 = new THREE.Vector3(), inilipat = false, itinago = false, aninoDati = true, opasidadDati = 1;
+  // the contact shadow on the floor, whatever height the root is at: set({ sahig }) is the floor in the root's parent's
+  // space (kilos.js sets it every frame), so seated on a bed's edge the root, 27-39 cm up, does not lift it onto the
+  // bed's side panel. Without sahig (a person placed by hand) it stays .012 over the root
+  const aninoSahig = () => { blob.position.y = state.sahig != null ? state.sahig - root.position.y + .012 : .012; };
+  // the shadow's share of the reel's own opacity (1 as the reel has it, 0 gone): fades the opacity and hides it at 0,
+  // and gives the reel's own visible and opacity back at 1. A shadow the reel hid stays hidden through it. What it gives
+  // back is what the reel had as the fade began: a reel's own opacity or visible change made DURING a fade (a sub-second
+  // window) is overwritten. The fades are kilos.js's (a bed's .25 s, lakad.js kamaAnino; a banig's as the legs go out):
+  // the tests' 120 fps step limit on them holds at bilis 1, a faster one fades faster
+  const aninoHalo = f => {
+    if (f < 1) {
+      if (!itinago) { aninoDati = blob.visible; opasidadDati = blob.material.opacity; itinago = true; }
+      blob.material.opacity = f > 0 ? opasidadDati * f : opasidadDati;
+      blob.visible = f > 0 && aninoDati;
+    } else if (itinago) { blob.visible = aninoDati; blob.material.opacity = opasidadDati; itinago = false; }
+  };
 
   // the card turns to the camera about the feet: around Y fully, and leans back toward a camera above, up to maxTilt
   root.userData.harap = camera => {
@@ -286,18 +305,23 @@ export function tao(look = {}) {
     const parentQ = root.parent ? root.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
     if (higaNg(state) > 0) { higaHarap(camera, wp, parentQ, yaw, pitch); return; }
     // seated on a bed: up on the thighs (the card leaning back toward a camera above shortens them by cos p0), and
-    // that lean (about the card's feet, under the bed) takes the hips no lower (as angat comes)
+    // that lean (about the card's feet, under the bed) takes the hips no lower (as angat comes). Sitting down on the
+    // floor (sahig: lakad.js upoSahig) the root goes under it (as far as the floor is over it, lalim), and the lean
+    // would take what touches the floor (the feet, the knees, then the hips) under it by lalim (1 - cos p0): it does not
     const pose = poseOf(state), angat = angatNg(state, pose, 0), u0 = pose.upo === true ? 1 : +pose.upo || 0;
-    if (angat) {
+    const lalim = pose.sahig && state.sahig != null ? Math.max(0, state.sahig - root.position.y) : 0;
+    if (angat || lalim) {
       const hipH = -(HIP + (pose.bob || 0) + (state.bob || 0) + .2 * u0) * L.taas;
       const c0 = Math.cos(clamp(pitch, 0, P.maxTilt));
-      card.position.set(0, angat * L.taas * c0 + angat / HITA * hipH * (1 - c0), 0); inilipat = true;
+      card.position.set(0, angat * L.taas * c0 + Math.max(angat / HITA * hipH, lalim) * (1 - c0), 0); inilipat = true;
     } else if (inilipat) { card.position.set(0, 0, 0); inilipat = false; }  // up again: back on the root
-    // the contact shadow stays at the root, the surface - upoTaas: seated on a bed with the legs up it (hihiga, as the
-    // klip has it) that is under the bed, on the floor under a papag or across a kama's side, so it hides as lying
-    // does; seated on its edge with the legs hanging (before hihiga) the feet are near the floor and it stays
-    if (state.hihiga && u0 > 0) { if (!itinago) { aninoDati = blob.visible; itinago = true; } blob.visible = false; }
-    else if (itinago) { blob.visible = aninoDati; itinago = false; }
+    // the contact shadow lies on the floor (aninoSahig); seated on a bed with the legs up it (hihiga, as the klip has it)
+    // it would be under the bed, so it fades out as the legs come up (kamaAnino: 1 at mid-turn, 0 along the bed) and is hidden
+    // as lying is; seated on its edge with the legs hanging (before hihiga) the feet are near the floor and it stays.
+    // Sitting down on the floor (sahig: lakad.js upoSahig) it fades as the legs go out, linearly in k (kilos.js: in time)
+    aninoSahig();
+    const anino = pose.sahig ? clamp((1 - u0) / (1 - SAHIG_UPO)) : kamaAnino((pose.legs || POSES.tayo.legs).L);
+    aninoHalo(state.hihiga && u0 > 0 ? anino : 1);
     // the automatic view (papunta set; a given view turns it off): about to lie (hihiga) the lying pick's start view
     if (state.papunta != null) {
       if (state.hihiga) piliHihiga(camera, parentQ.clone(), yaw, pitch);   // a copy: parentQ.invert() below changes it
@@ -318,9 +342,9 @@ export function tao(look = {}) {
     // a sit move (upo a number: lakad.js upoTayo, kilos.js): seen from where it stood (the feet stay put while the root
     // goes back onto the seat), so a camera near the edge of two views does not flip the drawing as it sits, and the
     // move starts in the view the person stood in. The sit move's own feet, whatever the legs do (kilos.js swings them
-    // up onto a bed seated)
+    // up onto a bed seated); a floor sit's (sahig: lakad.js upoSahig) its own
     if (typeof pose.upo === 'number') {
-      const d = paaHarap(upoTayo(pose.upo), 'L', P.binti) - paaHarap(upoTayo(0), 'L', P.binti);
+      const sit = pose.sahig ? upoSahig : upoTayo, d = paaHarap(sit(pose.upo), 'L', P.binti) - paaHarap(sit(0), 'L', P.binti);
       saKamera[0] -= Math.sin(state.papunta) * d; saKamera[1] -= Math.cos(state.papunta) * d;
     }
     pinili = piliView(state.papunta, saKamera, { views: pose.views, flip: state.flip || 1, tingin, pahilis: pose.pahilis, dulo: pose.pahilisDulo });
@@ -381,10 +405,9 @@ export function tao(look = {}) {
       + (s.hihiga ? hipH * (1 - Math.cos(p0)) * (1 - h) : 0);   // on a bed the lean back does not take the hips down
     card.position.copy(std.lerp(new THREE.Vector3(0, hipH, 0), h)).add(new THREE.Vector3(0, taas, 0)).sub(balakang.clone().applyQuaternion(card.quaternion));
     inilipat = true;
-    // the contact shadow stays at the root, the surface - upoTaas (under a bed, and seen under an open papag): hidden
-    // in both forms while lying (harap() puts it back once off the bed: at higa 0 without hihiga)
-    if (!itinago) { aninoDati = blob.visible; itinago = true; }
-    blob.visible = false;
+    // the contact shadow would be under the bed (and seen under an open papag): hidden in both forms while lying
+    // (harap() puts it back once off the bed: at higa 0 without hihiga)
+    aninoSahig(); aninoHalo(0);
   }
   // the lying pick at higa h for a camera: the form, what the drawing's view and flip come from (k, for higaGuhit), and
   // the card's turn (X, Y, roll; alpha the pillow's incline). At h 0 it is the start view of lying down (set({ hihiga }))
@@ -569,27 +592,50 @@ export function tao(look = {}) {
     // on a bed, the body's lean (an old person's, a given one) leaves the legs level along it in the side view: their
     // frame leans with the body, so the thigh turns back by as much (seated: as angat comes; lying: as the lean goes)
     const kamaHilig = !s.hihiga || !side ? 0 : higa ? hilig * (1 - h) : hilig * angat / HITA;
+    // lying: a leg as it lies on the bed at higa h (lakad.js higaBinti: straight, the knees bent on the side), seen in the
+    // view, in the form anyo. In profile the legs swing forward against the body's roll (the side view: a1 = (1 - higa)
+    // x 90 deg) and stay along the bed; in flat they come toward the camera as the card lies back, drawn kk of their
+    // length down the card (at higa 0 straight down it)
+    const higaPaa = (k, sd, h, anyo, kk) => {
+      const [a1, a2] = higaBinti(h, s.panig), hy = HIP + (BUT ? .03 : 0), th = TH - (BUT ? .03 : 0);
+      if (anyo === 'profile' && side) return limbPts(0, hy, 1, a1 + kamaHilig, a2, th, SH);
+      const ik = (1 - h) * Math.PI / 2, base = [a1 - ik, a2];
+      // on the side (tagilid) the legs close as the body goes down: the hips' spread goes to a leg's width and the
+      // splay to none, so in the front and three-quarter drawings, rolled, the top leg rests on the lower one
+      const tg = s.panig === 'tagilid' ? h : 0, hx = hipX(k) + ((k === 'L' ? -1 : 1) * LEGW / 2 - hipX(k)) * tg, buka = .05 * (1 - tg);
+      const p = side ? limbPts(0, hy, 1, ...base, th, SH) : palabas(walkLimb(hx, hy, ...base, th, SH, psi), sd, buka, buka, 1);
+      const [ox, oy] = p[0], cs = Math.cos(ik), sn = Math.sin(ik);
+      const T = anyo === 'profile' ? ([x, y]) => [ox + (x - ox) * cs + (y - oy) * sn, oy - (x - ox) * sn + (y - oy) * cs] : ([x, y]) => [x, oy + (y - oy) * kk];
+      return [p[0], T(p[1]), T(p[2]), p[3] + (anyo === 'profile' ? ik : 0)];
+    };
+    // seated on a bed (hihiga) and seen from the front or the back, the seated drawing's shins hang whatever the legs do:
+    // while kilos.js swung them up along the bed and slid the hips in they went 33-40 cm into it, and lying back snapped
+    // them short. From half way up (lakad.js kamaHalo, 0 until hihiga turns on) each leg goes over to lying's at higa 0
+    // (higaPaa: straight down the card), its foot at lakad.js harapPaaLalim (lying's: as short as reaches HIGA_LALIM
+    // under the surface), the knee scaled with it, so lying back starts from them. kamaPaa(k, sd, p): the seated leg p,
+    // blended (kamaW 0: p as it is)
+    const kamaW = !higa && s.hihiga && u > 0 && !side ? kamaHalo(legs.L) : 0;
+    const kamaLalim = kamaW > 0 ? harapPaaLalim(legs, u, { hita: P.hita, binti: P.binti, angat: angat * L.taas, hihiga: s.hihiga, sahig: pose.sahig }) / L.taas : 0;
+    const kamaPaa = (k, sd, p) => {
+      if (!(kamaW > 0)) return p;
+      const q = higaPaa(k, sd, 0, 'flat', 1), m = [0, 1, 2, 3].map(i => i < 3 ? [0, 1].map(j => p[i][j] + (q[i][j] - p[i][j]) * kamaW) : p[3] + (q[3] - p[3]) * kamaW);
+      const oy = m[0][1], kk = kamaLalim / (m[2][1] - oy);
+      return [m[0], [m[1][0], oy + (m[1][1] - oy) * kk], [m[2][0], oy + (m[2][1] - oy) * kk], m[3]];
+    };
     const legPts = legOrder.map(([k, dim]) => {
       const sd = side ? 1 : (k === 'L' ? -1 : 1);
-      if (higa) {
-        // lying: the legs as they lie on the bed (lakad.js higaBinti: straight, the knees bent on the side), seen in the
-        // view. In profile they swing forward against the body's roll (the side view: a1 = (1 - higa) x 90 deg) and
-        // stay along the bed; in flat they come toward the camera, foreshortened, as the card lies back
-        const [a1, a2] = higaBinti(h, s.panig), hy = HIP + (BUT ? .03 : 0), th = TH - (BUT ? .03 : 0);
-        if (higa.anyo === 'profile' && side) return [limbPts(0, hy, 1, a1 + kamaHilig, a2, th, SH), sd, dim, k];
-        const ik = (1 - h) * Math.PI / 2, base = [a1 - ik, a2];
-        // on the side (tagilid) the legs close as the body goes down: the hips' spread goes to a leg's width and the
-        // splay to none, so in the front and three-quarter drawings, rolled, the top leg rests on the lower one
-        const tg = s.panig === 'tagilid' ? h : 0, hx = hipX(k) + ((k === 'L' ? -1 : 1) * LEGW / 2 - hipX(k)) * tg, buka = .05 * (1 - tg);
-        const p = side ? limbPts(0, hy, 1, ...base, th, SH) : palabas(walkLimb(hx, hy, ...base, th, SH, psi), sd, buka, buka, 1);
-        const [ox, oy] = p[0], cs = Math.cos(ik), sn = Math.sin(ik), kk = Math.min(.35 + .65 * Math.sin(h * Math.PI / 2), paaAbot);
-        const T = higa.anyo === 'profile' ? ([x, y]) => [ox + (x - ox) * cs + (y - oy) * sn, oy - (x - ox) * sn + (y - oy) * cs] : ([x, y]) => [x, oy + (y - oy) * kk];
-        return [[p[0], T(p[1]), T(p[2]), p[3] + (higa.anyo === 'profile' ? ik : 0)], sd, dim, k];
-      }
+      if (higa) return [higaPaa(k, sd, h, higa.anyo, Math.min(HIGA_IKLI + (1 - HIGA_IKLI) * Math.sin(h * Math.PI / 2), paaAbot)), sd, dim, k];
       let [a1, a2] = legs[k];
       a1 += kamaHilig;
       const th = TH - (BUT ? .03 : 0);                     // a bean's legs start a little lower, inside its round bottom
       let l1 = th;
+      // a floor sit (sahig: lakad.js upoSahig) seen from the front, the back or a diagonal: its own legs projected as a
+      // walk's are (walkLimb), splayed as tayo stands, so the knees come up and the feet stay on the floor (never lower
+      // than harapPaaLalim's sahig depth, which kilos.js's height keeps over it); on the mat (hihiga) on to lying's
+      if (pose.sahig && !side) {
+        const [o1, o2] = POSES.tayo.legs[k];
+        return [kamaPaa(k, sd, palabas(walkLimb(hipX(k), HIP + (BUT ? .03 : 0), a1, a2, th, SH, psi), sd, o1, o1 + o2)), sd, dim, k];
+      }
       // seen from the front, the thighs come toward us: short, the knees apart (a sit move: also at u 0, tayo's legs)
       if ((u > 0 || kilos) && !side) { const [buka, hita] = upoHarap(u); a1 = buka; a2 = 0; l1 = th * hita; }
       if (walk && !kilos) {                                // splayed as tayo stands; the hip swayed, the foot not
@@ -600,8 +646,9 @@ export function tao(look = {}) {
         const [h, n, f, b] = palabas([0, 1, 2].map(i => [flat[i][0], Math.min(flat[i][1], cue[i][1])]).concat(flat[3]), sd, o1, o1 + o2);
         return [[[h[0] + sway, h[1]], [n[0] + sway * SH / (l1 + SH), n[1]], f, b], sd, dim, k];
       }
-      // a diagonal sees the hips closer together (by cosP, as a walk's projection does), the leg angles as in front
-      return [limbPts(diag ? hipX(k) * cosP : hipX(k), HIP + (BUT ? .03 : 0), sd, a1, a2, l1, SH), sd, dim, k];
+      // a diagonal sees the hips closer together (by cosP, as a walk's projection does), the leg angles as in front; on a
+      // bed the front drawing's legs come up along it
+      return [kamaPaa(k, sd, limbPts(diag ? hipX(k) * cosP : hipX(k), HIP + (BUT ? .03 : 0), sd, a1, a2, l1, SH)), sd, dim, k];
     });
     // lying in profile, the legs lie on the bed: moved toward the resting side (as the card rises to rest it on the
     // surface) until the lower leg's edge is on it. On a bed (hihiga) exactly: straight up or down (n, up in the world
@@ -830,8 +877,10 @@ export function tao(look = {}) {
         sk(); fs(c, L.kulayIbaba); skirtPattern(sk, HIP - .05, bot); shadow(c, sk, -hw / 2, HIP, hw, bot - HIP, .12); sk(); fs(c, null, LW);
         return;
       }
-      const sk = () => { c.beginPath(); c.moveTo(-hw / 2, HIP - .02); c.lineTo(hw / 2, HIP - .02); c.lineTo(hw / 2 + .07, HIP + .17); if (L.punit) jag(hw / 2 + .07, -hw / 2 - .07, HIP + .17); else c.quadraticCurveTo(0, HIP + .19, -hw / 2 - .07, HIP + .17); c.closePath(); };
-      sk(); fs(c, L.kulayIbaba); skirtPattern(sk, HIP - .02, HIP + .19); shadow(c, sk, -hw / 2, HIP, hw, .2, .12); sk(); fs(c, null, LW);
+      // seated, the plain skirt's hem comes up to the lap and hangs level under the hips, like the dress's and the saya's
+      const bot = upoHem(HIP + .17, HIP + .1), fl = upoHem(.07, .04);
+      const sk = () => { c.beginPath(); c.moveTo(-hw / 2, HIP - .02); c.lineTo(hw / 2, HIP - .02); saPaa(() => { c.lineTo(hw / 2 + fl, bot); if (L.punit) jag(hw / 2 + fl, -hw / 2 - fl, bot); else c.quadraticCurveTo(0, bot + .02, -hw / 2 - fl, bot); }); c.closePath(); };
+      sk(); fs(c, L.kulayIbaba); skirtPattern(sk, HIP - .02, bot + .02); shadow(c, sk, -hw / 2, HIP, hw, bot - HIP + .03, .12); sk(); fs(c, null, LW);
     }
     // a skirt's own pattern (disenyoIbaba): guhit stripes, patadyong (a woven check), bulaklak, tuldok
     function skirtPattern(path, y0, y1) {
@@ -1899,11 +1948,13 @@ export function tao(look = {}) {
   // view (papunta) is the one lying would start with there, so nothing snaps (kilos.js humiga, bumangon); a given view
   // still wins until it lies (lying ignores view and flip). Seated with hihiga, the card rises onto the thighs (they
   // rest on the mat, not in it) once the legs are along the bed. Lying, and seated with hihiga, everything but the legs
-  // is drawn above the surface (no dress, skirt or cane through the bed) and the contact shadow (at the root, under the
-  // bed) is hidden; it comes back as it was once off the bed. A pose's pahilis (0..1) narrows its diagonals in the
+  // is drawn above the surface (no dress, skirt or cane through the bed) and the contact shadow (on the floor: set({ sahig }),
+  // which kilos.js sets; without it .012 over the root) fades out as the legs come up and is hidden while lying; it comes
+  // back as it was once off the bed. A pose's pahilis (0..1) narrows its diagonals in the
   // automatic view (lakad.js piliView), as a turn into a seat does, on the side of the seated heading pahilisDulo when it
-  // has one. A person driven by kilos.js (umupo, tumayo, humiga, bumangon) has all of these set for it each frame, and
-  // they stay after it: a shot that takes the person over with its own set() passes higa: 0 and hihiga: false
+  // has one. A person driven by kilos.js (umupo, tumayo, humiga, bumangon) has all of these and sahig set for it each
+  // frame, and they stay after it: a shot that takes the person over with its own set() passes higa: 0, hihiga: false
+  // and sahig: null (or the new floor) when it moves the root off that floor; lakad.js lakadSa passes sahig: null itself
   P.set = (o = {}) => {
     state = { ...state, ...o, mukha: o.mukha ?? state.mukha };
     if (o.view !== undefined) state.papunta = null;
@@ -1925,6 +1976,7 @@ export function tao(look = {}) {
   // lying (kilos.js humiga: the head on the pillow, its top clear of the bed's head rail): the head's centre from the
   // hips along the body and its radius with the hair, in metres
   P.uloLayo = (HIP - HY) * L.taas;
+  P.uloTaas = -HY * L.taas;   // standing: the head's centre's height (lakad.js uloNg)
   P.uloR = RH * L.taas;
   P.set({});
   return P;
