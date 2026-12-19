@@ -227,7 +227,10 @@ export function tao(look = {}) {
   const mat = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xe8e8e8, emissiveIntensity: .36, color: 0xeeeeee, alphaTest: .5, side: THREE.DoubleSide });
   const card = new THREE.Mesh(geo, mat); card.castShadow = false; card.userData.own = true;
   card.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .5 });
-  const blob = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: 0x0a0812, transparent: true, opacity: .38, depthWrite: false }));
+  // polygonOffset: on a banig (its top .012 over the floor, gamit.js) the shadow lies in the mat's own plane, and would
+  // flicker in and out of it (z-fighting); pulled a depth step toward the camera it stays on top. It writes no depth,
+  // so nothing else changes
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: 0x0a0812, transparent: true, opacity: .38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   blob.rotation.x = -Math.PI / 2; blob.position.y = .012; blob.scale.set(L.taas * .34 * wide, L.taas * .2, 1); blob.renderOrder = 1;
   const root = new THREE.Group(); root.add(card, blob);
   root.name = L.pangalan || 'tao';
@@ -282,7 +285,10 @@ export function tao(look = {}) {
   // bed's side panel. Without sahig (a person placed by hand) it stays .012 over the root
   const aninoSahig = () => { blob.position.y = state.sahig != null ? state.sahig - root.position.y + .012 : .012; };
   // the shadow's share of the reel's own opacity (1 as the reel has it, 0 gone): fades the opacity and hides it at 0,
-  // and gives the reel's own visible and opacity back at 1. A shadow the reel hid stays hidden through it
+  // and gives the reel's own visible and opacity back at 1. A shadow the reel hid stays hidden through it. What it gives
+  // back is what the reel had as the fade began: a reel's own opacity or visible change made DURING a fade (a sub-second
+  // window) is overwritten. The fades are kilos.js's (a bed's .25 s, lakad.js kamaAnino; a banig's as the legs go out):
+  // the tests' 120 fps step limit on them holds at bilis 1, a faster one fades faster
   const aninoHalo = f => {
     if (f < 1) {
       if (!itinago) { aninoDati = blob.visible; opasidadDati = blob.material.opacity; itinago = true; }
@@ -1946,8 +1952,9 @@ export function tao(look = {}) {
   // which kilos.js sets; without it .012 over the root) fades out as the legs come up and is hidden while lying; it comes
   // back as it was once off the bed. A pose's pahilis (0..1) narrows its diagonals in the
   // automatic view (lakad.js piliView), as a turn into a seat does, on the side of the seated heading pahilisDulo when it
-  // has one. A person driven by kilos.js (umupo, tumayo, humiga, bumangon) has all of these set for it each frame, and
-  // they stay after it: a shot that takes the person over with its own set() passes higa: 0 and hihiga: false
+  // has one. A person driven by kilos.js (umupo, tumayo, humiga, bumangon) has all of these and sahig set for it each
+  // frame, and they stay after it: a shot that takes the person over with its own set() passes higa: 0, hihiga: false
+  // and sahig: null (or the new floor) when it moves the root off that floor; lakad.js lakadSa passes sahig: null itself
   P.set = (o = {}) => {
     state = { ...state, ...o, mukha: o.mukha ?? state.mukha };
     if (o.view !== undefined) state.papunta = null;

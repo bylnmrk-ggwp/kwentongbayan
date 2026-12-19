@@ -257,7 +257,9 @@ export function lakadSa(p, t, { daan, bilis, istilo = 'karaniwan', simula = 0, p
 
   const now = kalagayan(t);
   p.root.position.set(now.x, p.root.position.y, now.z);
-  p.set({ t, pose: now.pose, papunta: now.papunta });
+  // sahig: null, so a floor kilos.js left on the person (a tumayo at floor 0) does not hold the contact shadow there
+  // while this walk takes the root elsewhere (onto the .16 m sidewalk): it is .012 over the root again
+  p.set({ t, pose: now.pose, papunta: now.papunta, sahig: null });
   const at = time => { const { x, z, papunta } = kalagayan(time); return { x, z, papunta }; };
   return { tapos, layo, papunta: now.papunta, at, p };
 }

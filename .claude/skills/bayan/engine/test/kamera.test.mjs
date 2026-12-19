@@ -425,6 +425,41 @@ test('iwasan: a lift over 1 m (a bus, a paa camera by a motorcycle) leaves the c
   assert.equal(c.pos.y, 1.8); assert.deepEqual(said2, []);
 });
 
+test('iwasan: from 1 to 1.4 m of needed lift the lift fades out, so a camera craning down or shaking there glides', () => {
+  // the band itself, over a fresh box (top 1.8, grown 2.1): the full lift up to 1 m, half at 1.2, none from 1.4
+  const kahon = () => new THREE.Box3(v(0, 0, 0), v(2, 1.8, 1)), at = y => ({ pos: v(1, y, .5), look: v(-3, 1.4, -3), fov: 38, roll: 0 });
+  const box = kahon(), K69 = at(.69);
+  const [[full, half, low, stays], said] = tahimik(() => [K.iwasan(at(1.1), [box]), K.iwasan(at(.9), [box]), K.iwasan(at(.71), [box]), K.iwasan(K69, [box])]);
+  assert.equal(full.pos.y, 2.1, 'need 1 m: all the way');
+  near(half.pos.y, .9 + .5 * 1.2, 1e-12, 'need 1.2 m: half of it');
+  assert.ok(low.pos.y > .71 && low.pos.y - .71 < .005, `need 1.39 m: next to nothing (${(low.pos.y - .71).toFixed(5)})`);
+  assert.equal(stays, K69, 'need 1.41 m: the camera stays, the same kuha');
+  assert.equal(said.length, 1, `one warning for the box: ${said.join(' | ')}`);
+  // need 1.42 m, a paa camera's by the motorcycle (a fresh box): it stays and says so
+  const paa = kahon(), Kp = at(2.1 - 1.42), [p1, s0] = tahimik(() => K.iwasan(Kp, [paa]));
+  assert.equal(p1, Kp); assert.equal(s0.length, 1); assert.match(s0[0], /it stays/);
+  // beside it in the band (not inside): no warning; over it part way up and still inside: a warning, once
+  const [, s1] = tahimik(() => K.iwasan({ ...at(.9), pos: v(2.5, .9, .5) }, [kahon()]));
+  assert.deepEqual(s1, [], 'beside it: no warning');
+  const over = kahon(), [[o1, o2], s2] = tahimik(() => [K.iwasan(at(.9), [over]), K.iwasan(at(.9), [over])]);
+  assert.ok(o1.pos.y < 1.8 && o2.pos.y === o1.pos.y, `part way: ${o1.pos.y}`);
+  assert.equal(s2.length, 1); assert.match(s2[0], /still inside/);
+  // the reviewer's crane: down from 2.2 m to .2 m over 4 s at 30 fps over the street's motorcycle, .3 m past its side and
+  // beside the tricycle. The hard cut dropped the camera 1.015 m (.963 by the tricycle) in one frame
+  for (const [what, box2, x, z] of [['over the motorcycle', MOTOR, 5.4, -2.36], ['.3 m past its side', MOTOR, 5.4, -1.62], ['beside the tricycle', TRIKE, -9, 2.4]]) {
+    const ys = tahimik(() => Array.from({ length: 121 }, (_, i) => K.iwasan({ pos: v(x, 2.2 - 2 * i / 120, z), look: v(0, 1, -3), fov: 38, roll: 0 }, [box2]).pos.y))[0];
+    const most = Math.max(...ys.slice(1).map((y, i) => Math.abs(y - ys[i])));
+    assert.ok(most < .15, `${what}: the camera moves at most ${most.toFixed(3)} m a frame`);
+    assert.ok(Math.max(...ys) > box2.max.y && Math.abs(ys.at(-1) - .2) < 1e-9, `${what}: it goes over, then down to the crane's own .2 m`);
+  }
+  // handheld shake of +-1 cm at the band's start (1.15 m beside the tricycle: need 1.0) and in its middle (.95: 1.2)
+  for (const y0 of [1.15, .95]) {
+    const ys = Array.from({ length: 8 }, (_, i) => K.iwasan({ pos: v(-9, y0 + (i % 2 ? .01 : -.01), 2.2), look: v(0, 1, 3), fov: 38, roll: 0 }, [TRIKE]).pos.y);
+    const most = Math.max(...ys.slice(1).map((y, i) => Math.abs(y - ys[i])));
+    assert.ok(most < (y0 > 1 ? .02 : .15), `shaking at ${y0} m: ${ys.map(y => y.toFixed(3)).join(' ')}`);
+  }
+});
+
 test('iwas: apply lifts any kuha (after the street guard); lakadKuha lifts before the lampas aim', () => {
   const box = new THREE.Box3(v(-1, 0, 3), v(1, 1.85, 5)), k = { pos: v(0, 1.5, 4.5), look: v(0, 1.3, 0), fov: 38, roll: 0 };
   const c = new THREE.PerspectiveCamera();

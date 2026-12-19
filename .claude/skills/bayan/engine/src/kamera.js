@@ -565,13 +565,23 @@ export function guard(K, street = 4, roof = 9) {
 }
 // keep a camera out of parked vehicles (harang: a list of Object3Ds, boxed where they are now, or Box3s; one hidden
 // itself or under a hidden parent is skipped): each box grown by gilid, the camera rises toward gilid over its top as
-// it comes within lambot of its footprint, all the way once over it, so it is never inside; the aim stays (a small
-// crane over the vehicle) and so does the rest of K. Each lift is from the camera's own height, the highest wins.
-// A lift over a metre (a bus, a jeep, a paa camera by a motorcycle) would change the shot: the camera stays and the
-// render log says so, once per vehicle.
-const IWAS_MAX = 1, iwasWarned = new WeakSet();
+// it comes within lambot of its footprint, all the way once over it, so it is never inside (for a lift up to a metre:
+// below); the aim stays (a small crane over the vehicle) and so does the rest of K. Each lift is from the camera's own
+// height, the highest wins.
+// A lift over a metre would change the shot: from 1 m (IWAS_MAX) to 1.4 m (+ IWAS_FADE) of needed lift it fades out
+// (smoothstep), so a camera craning down past a vehicle, or shaking at that height, glides instead of dropping a metre
+// in one frame; from 1.4 m (a bus, a jeep, a paa camera by a motorcycle: 1.42 m) the camera stays and the render log
+// says so, once per vehicle. It says so too when a camera over a vehicle is lifted only part way (in the fade) and
+// is still inside it.
+const IWAS_MAX = 1, IWAS_FADE = .4, iwasWarned = new WeakSet();
+const iwasBabala = (h, b, need, sabi) => {
+  if (iwasWarned.has(h)) return;
+  iwasWarned.add(h);
+  const c = b.getCenter(V());
+  console.warn(`[kamera] iwas: the camera would have to rise ${need.toFixed(2)} m over the vehicle at x ${c.x.toFixed(1)}, z ${c.z.toFixed(1)}: ${sabi} (move the camera or the vehicle)`);
+};
 export function iwasan(K, harang, { gilid = .3, lambot = .8 } = {}) {
-  const P = K.pos; let y = P.y;
+  const P = K.pos, kulang = []; let y = P.y;
   for (const h of [].concat(harang ?? [])) {
     let shown = !!h;
     for (let o = h; shown && o?.isObject3D; o = o.parent) shown = o.visible;
@@ -581,17 +591,16 @@ export function iwasan(K, harang, { gilid = .3, lambot = .8 } = {}) {
     if (b.isEmpty()) continue;
     b.expandByScalar(gilid);
     const d = Math.hypot(Math.max(b.min.x - P.x, 0, P.x - b.max.x), Math.max(b.min.z - P.z, 0, P.z - b.max.z));
-    const w = 1 - smooth(lambot > 0 ? d / lambot : d > 0 ? 1 : 0), top = b.max.y;
-    if (!(w > 0) || !(top > P.y)) continue;
-    if (top - P.y > IWAS_MAX) {
-      if (!iwasWarned.has(h)) {
-        iwasWarned.add(h);
-        const c = b.getCenter(V());
-        console.warn(`[kamera] iwas: the camera would have to rise ${(top - P.y).toFixed(2)} m over the vehicle at x ${c.x.toFixed(1)}, z ${c.z.toFixed(1)}: it stays (move the camera or the vehicle)`);
-      }
-      continue;
-    }
+    const top = b.max.y, need = top - P.y;
+    let w = 1 - smooth(lambot > 0 ? d / lambot : d > 0 ? 1 : 0);
+    if (!(w > 0) || !(need > 0)) continue;
+    if (need >= IWAS_MAX + IWAS_FADE) { iwasBabala(h, b, need, 'it stays'); continue; }
+    w *= 1 - smooth((need - IWAS_MAX) / IWAS_FADE);                  // 1 up to a metre, 0 at 1.4 m
+    if (need > IWAS_MAX) kulang.push([h, b, need]);
     y = Math.max(y, w * top + (1 - w) * P.y);                        // w 1: exactly gilid over the top
+  }
+  for (const [h, b, need] of kulang) {                                // part way up, and still in the vehicle itself?
+    if (b.clone().expandByScalar(-gilid).containsPoint(V(P.x, y, P.z))) iwasBabala(h, b, need, `it rises only ${(y - P.y).toFixed(2)} m and is still inside it`);
   }
   return y === P.y ? K : { ...K, pos: V(P.x, y, P.z) };
 }

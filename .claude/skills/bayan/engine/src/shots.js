@@ -44,8 +44,10 @@ function lugar(oras = 'gabi', o = {}) {
 function put(scene, p, pos) { p.root.position.copy(pos); scene.add(p.root); return p; }
 // end every build with return shot({ scene, camera, update }): dofFix makes the depth of field see the cut-outs (cards,
 // grills) and skip the light beams; main.js runs it on every shot too, so a reel's own build needs nothing more. It also
-// gives the camera the street's parked vehicles (lugar()'s A.sasakyan) for film()
-const shot = o => { o.camera.userData.iwas ??= o.scene.userData.iwas; return { ...o, scene: K.dofFix(o.scene) }; };
+// gives the camera the street's parked vehicles (lugar()'s A.sasakyan) for film(), every time (a camera reused from
+// another shot gets this scene's list, or none). To leave them out on purpose (a passenger inside the parked
+// tricycle), set camera.userData.iwas = [] after shot()
+const shot = o => { if (o.camera) o.camera.userData.iwas = o.scene.userData.iwas; return { ...o, scene: K.dofFix(o.scene) }; };
 // a talking mouth follows the voice: mukha: { ..., ...bibig(T, line) } in update(t, T), T the reel's time (bibig.js)
 // put a kuha (a camera setting from kamera.js) on the camera, keep it out of the houses (|z| < 4 on the street) and
 // out of the parked vehicles (iwas: it rises over one in its way; a hidden one, A.motor.visible = false, is left

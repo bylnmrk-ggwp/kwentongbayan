@@ -97,10 +97,11 @@ All fallbacks use the old `dati` numbers (.836/.804/1.004), about 5 cm above the
 - `lakad.js` (no imports; shared by tauhan and kilos): `export const ULO_HR = { kinang: [.2, .228], bilog: [.178, .212],
   dati: [.168, .2] }` and `export function uloNg(p)` → `{ taas, gitna, R, layo }`, reading `P`'s own numbers first
   (`tao()` also sets `P.uloTaas = -HY * taas`), else the look, else today's dati numbers. `tauhan.js` builds `HR`/`RH`
-  from `ULO_HR`; kilos, the three kamera sites and `siwang.ulo` call the helper.
+  from `ULO_HR`; kilos and the three kamera sites call the helper (`siwang.ulo` keeps its own `cy ?? .21`: below).
 - **Step 1 (D1):** pure refactor, every number kept; the 74 tests pass unchanged.
   `siwang.js` `ulo()` is left as is in step 1: its `cy ?? .21` is a fraction of the card's height, not a copy of the
-  head-size numbers (`uloNg` gives metres and a body-height fraction). D2 decides whether it aims at the drawn head (`P.uloCy`).
+  head-size numbers (`uloNg` gives metres and a body-height fraction). D2 decided to keep it: `siwang.ulo` stays on
+  `cy ?? .21` (a crop set by eye; every reel passes its own `cy`).
 - **Step 2 (D2):** `faceAt` and friends use the look's numbers. This deliberately moves every K.frame/lakadKuha aim by
   ~5 cm toward the drawn head (`docs/tauhan.md:115`); kamera test stand-ins gain a `look`; stills of the template's
   close-ups before and after.

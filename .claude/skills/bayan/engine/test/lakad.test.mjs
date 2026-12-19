@@ -249,8 +249,9 @@ test('lakadSa: stands before and after the walk, and ends on both feet', () => {
     near(w.layo, 5, 1e-12, 'layo');
     near(w.tapos, simula + 5 / ISTILO[istilo].bilis, 1e-12, 'tapos');
     assert.equal(w.p, p);
-    assert.deepEqual(Object.keys(p.last).sort(), ['papunta', 'pose', 't']);
-    assert.equal(p.last.pose, 'tayo'); assert.equal(p.last.t, .5);
+    // sahig null: a floor kilos.js left on the person does not hold the shadow there (docs/tauhan.md, "Taking over")
+    assert.deepEqual(Object.keys(p.last).sort(), ['papunta', 'pose', 'sahig', 't']);
+    assert.equal(p.last.pose, 'tayo'); assert.equal(p.last.t, .5); assert.equal(p.last.sahig, null);
     near(p.root.position.x, 0, 1e-12, 'start x'); near(p.root.position.z, 0, 1e-12, 'start z');
     near(p.last.papunta, Math.PI / 2, 1e-12, 'first heading');
     lakadSa(p, w.tapos + 1, o);

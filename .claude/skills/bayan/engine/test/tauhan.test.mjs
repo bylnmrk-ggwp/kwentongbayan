@@ -115,6 +115,24 @@ test('standing, and a hand-seated person (no sahig), keep the shadow at the root
   assert.equal(k.anino.position.y, .012, 'kilos.js standing at the start: root on the floor, unchanged');
 });
 
+test('after a kilos.js sequence, a lakadSa walk on the .16 m sidewalk puts the shadow .012 over the root, not on kilos\'s floor', async () => {
+  const { tumayo } = await import('../src/kilos.js'), { lakadSa } = await import('../src/lakad.js');
+  const daan = [[0, 3.65], [5, 3.65]];
+  for (const [what, seq] of [
+    ['tumayo from a bench at floor 0', (P, t) => tumayo(P, t, { upuan: [0, .45, 2], harap: 0, simula: 0 })],
+    ['bumangon off a bed at floor 0', (P, t) => bumangon(P, t, { ...BED, sahig: 0, daan: [[1, 0], [2, 0]] })],
+  ]) {
+    const { P, anino, harap } = tao0(), end = seq(P, 0).tapos + .5;
+    seq(P, end); harap();
+    assert.ok(Math.abs(worldY(P, anino) - .012) < 1e-9 && P.root.position.y === 0, `${what}: standing on the floor, the shadow on it`);
+    P.root.position.y = .16;
+    for (const t of [end, end + .5, end + 1]) {
+      lakadSa(P, t, { daan, simula: end }); harap();
+      assert.ok(Math.abs(worldY(P, anino) - .172) < 1e-9, `${what}, walking at ${t}: the shadow at ${worldY(P, anino).toFixed(3)} (the sidewalk is .16)`);
+    }
+  }
+});
+
 test('through humiga and bumangon at 120 fps the shadow never changes by more than a .25 s fade', () => {
   const step = .38 / (.25 * 120) + 1e-9;
   for (const [name, move] of [['humiga', humiga], ['bumangon', bumangon]]) {
