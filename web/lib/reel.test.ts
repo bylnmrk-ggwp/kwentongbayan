@@ -550,7 +550,7 @@ test('URI are the five kinds of story, and parseUri accepts only those', () => {
   const dramaHint = URI.find(u => u.value === 'drama')!.hint;
   assert.match(dramaHint, /liham/);
   assert.match(dramaHint, /kanta sa app/, 'the form says the owner adds the song in the app');
-  assert.match(dramaHint, /pamagat at mang-aawit, hindi link/, 'a song link in the notes would start the video-retelling feature');
+  assert.match(dramaHint, /piliin ito sa Kanta sa ibaba/, 'the song is picked in the Kanta field, not typed in the notes');
   assert.doesNotMatch(dramaHint, /sariling musika/);
   assert.ok(URI.every(u => u.hint.length > 0));
   for (const u of URI) assert.equal(parseUri(u.value), u.value);
@@ -564,6 +564,12 @@ test('a queued reel carries its Uri, and one without a Uri has no uri field (as 
     voice: '', notes: 'Para sa bata', length: '90s', status: 'queued', uri: 'drama', music: false });
   assert.equal('uri' in queuedReel({ ...NEW, length: 'short', uri: null }), false);
   assert.equal('uri' in queuedReel({ ...NEW, length: 'short' }), false);
+});
+
+test('a queued Drama carries its song (kanta); no other kind, and no blank song, has the field', () => {
+  assert.equal(queuedReel({ ...NEW, length: 'short', uri: 'drama', kanta: 'X — Y' }).kanta, 'X — Y');
+  assert.equal('kanta' in queuedReel({ ...NEW, length: 'short', uri: 'araw-araw', kanta: 'X — Y' }), false);
+  assert.equal('kanta' in queuedReel({ ...NEW, length: 'short', uri: 'drama', kanta: null }), false);
 });
 
 test('createReel reads the form field uri (empty is none) and passes it on', () => {

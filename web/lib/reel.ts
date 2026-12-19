@@ -37,6 +37,7 @@ export type Reel = {
   music: boolean;                                      // background music under the voice: no new reel has it (newReel)
   own_script: boolean;                                 // the owner wrote the script (the form's Script box), not Claude
   uri: Uri | null;                                     // the story's kind picked on the form; reels from before have none
+  kanta: string | null;                                // a Drama's song, picked on the form: named in the post kit, never in the video
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -152,7 +153,7 @@ export const newReel = <T extends object>(fields: T): T & { music: boolean } =>
 // picks the narrator's pace from it). The hint is the helper line under "Gusto mo". A reel from before has none.
 export const URI: { value: Uri; label: string; hint: string }[] = [
   { value: 'araw-araw', label: 'Araw-araw', hint: 'Kwentong madalas mangyari sa atin: tawa muna, tapos damdamin o isang twist.' },
-  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa. Ikaw ang maglalagay ng kanta sa app pagpo-post; sa notes, isulat ang pamagat at mang-aawit, hindi link.' },
+  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa. Ikaw ang maglalagay ng kanta sa app pagpo-post; piliin ito sa Kanta sa ibaba.' },
   { value: 'misteryo', label: 'Misteryo', hint: 'May tanong na hindi masasagot hanggang sa dulo.' },
   { value: 'nakakatakot', label: 'Nakakatakot', hint: 'Takot na paunti-unting lumalakas; mabagal ang basa.' },
   { value: 'paliwanag', label: 'Paliwanag (totoo)', hint: 'Totoong paliwanag kung bakit o paano: mga totoong datos lang, may pinagmulan.' },
@@ -177,18 +178,20 @@ export type QueueReel = {
   id: string; topic: string; engine: Engine; language: Language; voice: string; notes: string; kind: Kind;
   length?: Length;                                     // the Haba the owner picked; ignored with a script
   uri?: Uri | null;                                    // the story's kind, if the owner picked one
+  kanta?: string | null;                               // a Drama's song, if the owner picked one
   script?: string[];                                   // the owner's own script, already parsed
 };
 export type QueuedRow = Pick<Reel, 'id' | 'topic' | 'engine' | 'language' | 'voice' | 'notes' | 'length'> & {
-  status: 'queued'; music: boolean; series?: string; episode?: number; script?: string[]; own_script?: true; uri?: Uri;
+  status: 'queued'; music: boolean; series?: string; episode?: number; script?: string[]; own_script?: true; uri?: Uri; kanta?: string;
 };
 export function queuedReel(r: QueueReel): QueuedRow {
   const series: { series?: string; episode?: number } = r.kind === 'series' ? { series: r.id, episode: 1 } : {};
   const own: { script?: string[]; own_script?: true } = r.script ? { script: r.script, own_script: true } : {};
   const length = r.script ? scriptLength(r.script, r.language, r.uri) : r.length ?? 'short';
   const kind: { uri?: Uri } = r.uri ? { uri: r.uri } : {};
+  const song: { kanta?: string } = r.uri === 'drama' && r.kanta ? { kanta: r.kanta } : {};
   return newReel({ id: r.id, topic: r.topic, engine: r.engine, language: r.language, voice: r.voice, notes: r.notes, length,
-    status: 'queued' as const, ...series, ...own, ...kind });
+    status: 'queued' as const, ...series, ...own, ...kind, ...song });
 }
 
 // The next episode can be started once this one's script is approved: the worker writes it from the scripts before it.

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test lib/reel.test.ts lib/script.test.ts lib/pieces.test.ts lib/dashboard.test.ts lib/nav.test.ts lib/search.test.ts lib/push.test.ts lib/storage.test.ts lib/share.test.ts lib/code.test.ts lib/auth.test.ts"
+    "test": "node --test lib/reel.test.ts lib/script.test.ts lib/pieces.test.ts lib/dashboard.test.ts lib/nav.test.ts lib/search.test.ts lib/push.test.ts lib/storage.test.ts lib/share.test.ts lib/code.test.ts lib/auth.test.ts lib/kanta.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
