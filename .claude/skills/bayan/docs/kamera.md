@@ -123,11 +123,14 @@ the face sits at `FACE_Y[size]` and the card's lean toward a camera above is all
 - Keep `taas` at ms or wider: at cu its camera is almost over the head and a quick walker crosses into `gilid`.
 - Cut before a walker reaches a gate or a door: the street guard lets go once the aim passes |z| 4.
 - The walker's root sits in the scene (`lakad.at` gives world points), not in a moved or turned group.
+- Seen from every angle (`kalye/`): the guard keeps only |z| < 4 and does not avoid parked vehicles or trees. Keep the camera's side of the street clear (the side `panig` puts it on), or it ends up inside a van, over a pickup bed or behind a trunk (`pahilis`, `gilid`, `paa`), and dark at night. At night a car's headlight also whites out a card in view (`sunod`, `taas`): see `docs/sasakyan.md`.
 
 Reference strips (start → end, 5 stills each): `$ROOT/references/bayan-assets/kamera/lakad_<anggulo>.png` for salubong, sunod,
 pahilis, gilid, paa and taas (also in `_sheet.jpg`). The shots are the last six in `_lab/kamera/demo_shots.js`
 (`lakad_<anggulo>`, 4 s each: a nanay walking +x along z .6); `sync_demo` in `lab.sh` copies `kamera.js`, `tauhan.js` and
 `lakad.js` in (`ENGINE=<engine dir> source lab.sh` to use a worktree's engine).
+
+Street strips with parked and passing vehicles and trees, day and night, start → middle → end: `$ROOT/references/bayan-assets/kalye/<anggulo>-<araw|gabi>.png` and `_sheet.jpg` in that folder (code: `_lab/kamera/ikot_shots.js`, six anggulo × two hours, different roles).
 
 The order in a shot's `update(t)`: walk, then the camera, then the view pick, then read what was drawn. `lakadSa` sets
 `papunta`, so the view comes from `root.userData.harap(camera)` (`docs/tauhan.md`); with the camera placed first it

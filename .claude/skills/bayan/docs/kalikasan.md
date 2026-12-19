@@ -127,6 +127,7 @@ every build repeatable.
 - The torch glow and fireflies have fog off: in blue night fog an orange glow turns pink.
 - pow() of a value that should be 0 can come out a hair negative: the volcano gave NaN geometry until clamped.
 - Stage fog: daylight stills look best at fog .003-.004; night forests .012-.02 (heavier turns everything flat blue).
+- Seen from every angle (`$ROOT/references/bayan-assets/kalikasan/ikot/`): all 7 trees are solid 3D, none is an edge-on card. The niyog has a square stump block at the foot of its trunk (film it from above the knee or hide it in grass); the kawayanKumpol is sparse from above, the ground shows through it.
 - A frame of the heaviest scenes here (a 70×46 m jungle from the air, the 60×44 m paddies, the night forest) renders
   and captures in 200-280 ms; the first frame, which builds everything, takes 0.5-1 s.
 
@@ -160,6 +161,10 @@ every build repeatable.
 | ilog2-itaas.png | the river from above |
 | bundok2-hapon/-araw/-gabi.png | the backdrop at three hours |
 | sinagLiwanag.png | light shafts in the jungle |
+
+## Every tree from every angle
+
+`$ROOT/references/bayan-assets/kalikasan/ikot/<name>.png` for balete, niyog, saging, mangga, akasya, punoGubat and kawayanKumpol, with `_sheet.jpg`: a 5×2 grid of a camera orbiting each tree (az every 45° at 1.5 m, a low view at .25 m, a high one at 50°). Code: `_lab/kamera/ikot_shots.js`.
 
 ## Still weak
 
