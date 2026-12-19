@@ -14,10 +14,10 @@ It reads like a person telling a story, not lines pasted end to end:
   mabilis (everyday stories, quicker and tighter): 0.18 to 0.32 s, a question, "!", "…" or a turn word at the top of
   that range. Inside a take it also cuts a too-long pause down (never the breath leading into a word, never a pause
   inside a line), and between takes the quiet kept at the take edges counts toward the pause.
-  drama (a Drama: a sad story told by "ako", with music under it): about 0.5 s, as the story reel the owner asked to
-  copy on 2026-12-19 rests, 0.64 s when another voice takes over or the story turns, about a second on a time jump
-  ("Kinaumagahan,", "Nung gabing 'yon,") and a held beat of 1.4 s after a trailing "…" (the beat before the quiet
-  last lines). Like kuwento it never shortens a pause inside a take; like mabilis, between takes the quiet kept at the
+  drama (a Drama: a sad story told by "ako", read like a letter): about 0.9 s, as the radio drama the owner chose on
+  2026-12-19 rests (median 0.9 s, 90th percentile 1.34 s), 1.0 s when another voice takes over or the story turns,
+  about 1.3 s on a time jump ("Kinaumagahan,", "Nung gabing 'yon,") and a held beat of 1.6 s after a trailing "…"
+  (the beat before the quiet last lines). Like kuwento it never shortens a pause inside a take; like mabilis, between takes the quiet kept at the
   take edges counts toward the pause.
 - The quiet breath before a take's first word is kept; only plain silence is cut.
 - Every take is brought to the same loudness (at most 3 dB either way) and eased in and out, so nothing clicks.
@@ -135,28 +135,28 @@ def takes(items):
 
 
 HINTO = ('kuwento', 'mabilis', 'drama')
-# A time jump that starts a line. A Drama rests about a second before it: the story reel the owner sent on 2026-12-19
-# waited 0.9 to 1.1 s before "Kinaumagahan," and "Nung gabing 'yun,".
+# A time jump that starts a line. A Drama rests about 1.3 s before it: the radio drama the owner chose on 2026-12-19
+# lets a time jump breathe longer than a sentence (its 90th percentile rest is 1.34 s).
 JUMP = re.compile(r'^\W*(kinabukasan|kinaumagahan|kinagabihan|kinahapunan|makalipas|lumipas|'
                   r'isang (araw|gabi|hapon|umaga|linggo|buwan|taon)|(noong|nung|nong) (gabing|araw na|hapong|umagang)|'
                   r'the next (day|morning)|one (day|night|morning)|that night)\b', re.I)
 
 
 def drama_pause(prev, nxt, jitter, new_voice=False):
-    """seconds between two lines of a Drama, as the sad first-person story reel the owner sent on 2026-12-19 rests:
-    0.5 s between sentences (its median; half of them 0.36 to 0.6), a little more after a question, 0.64 s when
-    another voice takes over or the story turns, about a second before a time jump, and 1.4 s after a trailing "…"
-    (that reel held 2 s before its quiet last lines). jitter keeps it a little uneven."""
+    """seconds between two lines of a Drama, as the letter-style radio drama the owner chose on 2026-12-19 rests:
+    0.9 s between sentences (its median), a little more after a question, 1.0 s when another voice takes over or
+    the story turns, about 1.3 s before a time jump (its 90th percentile rest is 1.34 s), and 1.6 s after a
+    trailing "…" (the held beat before the quiet last lines). jitter keeps it a little uneven."""
     end = prev.rstrip().rstrip('"”’\'')
-    p = .5
+    p = .9
     if end.endswith(('?', '!')):
         p += .06
     if new_voice or TURN.match(nxt):
-        p = max(p, .64)
+        p = max(p, 1.0)
     if JUMP.match(nxt):
-        p = max(p, .95)
+        p = max(p, 1.3)
     if end.endswith(('…', '...')):
-        p = max(p, 1.4)
+        p = max(p, 1.6)
     return round(p + jitter, 3)
 
 
@@ -372,8 +372,8 @@ def main():
     ap.add_argument('--speed', type=float, default=1.1, help='pitch-preserving speed-up, 0.25 to 4 (default 1.1)')
     ap.add_argument('--hinto', choices=HINTO, default='kuwento',
                     help='pauses between sentences: kuwento (default, 0.4-0.7 s, for scary stories), mabilis '
-                         '(0.18-0.32 s, quicker and tighter, for everyday stories) or drama (about 0.5 s, a second '
-                         'on a time jump, 1.4 s after a trailing "…", for a Drama)')
+                         '(0.18-0.32 s, quicker and tighter, for everyday stories) or drama (about 0.9 s, 1.3 s '
+                         'on a time jump, 1.6 s after a trailing "…", for a Drama)')
     ap.add_argument('--model', default='tts-1', help="Voicebox engine or model id; tts-1 means the profile's own engine")
     ap.add_argument('--instructions', help='delivery direction for engines that take it (Qwen)')
     ap.add_argument('--list', action='store_true', help='list the voices Voicebox accepts and exit')
