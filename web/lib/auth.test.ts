@@ -30,6 +30,10 @@ test('after the email link, the browser only goes to a page on this site', () =>
   }
 });
 
+test('a path that only becomes another site once the dot segments are worked out is refused too', () => {
+  for (const away of ['/.//evil.com', '/..//evil.com', '/%2e//evil.com']) assert.equal(safeNext(away), '/bagong-password', away);
+});
+
 test('the path after the email link is the parsed one, so no line break reaches the Location header', () => {
   const to = safeNext('/x\n');
   assert.equal(to, '/x');

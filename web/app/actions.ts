@@ -87,7 +87,11 @@ export async function setNewPassword(_: FormState, form: FormData): Promise<Form
   // The password is changed either way: if signing in again fails, the owner signs in with it at /login.
   const email = data.claims.email;
   const out = (await supabase.auth.signOut({ scope: 'local' })).error;
-  if (out) console.error(authErrorLine('setNewPassword sign-out', out));
+  if (out) {
+    // The link's session is still in this browser, so /login would only bounce back to the studio with it.
+    console.error(authErrorLine('setNewPassword sign-out', out));
+    return { ok: 'Napalitan na ang password. Mag-sign out at mag-sign in ulit gamit ang bago.' };
+  }
   const again = email ? (await supabase.auth.signInWithPassword({ email, password: next })).error : null;
   if (!email || again) {
     if (again) console.error(authErrorLine('setNewPassword sign-in', again));

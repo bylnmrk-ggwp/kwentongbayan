@@ -25,7 +25,7 @@ Sign in with your email and password (change the password under **Account**). Th
 
 - **Authentication → URL Configuration:** Site URL `https://kwentongbayan.vercel.app`; Redirect URLs `https://kwentongbayan.vercel.app/auth/confirm**`, plus `http://localhost:3000/**` for testing on this PC. For an address not on that list Supabase still sends the email, but its link opens the Site URL instead of **Bagong password**, and nothing changes.
 - **Authentication → Email Templates**, the **Reset password** template (optional, so the link works in any browser or app, such as the Gmail app): make the link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/bagong-password`. Free-plan projects on Supabase's built-in email sender may not be allowed to edit templates. The default link then works only in the browser that asked for it; on Android, Gmail opens links in Chrome, so ask for the link from Chrome.
-- **Authentication → Providers → Email:** turn on **Require current password when changing password**. **Account** already asks for it, but without this setting an open session could change the password straight through the Supabase API. A session from the email link doesn't need it.
+- **Authentication → Sign In / Providers → Email:** turn on **Require current password when changing password**. **Account** already asks for it, but without this setting an open session could change the password straight through the Supabase API. A session from the email link doesn't need it.
 - Supabase's built-in email sender is rate-limited to a few emails an hour.
 
 **On your phone** (Android, Chrome):

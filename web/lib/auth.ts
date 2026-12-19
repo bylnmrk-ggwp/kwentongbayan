@@ -48,16 +48,18 @@ export function redirectFor(pathname: string, signedIn: boolean): '/' | '/login'
 }
 
 const NEW_PASSWORD = '/bagong-password';
-const HERE = 'http://x';
+const HERE = 'https://kwentongbayan.invalid';
+const otherSite = (path: string) => path.startsWith('//') || path.startsWith('/\\');
 
 // Where the email link goes after it signs in: a page on this site only, so a link can't send the owner elsewhere.
 // "//x" and "/\x" are other sites to a browser, and the URL parser drops tabs and line breaks ("/\t/x" is "//x"), so the
-// parser itself says where the path lands, and its cleaned path is what goes into the redirect.
+// parser itself says where the path lands, and its cleaned path is what goes into the redirect. That path is checked
+// again: working out dot segments makes "/.//x", "/..//x" and "/%2e//x" into "//x".
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return NEW_PASSWORD;
+  if (!next || !next.startsWith('/') || otherSite(next)) return NEW_PASSWORD;
   try {
-    const url = new URL(next, HERE);
-    return url.origin === HERE ? url.pathname + url.search + url.hash : NEW_PASSWORD;
+    const url = new URL(next, HERE), out = url.pathname + url.search + url.hash;
+    return url.origin === HERE && !otherSite(out) ? out : NEW_PASSWORD;
   } catch {
     return NEW_PASSWORD;
   }
