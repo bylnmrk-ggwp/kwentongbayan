@@ -830,8 +830,10 @@ export function tao(look = {}) {
         sk(); fs(c, L.kulayIbaba); skirtPattern(sk, HIP - .05, bot); shadow(c, sk, -hw / 2, HIP, hw, bot - HIP, .12); sk(); fs(c, null, LW);
         return;
       }
-      const sk = () => { c.beginPath(); c.moveTo(-hw / 2, HIP - .02); c.lineTo(hw / 2, HIP - .02); c.lineTo(hw / 2 + .07, HIP + .17); if (L.punit) jag(hw / 2 + .07, -hw / 2 - .07, HIP + .17); else c.quadraticCurveTo(0, HIP + .19, -hw / 2 - .07, HIP + .17); c.closePath(); };
-      sk(); fs(c, L.kulayIbaba); skirtPattern(sk, HIP - .02, HIP + .19); shadow(c, sk, -hw / 2, HIP, hw, .2, .12); sk(); fs(c, null, LW);
+      // seated, the plain skirt's hem comes up to the lap and hangs level under the hips, like the dress's and the saya's
+      const bot = upoHem(HIP + .17, HIP + .1), fl = upoHem(.07, .04);
+      const sk = () => { c.beginPath(); c.moveTo(-hw / 2, HIP - .02); c.lineTo(hw / 2, HIP - .02); saPaa(() => { c.lineTo(hw / 2 + fl, bot); if (L.punit) jag(hw / 2 + fl, -hw / 2 - fl, bot); else c.quadraticCurveTo(0, bot + .02, -hw / 2 - fl, bot); }); c.closePath(); };
+      sk(); fs(c, L.kulayIbaba); skirtPattern(sk, HIP - .02, bot + .02); shadow(c, sk, -hw / 2, HIP, hw, bot - HIP + .03, .12); sk(); fs(c, null, LW);
     }
     // a skirt's own pattern (disenyoIbaba): guhit stripes, patadyong (a woven check), bulaklak, tuldok
     function skirtPattern(path, y0, y1) {
