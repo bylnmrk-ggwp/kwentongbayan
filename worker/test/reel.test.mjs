@@ -399,18 +399,23 @@ test('the render puts the music the owner picked under the voice, or none', () =
   assert.match(off, /Background music: OFF/);
   assert.doesNotMatch(off, /music\.py/);
   assert.match(renderPrompt(base, 'reels/s'), /Background music: ON/, 'a reel from before the choice has music');
-  assert.doesNotMatch(on, /--drama/, 'only a Drama has the louder music');
+  assert.doesNotMatch(on, /--drama|musika/, 'only a Drama has the louder, made music');
 });
 
-test('a Drama has its music up front (music.py --drama), in a sad couple or family mood; turned off, it has none', () => {
+test('a Drama has real music made before the voice (musika.py), laid up front (music.py --drama --track); turned off, it has none', () => {
   const base = { id: ID, slug: 's', engine: 'bayan', notes: '', voice: '', script: ['Isa.'], language: 'tagalog', uri: 'drama' };
   const on = renderPrompt({ ...base, music: true }, 'reels/s');
   assert.match(on, /Background music: ON, because the owner picked Drama/);
-  assert.match(on, /music\.py and `--drama`/);
+  assert.match(on, /before the voice \(step 4 says how\): `"\$MPY" "\$VS\/musika\.py" <mood> 60 audio\/musika\.wav`/, 'a short reel: its 45 s and 15 more');
+  assert.match(on, /`--drama --track audio\/musika\.wav`/);
+  assert.match(on, /If musika\.py is not installed or fails, use music\.py with `--drama` alone and say so in post\.md/);
   assert.match(on, /pag-ibig for a couple.*pamilya for a family.*pag-asa only if the story ends in hope/s);
   assert.doesNotMatch(on, /kaba/);
+  assert.match(renderPrompt({ ...base, music: true, length: 'long' }, 'reels/s'), /musika\.py" <mood> 195 /, 'long: 180 s and 15');
+  assert.match(renderPrompt({ ...base, music: true, length: '900s' }, 'reels/s'), /musika\.py" <mood> 600 /, 'never past its 10 minutes');
   assert.match(renderPrompt({ ...base, music: false }, 'reels/s'), /Background music: OFF/);
-  assert.match(renderPrompt({ ...base, language: 'english', music: true }, 'reels/s'), /--drama/, 'an English Drama has it too');
+  assert.doesNotMatch(renderPrompt({ ...base, music: false }, 'reels/s'), /musika/);
+  assert.match(renderPrompt({ ...base, language: 'english', music: true }, 'reels/s'), /--drama --track/, 'an English Drama has it too');
 });
 
 test('minutes the owner typed get their own seconds, lines, words and time (the same numbers as web/lib/reel.ts)', () => {

@@ -428,13 +428,15 @@ function lengthLines(reel) {
 }
 
 // Background music, from the website: off for every new reel but a Drama, which comes with it (web/lib/reel.ts
-// newReel). A Drama's music sits higher under the voice and rises into the ending (music.py --drama), as in the story
-// reel the owner asked to copy on 2026-12-19. The music is made in code (.claude/skills/viral-short/music.py), never
-// taken from a song.
+// newReel). A Drama's music is a real-sounding instrumental made on the PC by ACE-Step (.claude/skills/viral-short/
+// musika.py, before the voice, which holds the graphics card), laid 6 dB under the voice by music.py --drama --track,
+// as in the reels the owner sent on 2026-12-19 ("may background music talaga"); without it, music.py's own music at
+// that level. Either way the channel's own, never taken from a song.
+const dramaMusicLine = reel => `\nBackground music: ON, because the owner picked Drama on the website, which comes with music the owner wants clearly heard under the whole story. Make it first, before the voice (step 4 says how): \`"$MPY" "$VS/musika.py" <mood> ${Math.min(600, lengthOf(reel).seconds[1] + 15)} audio/musika.wav\`. Then lay it under the voice in step 5 with music.py, \`--drama --track audio/musika.wav\`. If musika.py is not installed or fails, use music.py with \`--drama\` alone and say so in post.md. Mood: pag-ibig for a couple (sweethearts, husband and wife), pamilya for a family (a parent and child, siblings), pag-asa only if the story ends in hope. Never use a song or a recording from anywhere else.`;
 const musicLine = reel => (reel.music === false
   ? '\nBackground music: OFF, as the owner picked on the website. The reel has only the voice and its sound effects: no music bed, no score, no musical stings.'
   : uriOf(reel) === 'drama'
-    ? '\nBackground music: ON, because the owner picked Drama on the website, which comes with music. Put the channel\'s own music under the voice with .claude/skills/viral-short/music.py and `--drama` (step 5 says how): it sits higher under the voice and rises into the ending. Mood: pag-ibig for a couple (sweethearts, husband and wife), pamilya for a family (a parent and child, siblings), pag-asa only if the story ends in hope. Never use a song or a recording from anywhere else.'
+    ? dramaMusicLine(reel)
     : '\nBackground music: ON, as the owner picked on the website. Put the channel\'s own music under the voice with .claude/skills/viral-short/music.py (step 5 says how), in the mood of the story: pamilya for a sad family story, pag-ibig for a sad story of a couple (sweethearts, husband and wife), kaba for fear or suspense, pag-asa for hope or a happy ending. Never use a song or a recording from anywhere else.');
 
 // An episode's post kit says which episode it is, and its caption asks what happens next.
