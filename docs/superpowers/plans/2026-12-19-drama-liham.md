@@ -220,6 +220,10 @@ git commit -m "feat(worker): a Drama told like a letter, no music inside, the so
   - `queuedReel`'s comment, line 172;
   - the `DRAMA_READ` comment and value, lines 309-312.
 - Test: `web/lib/reel.test.ts`. Update lines 21-38, 241-247 and 553-554, and the hint assertion at line 544.
+- Modify `README.md`, the owner's guide:
+  - line 18, the **Drama** sentence of "Bagong reel";
+  - lines 99-104, the "Drama music" section;
+  - line 119, the Drama pace in "The channel voice".
 
 **Interfaces:**
 - Consumes: nothing.
@@ -256,9 +260,16 @@ git commit -m "feat(worker): a Drama told like a letter, no music inside, the so
   - Run, from `web`: `npm test`, then `npx tsc --noEmit`.
   - Expected: all tests pass, and no type errors.
 
-- [ ] **Step 5: Commit.**
+- [ ] **Step 5: Update README.md to match.**
+  - **Line 18:** a **Drama** is a sad story told by "ako" like a letter ("Pero Kabayan, …", exact years and amounts), read slowly with long rests. It comes with no music inside the video: its post kit names the song (by default "Ako Ang Bagyo" ni SHEAN, or the one you name in the notes) to add in the Facebook or TikTok app when posting, at the chorus, so the reel is never muted for copyright. With "Ikaw na ang bahala" it is made in stick-figure.
+  - **Lines 99-104, "Drama music":**
+    - Open with a short paragraph: since 2026-12-19 a new Drama has no music in the video, and you add the song in the app.
+    - Keep the ACE-Step text as what a Drama queued before that date (with music on) still gets.
+  - **Line 119:** the Drama pace becomes "0.9 s between sentences, about 1.3 s before a time jump, 1.6 s after the line that ends with "…"".
+
+- [ ] **Step 6: Commit.**
 
 ```bash
-git add web/lib/reel.ts web/lib/reel.test.ts
+git add web/lib/reel.ts web/lib/reel.test.ts README.md
 git commit -m "feat(web): a Drama is queued with no music, and its long rests are counted"
 ```
