@@ -21,6 +21,7 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const abort = useRef<AbortController | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     abort.current?.abort();
@@ -53,6 +54,7 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
     setValue(v);
     onChange?.(v);
     setQuery(v);
+    setActive(-1);
     if (v.trim().length < 2) { setStatus('idle'); setSongs([]); setOpen(false); }
   };
   const pick = (s: Song) => {
@@ -65,7 +67,9 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
     setStatus('idle');
     setActive(-1);
   };
-  const showList = open && status === 'done' && songs.length > 0;
+  // The list stays up while the next search loads, so a tap meant for a row doesn't land on what is under it.
+  const showList = open && songs.length > 0 && (status === 'done' || status === 'loading');
+  useEffect(() => { if (showList) listRef.current?.scrollIntoView({ block: 'nearest' }); }, [showList]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' && songs.length) {
@@ -76,9 +80,11 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
       e.preventDefault();
       setOpen(true);
       setActive(a => (a <= 0 ? songs.length - 1 : a - 1));
-    } else if (e.key === 'Enter' && showList && active >= 0) {
+    } else if (e.key === 'Enter') {
+      // Never sends the form from this field (a phone's Search/Go key too): picks the highlighted row, else closes the list.
       e.preventDefault();
-      pick(songs[active]);
+      if (showList && active >= 0) pick(songs[active]);
+      else { setOpen(false); setActive(-1); }
     } else if (e.key === 'Escape' && open) {
       e.preventDefault();
       setOpen(false);
@@ -89,13 +95,14 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
   return (
     <div className="relative">
       <label htmlFor={id} className="label">Kanta <span className="font-normal text-cream/60">(idadagdag mo sa app pagpo-post)</span></label>
-      <input id={id} name={name} type="search" role="combobox" value={value} maxLength={KANTA_MAX} autoComplete="off" className="field"
+      <input id={id} name={name} type="search" role="combobox" enterKeyHint="done" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={value} maxLength={KANTA_MAX} autoComplete="off" className="field"
         placeholder={`Hanapin: pamagat o mang-aawit (hal. ${DEFAULT_KANTA})`}
         aria-autocomplete="list" aria-expanded={showList} aria-controls={listId}
         aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
         aria-describedby={`${id}-hint`}
         onChange={e => change(e.target.value)} onKeyDown={onKeyDown} onBlur={() => { setOpen(false); setActive(-1); }} />
-      <ul id={listId} role="listbox" aria-label="Mga kanta" hidden={!showList}
+      <ul ref={listRef} id={listId} role="listbox" aria-label="Mga kanta" hidden={!showList} tabIndex={-1}
+        onMouseDown={e => e.preventDefault()}
         className="absolute inset-x-0 z-10 mt-1 max-h-72 overflow-auto rounded-xl border border-white/10 bg-dusk shadow-lg">
         {showList && songs.map((s, i) => (
           <li key={`${s.title}-${s.artist}`} id={`${listId}-${i}`} role="option" aria-selected={i === active}

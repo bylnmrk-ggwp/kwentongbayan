@@ -100,7 +100,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         {reel.kanta && (
           <p className="flex flex-wrap items-center gap-2 text-sm text-cream/70">
             <Music aria-hidden="true" className="icon" />
-            <span>Kanta (idagdag sa app pagpo-post): <span className="text-cream">{reel.kanta}</span></span>
+            <span>Kanta (idagdag sa app pagpo-post): <span className="text-cream wrap-anywhere">{reel.kanta}</span></span>
             <CopyButton text={reel.kanta} />
           </p>
         )}

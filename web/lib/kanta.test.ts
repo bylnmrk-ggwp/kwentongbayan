@@ -40,6 +40,7 @@ test('kantaResults maps rows to songs, without duplicates, bad rows or previews'
   assert.equal(kantaResults({ results: [row(undefined, 'SHEAN'), row('Awit', undefined)] }).length, 0);
   assert.equal(kantaResults({ results: Array.from({ length: 9 }, (_, i) => row(`Awit ${i}`, 'X')) }).length, 6);
   for (const none of [null, {}, { results: 'x' }]) assert.deepEqual(kantaResults(none), []);
+  assert.equal(kantaResults({ results: [row('x'.repeat(KANTA_MAX), 'B'), row('Awit', 'B')] }).length, 1, 'a label past KANTA_MAX is skipped');
   assert.equal(kantaResults({ results: [{ trackName: 'A', artistName: 'B' }] })[0].art, null);
   assert.equal('previewUrl' in kantaResults({ results: [row('A', 'B', { previewUrl: 'p.m4a' })] })[0], false);
 });

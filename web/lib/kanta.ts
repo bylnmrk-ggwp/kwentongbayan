@@ -32,7 +32,7 @@ export function kantaResults(json: unknown): Song[] {
     const r = (row ?? {}) as Record<string, unknown>;
     const title = typeof r.trackName === 'string' ? r.trackName.trim() : '';
     const artist = typeof r.artistName === 'string' ? r.artistName.trim() : '';
-    if (!title || !artist) continue;
+    if (!title || !artist || kantaLabel({ title, artist }).length > KANTA_MAX) continue;
     const key = `${title}\u0000${artist}`.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
