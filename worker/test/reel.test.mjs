@@ -633,11 +633,12 @@ test('each Uri puts its own line, and the spoken-Tagalog rules, in a Tagalog scr
     const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri }, 'd.json');
     assert.match(p, URI_LINE[uri], uri);
     for (const other of Object.keys(URI_LINE).filter(o => o !== uri)) assert.doesNotMatch(p, URI_LINE[other], `${uri} has no ${other} line`);
-    assert.match(p, /Spoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer/);
     if (uri === 'drama') {
-      assert.match(p, /short sentences and fragments of 2 to 8 words, most of them about 4/);
+      assert.match(p, /Spoken Tagalog: storytelling Tagalog read like a letter on the radio, talking to the viewer as "Kabayan"/);
+      assert.match(p, /sentences of 5 to 12 words, and a short beat of 2 to 4 words only where the story turns/);
       assert.doesNotMatch(p, /sentences of 4 to 10 words|surprising claim/, 'a Drama hooks with a question to the viewer');
     } else {
+      assert.match(p, /Spoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer/);
       assert.match(p, /sentences of 4 to 10 words/);
       assert.match(p, /surprising claim and then a question within the first 2 lines/);
     }
@@ -679,6 +680,51 @@ test('a Drama is told by "ako" in the shape of the story reel the owner chose, w
   assert.match(scriptPrompt({ ...URI_BASE, language: 'english', uri: 'drama' }, 'd.json'), /and 85 to 110 words in total/, 'English keeps its own');
 });
 
+test('a Drama is told like a letter by "ako", speaking to the listener as Kabayan, with exact numbers', () => {
+  const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'drama' }, 'd.json');
+  for (const part of [/told by "ako"/, /never present it as a real event/, /Naranasan mo na bang/, /each one the other person's own words on a voiced line/,
+    /a time jump that starts its own line/, /never revenge or shouting/, /the line before the ending ends with "…"/, /No lesson said aloud/,
+    /like a letter/, /in the order it happened/, /"Pero Kabayan, …"/, /2 or 3 times/, /never on the hook/,
+    /an exact year/, /a real place in the Philippines/, /Kumusta na kayo\? tanong ko pa sa kanya/,
+    /sentences of 5 to 12 words/, /nang mga panahong iyon/, /makalipas ang isang taon/]) {
+    assert.match(p, part);
+  }
+  assert.doesNotMatch(p, /fragments of 2 to 8 words/);
+  assert.doesNotMatch(p, /as if to a friend/);
+});
+
+test('an English Drama has the letter shape and Kabayan but not the Tagalog radio words', () => {
+  const p = scriptPrompt({ ...URI_BASE, language: 'english', uri: 'drama' }, 'd.json');
+  assert.match(p, /like a letter/);
+  assert.match(p, /Kabayan/);
+  assert.doesNotMatch(p, /nang mga panahong iyon/);
+});
+
+test('a Drama left to Claude is made in stick-figure unless the notes ask for another style', () => {
+  const DRAMA_STYLE = /Style: "stick-figure" \(stick people in a 2D cartoon: the stickman drama look the owner wants for a Drama\), unless the owner's notes ask for another style/;
+  const auto = { ...URI_BASE, engine: 'auto', language: 'tagalog', uri: 'drama' };
+  assert.match(scriptPrompt(auto, 'd.json'), DRAMA_STYLE);
+  assert.match(ownScriptPrompt({ ...auto, script: ['Isa.'], own_script: true }, 'd.json'), DRAMA_STYLE);
+  assert.match(scriptPrompt({ ...auto, uri: 'araw-araw' }, 'd.json'), /Style: yours to choose/);
+  assert.match(scriptPrompt({ ...auto, engine: 'bayan' }, 'd.json'), /Style \(engine\): bayan/);
+});
+
+test('a Drama has no music in the video, and its post kit names the song to add in the app', () => {
+  const base = { id: ID, slug: 's', engine: 'stick-figure', notes: '', voice: '', script: ['Isa.'], language: 'tagalog', uri: 'drama' };
+  const p = renderPrompt({ ...base, music: false }, 'reels/s');
+  assert.match(p, /Background music: OFF/);
+  assert.doesNotMatch(p, /musika|music\.py/);
+  for (const part of [/## Kanta \(idagdag sa app pagpo-post\)/, /"Ako Ang Bagyo" ni SHEAN/, /the song named in the owner's notes/,
+    /piliin ang chorus/, /kanta 15–20%, boses 100%/, /never put a song, a part of one, or any recording/]) {
+    assert.match(p, part);
+  }
+  const old = renderPrompt({ ...base, music: true }, 'reels/s');
+  assert.match(old, /Background music: ON, because the owner picked Drama/);
+  assert.doesNotMatch(old, /## Kanta/);
+  assert.match(renderPrompt({ ...base, language: 'english', music: false }, 'reels/s'), /## Kanta/);
+  assert.doesNotMatch(renderPrompt({ ...base, uri: 'misteryo', music: false }, 'reels/s'), /## Kanta|Song:/);
+});
+
 test('a Drama told in episodes keeps its shape across them, and no episode ends on the quiet ending', () => {
   const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'drama', series: ID, episode: 1 }, 'd.json');
   assert.match(p, /Its shape, across the episodes:/);
@@ -690,6 +736,7 @@ test('the render prompt: a Drama is read with the drama pauses at speed 0.95, wi
   const p = renderPrompt({ ...URI_BASE, language: 'tagalog', uri: 'drama' }, 'reels/s');
   assert.match(p, /Pace: read the narrator with `--hinto drama --speed 0\.95`/);
   assert.match(p, /If the take runs past 45 s, read it again at `--speed 1\.05`, still with `--hinto drama`/);
+  assert.match(p, /about 0\.9 s between sentences, about 1\.3 s before a time jump, about 1\.6 s after the line that ends with "…"/);
   assert.match(p, /never goes past 1\.2/);
   assert.doesNotMatch(p, /mabilis|scary|dread/);
   assert.match(p, /Voice: voxcpm:kuwentista/, 'the channel narrator reads it');
