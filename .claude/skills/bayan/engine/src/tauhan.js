@@ -16,7 +16,8 @@
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
-import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo } from './lakad.js';
+import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo,
+  HIGA_LALIM, HIGA_IKLI, kamaHalo, harapPaaLalim } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -32,7 +33,6 @@ const DIAG_PISIL = .55;            // pahilis: the far half of the chest (toward
 const DIAG_SILIP = .28;            // pahilisLikod: the cheek's sliver, its widest (head radii)
 const HIGA_UNAN = .12;             // lying flat: a pillow's height (m) the head is raised over, unless set({ unan })
 const HIGA_AGWAT = .01;            // lying flat: the card this far over the surface, clear of it (m)
-const HIGA_LALIM = .02;            // lying back flat: the drawn feet at most this far under the surface (m; the bed hides it)
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 // Blinks as measured on viral cartoon shorts: every 0.5 to 2.3 s, 4 frames (half, shut, shut, half), each person on a
 // rhythm of their own (seed). Depends only on t, so a render can start mid-shot. Returns 0 open, .5 half, 1 shut.
@@ -569,23 +569,39 @@ export function tao(look = {}) {
     // on a bed, the body's lean (an old person's, a given one) leaves the legs level along it in the side view: their
     // frame leans with the body, so the thigh turns back by as much (seated: as angat comes; lying: as the lean goes)
     const kamaHilig = !s.hihiga || !side ? 0 : higa ? hilig * (1 - h) : hilig * angat / HITA;
+    // lying: a leg as it lies on the bed at higa h (lakad.js higaBinti: straight, the knees bent on the side), seen in the
+    // view, in the form anyo. In profile the legs swing forward against the body's roll (the side view: a1 = (1 - higa)
+    // x 90 deg) and stay along the bed; in flat they come toward the camera as the card lies back, drawn kk of their
+    // length down the card (at higa 0 straight down it)
+    const higaPaa = (k, sd, h, anyo, kk) => {
+      const [a1, a2] = higaBinti(h, s.panig), hy = HIP + (BUT ? .03 : 0), th = TH - (BUT ? .03 : 0);
+      if (anyo === 'profile' && side) return limbPts(0, hy, 1, a1 + kamaHilig, a2, th, SH);
+      const ik = (1 - h) * Math.PI / 2, base = [a1 - ik, a2];
+      // on the side (tagilid) the legs close as the body goes down: the hips' spread goes to a leg's width and the
+      // splay to none, so in the front and three-quarter drawings, rolled, the top leg rests on the lower one
+      const tg = s.panig === 'tagilid' ? h : 0, hx = hipX(k) + ((k === 'L' ? -1 : 1) * LEGW / 2 - hipX(k)) * tg, buka = .05 * (1 - tg);
+      const p = side ? limbPts(0, hy, 1, ...base, th, SH) : palabas(walkLimb(hx, hy, ...base, th, SH, psi), sd, buka, buka, 1);
+      const [ox, oy] = p[0], cs = Math.cos(ik), sn = Math.sin(ik);
+      const T = anyo === 'profile' ? ([x, y]) => [ox + (x - ox) * cs + (y - oy) * sn, oy - (x - ox) * sn + (y - oy) * cs] : ([x, y]) => [x, oy + (y - oy) * kk];
+      return [p[0], T(p[1]), T(p[2]), p[3] + (anyo === 'profile' ? ik : 0)];
+    };
+    // seated on a bed (hihiga) and seen from the front or the back, the seated drawing's shins hang whatever the legs do:
+    // while kilos.js swung them up along the bed and slid the hips in they went 33-40 cm into it, and lying back snapped
+    // them short. From half way up (lakad.js kamaHalo, 0 until hihiga turns on) each leg goes over to lying's at higa 0
+    // (higaPaa: straight down the card), its foot at lakad.js harapPaaLalim (lying's: as short as reaches HIGA_LALIM
+    // under the surface), the knee scaled with it, so lying back starts from them. kamaPaa(k, sd, p): the seated leg p,
+    // blended (kamaW 0: p as it is)
+    const kamaW = !higa && s.hihiga && u > 0 && !side ? kamaHalo(legs.L) : 0;
+    const kamaLalim = kamaW > 0 ? harapPaaLalim(legs, u, { hita: P.hita, binti: P.binti, angat: angat * L.taas, hihiga: s.hihiga }) / L.taas : 0;
+    const kamaPaa = (k, sd, p) => {
+      if (!(kamaW > 0)) return p;
+      const q = higaPaa(k, sd, 0, 'flat', 1), m = [0, 1, 2, 3].map(i => i < 3 ? [0, 1].map(j => p[i][j] + (q[i][j] - p[i][j]) * kamaW) : p[3] + (q[3] - p[3]) * kamaW);
+      const oy = m[0][1], kk = kamaLalim / (m[2][1] - oy);
+      return [m[0], [m[1][0], oy + (m[1][1] - oy) * kk], [m[2][0], oy + (m[2][1] - oy) * kk], m[3]];
+    };
     const legPts = legOrder.map(([k, dim]) => {
       const sd = side ? 1 : (k === 'L' ? -1 : 1);
-      if (higa) {
-        // lying: the legs as they lie on the bed (lakad.js higaBinti: straight, the knees bent on the side), seen in the
-        // view. In profile they swing forward against the body's roll (the side view: a1 = (1 - higa) x 90 deg) and
-        // stay along the bed; in flat they come toward the camera, foreshortened, as the card lies back
-        const [a1, a2] = higaBinti(h, s.panig), hy = HIP + (BUT ? .03 : 0), th = TH - (BUT ? .03 : 0);
-        if (higa.anyo === 'profile' && side) return [limbPts(0, hy, 1, a1 + kamaHilig, a2, th, SH), sd, dim, k];
-        const ik = (1 - h) * Math.PI / 2, base = [a1 - ik, a2];
-        // on the side (tagilid) the legs close as the body goes down: the hips' spread goes to a leg's width and the
-        // splay to none, so in the front and three-quarter drawings, rolled, the top leg rests on the lower one
-        const tg = s.panig === 'tagilid' ? h : 0, hx = hipX(k) + ((k === 'L' ? -1 : 1) * LEGW / 2 - hipX(k)) * tg, buka = .05 * (1 - tg);
-        const p = side ? limbPts(0, hy, 1, ...base, th, SH) : palabas(walkLimb(hx, hy, ...base, th, SH, psi), sd, buka, buka, 1);
-        const [ox, oy] = p[0], cs = Math.cos(ik), sn = Math.sin(ik), kk = Math.min(.35 + .65 * Math.sin(h * Math.PI / 2), paaAbot);
-        const T = higa.anyo === 'profile' ? ([x, y]) => [ox + (x - ox) * cs + (y - oy) * sn, oy - (x - ox) * sn + (y - oy) * cs] : ([x, y]) => [x, oy + (y - oy) * kk];
-        return [[p[0], T(p[1]), T(p[2]), p[3] + (higa.anyo === 'profile' ? ik : 0)], sd, dim, k];
-      }
+      if (higa) return [higaPaa(k, sd, h, higa.anyo, Math.min(HIGA_IKLI + (1 - HIGA_IKLI) * Math.sin(h * Math.PI / 2), paaAbot)), sd, dim, k];
       let [a1, a2] = legs[k];
       a1 += kamaHilig;
       const th = TH - (BUT ? .03 : 0);                     // a bean's legs start a little lower, inside its round bottom
@@ -600,8 +616,9 @@ export function tao(look = {}) {
         const [h, n, f, b] = palabas([0, 1, 2].map(i => [flat[i][0], Math.min(flat[i][1], cue[i][1])]).concat(flat[3]), sd, o1, o1 + o2);
         return [[[h[0] + sway, h[1]], [n[0] + sway * SH / (l1 + SH), n[1]], f, b], sd, dim, k];
       }
-      // a diagonal sees the hips closer together (by cosP, as a walk's projection does), the leg angles as in front
-      return [limbPts(diag ? hipX(k) * cosP : hipX(k), HIP + (BUT ? .03 : 0), sd, a1, a2, l1, SH), sd, dim, k];
+      // a diagonal sees the hips closer together (by cosP, as a walk's projection does), the leg angles as in front; on a
+      // bed the front drawing's legs come up along it
+      return [kamaPaa(k, sd, limbPts(diag ? hipX(k) * cosP : hipX(k), HIP + (BUT ? .03 : 0), sd, a1, a2, l1, SH)), sd, dim, k];
     });
     // lying in profile, the legs lie on the bed: moved toward the resting side (as the card rises to rest it on the
     // surface) until the lower leg's edge is on it. On a bed (hihiga) exactly: straight up or down (n, up in the world

@@ -63,3 +63,21 @@ test('the shadow comes back as the reel left it: one the reel hid stays hidden; 
   b.anino.visible = false; b.harap();
   assert.equal(b.anino.visible, false, 'a hidden shadow on a bench stays hidden');
 });
+
+test('seated on a bed seen from its foot end (the front view), the legs coming up along it and slid in: drawn, harap', () => {
+  // the body along z, the head toward -z, the camera at +z: along the body, so lying's start view is the front. The
+  // front drawing's legs go over to lying's (kamaPaa) as they come up: a smoke test (the canvas here draws nothing; the
+  // depth is lakad.js harapPaaLalim's, tested in lakad.test.mjs, and the drawing in the stills)
+  for (const look of [LOOKS.tatay, LOOKS.bidaButil, LOOKS.nanay, LOOKS.bata]) {
+    const { P, harap } = tao0(look);
+    P.root.position.set(0, SURFACE - P.upoTaas, 0);
+    for (const w of [0, .5, .6, .8, 1]) {
+      const legs = { L: [1.45 + (Math.PI / 2 - 1.45) * w, -1.45 * (1 - w)], R: [1.45 + (Math.PI / 2 - 1.45) * w, -1.45 * (1 - w)] };
+      for (const pose of [{ ...PAA, legs }, { ...PAA, legs, upo: 1, lakad: true, views: ['harap', 'gilid', 'likod'] }]) {
+        P.set({ t: .3, pose, papunta: 0, hihiga: w >= .5 ? [0, 0] : false, higa: 0, ulo: Math.PI }); harap();
+        assert.equal(P.anyo.view, 'harap', `${look.damit} legs ${w} of the way up`);
+      }
+    }
+    P.set({ higa: .01 }); harap(); assert.equal(P.anyo.higa, 'flat', 'lying back from there: flat');
+  }
+});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { umupo, tumayo, humiga, bumangon } from '../src/kilos.js';
-import { upoTayo, upoY, paaHarap, piliView, UPO_VIEWS, VIEWS } from '../src/lakad.js';
+import { upoTayo, upoY, paaHarap, piliView, UPO_VIEWS, VIEWS, harapPaaLalim, HIGA_LALIM, HIGA_IKLI } from '../src/lakad.js';
 
 // a stand-in person as in lakad.test.mjs, seated hips .25 m over the root
 const BINTI = .567;
@@ -351,5 +351,37 @@ test('humiga / bumangon: dako is 1 or -1 (0 used to seat them on the middle line
     const a = edge(f, 1), b = edge(f, -1);
     near(Math.abs(a), .65, 1e-9, `${f.name} dako 1`); near(b, -a, 1e-9, `${f.name} dako -1: the other side`);
     near(edge(f, undefined), a, 1e-12, `${f.name}: no dako (and no daan) is 1`);
+  }
+});
+
+test('humiga / bumangon: seen from the front, the feet come up with the legs (harapPaaLalim), no jump, onto lying\'s start', () => {
+  // tauhan.js lifts the hips (angat) seated with hihiga, as the shins come up from half way (a thigh's half thickness:
+  // .07 m here); the front view's foot is harapPaaLalim's, with the stand-in's thigh .18 of its .35 leg
+  const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const ANGAT = .07, hita = BINTI * .18 / .35;
+  const angat = s => s.hihiga && upoNg(s.pose) > 0 ? ANGAT * sm(2 * (1 + s.pose.legs.L[1] / 1.45) - 1) : 0;
+  const lalim = s => harapPaaLalim(s.pose.legs, upoNg(s.pose), { hita, binti: BINTI, angat: angat(s), hihiga: s.hihiga });
+  // the lying legs at higa 0, as tauhan.js draws them flat (straight down the card, turned out .05)
+  const higa0 = Math.cos(.05) * BINTI * Math.min(HIGA_IKLI, (ANGAT + HIGA_LALIM) / BINTI);
+  for (const name of ['humiga', 'humiga tagilid, fast', 'bumangon', 'bumangon upo']) {
+    const [f, o] = CASES[name], { out } = run(f, o);
+    // seated (or part way), not lying: each frame and the one before
+    const upo = s => typeof s.pose === 'object' && upoNg(s.pose) > 0 && !(s.higa > 0);
+    let pares = 0;
+    for (let i = 1; i < out.length; i++) {
+      const a = out[i - 1].set, b = out[i].set;
+      if (upo(a) && upo(b)) {
+        pares++;
+        const d = Math.abs(lalim(b) - lalim(a));
+        // (the turn's second half: up to about 2.2 cm a frame, bilis times faster)
+        assert.ok(d < .025 * (o.bilis ?? 1), `${name} t ${out[i].t.toFixed(3)}: the foot steps ${d.toFixed(4)} m in 1/120 s`);
+      }
+      // where lying begins or ends, the seated feet are lying's at higa 0: what the lying legs start from
+      if (upo(a) !== upo(b) && (a.higa > 0 || b.higa > 0)) {
+        near(lalim(upo(a) ? a : b), higa0, 1e-12, `${name} t ${out[i].t.toFixed(3)}: seated next to lying`);
+        assert.ok(higa0 <= ANGAT + HIGA_LALIM, `${name}: within HIGA_LALIM of the surface`);
+      }
+    }
+    assert.ok(pares > 100, `${name}: ${pares} seated frame pairs`);
   }
 });

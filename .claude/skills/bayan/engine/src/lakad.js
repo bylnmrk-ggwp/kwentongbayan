@@ -362,3 +362,26 @@ export function higaBinti(h, panig = 'tihaya') {
   const a1 = (1 - h) * Math.PI / 2, b = panig === 'tagilid' ? TAGILID_TUHOD * h : 0;
   return b ? [a1 + b, -b] : [a1, 0];
 }
+
+// lying back flat (tauhan.js), the legs come toward the camera as the card lies back: drawn down the card they are
+// HIGA_IKLI of their length as it starts (higa 0, the legs pointing at the camera), all of it lying, and never longer
+// than reaches HIGA_LALIM (m) under the bed's surface (the bed hides that much)
+export const HIGA_LALIM = .02, HIGA_IKLI = .35;
+// seated on a bed (tauhan.js set({ hihiga }): kilos.js from halfway through the turn onto it) and seen from the front or
+// the back, how far the legs [a1, a2] have come up along it: 0 until the shin (a1 + a2 from straight down) is half way
+// up, where kilos.js's turn sets hihiga, smoothly to 1 along the bed
+export const kamaHalo = ([a1, a2]) => smooth((a1 + a2 - Math.PI / 4) / (Math.PI / 4));
+// the front and back views' foot under the hips of a person seated (u, 0..1, as upoTayo) as tauhan.js draws it, in
+// metres, as are hita (the thigh, P.hita), binti (the whole leg, P.binti) and angat (how far the thighs raise the hips
+// over a bed's surface: tauhan.js's angat times the height). Seated: the knees apart and the thighs coming toward us
+// (upoHarap), the shins hanging whatever the pose's legs, so on a bed they went 33-40 cm into it. With hihiga (and u > 0)
+// the legs go over by kamaHalo (of legs.L: kilos.js swings both alike, and tauhan.js's angat reads L too) to lying's at
+// higa 0: straight down the card, turned out .05 as tayo's, HIGA_IKLI of their length or as short as reaches
+// HIGA_LALIM under the surface. tauhan.js draws the foot this far down
+export function harapPaaLalim(legs, u, { hita, binti, angat = 0, hihiga = false } = {}) {
+  const [buka, bahagi] = upoHarap(u), upo = Math.cos(buka) * (hita * bahagi + binti - hita);
+  const w = hihiga && u > 0 ? kamaHalo(legs.L) : 0;
+  if (!(w > 0)) return upo;
+  const higa = Math.cos(.05) * binti * Math.min(HIGA_IKLI, (angat + HIGA_LALIM) / binti);
+  return upo + (higa - upo) * w;
+}
