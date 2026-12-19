@@ -1,11 +1,10 @@
-// Who may open which page, and the new-password rule, shared by proxy.ts, the password forms and their actions. Kept
-// free of Next and Supabase so the tests can run it.
+// Who may open which page, the new-password rule and the email-link check, shared by proxy.ts, the password pages and
+// their actions. Kept free of Next and Supabase so the tests can run it.
 
 export const PASSWORD_MIN = 12;
 
-// The cookie /auth/confirm sets once the email link works. Only with it can /bagong-password set a password without the
-// current one: the recovery session alone is an ordinary session, the same one an open studio on the phone has.
-export const RECOVERY_COOKIE = 'kb-recovery';
+// How long after the email link /bagong-password may set a password without the current one.
+export const RECOVERY_WINDOW_S = 900;
 
 export const LINK_EXPIRED = 'Luma na ang link. Humingi ng bago sa Nakalimutan ang password.';
 
@@ -21,6 +20,17 @@ export function passwordProblem(next: string, confirm: string, lang: keyof typeo
   return null;
 }
 
+// Whether the session came from the email link in the last 15 minutes, from the `amr` claim of its signed JWT (read
+// with getClaims, which checks the signature, so a browser can't fake it). The ?code link signs in as `recovery`, the
+// token_hash link as `otp`; this site has no other OTP or magic-link sign-in, so `otp` too means the owner's inbox.
+// Only the object form counts: the string form carries no time.
+export function cameFromEmailLink(amr: unknown, nowS: number): boolean {
+  if (!Array.isArray(amr)) return false;
+  return amr.some(entry => typeof entry === 'object' && entry !== null
+    && (entry.method === 'recovery' || entry.method === 'otp')
+    && typeof entry.timestamp === 'number' && nowS - entry.timestamp < RECOVERY_WINDOW_S);
+}
+
 // signedOut: the sign-in pages, which send a signed-in user to the studio. open: the email link, which signs the browser
 // in, so it must work either way. signedIn: everything else, which sends a signed-out user to /login.
 export function routeAccess(pathname: string): 'signedOut' | 'open' | 'signedIn' {
@@ -29,17 +39,32 @@ export function routeAccess(pathname: string): 'signedOut' | 'open' | 'signedIn'
   return 'signedIn';
 }
 
+// Where proxy.ts sends this browser instead, or null to let it through.
+export function redirectFor(pathname: string, signedIn: boolean): '/' | '/login' | null {
+  const access = routeAccess(pathname);
+  if (access === 'signedOut' && signedIn) return '/';
+  if (access === 'signedIn' && !signedIn) return '/login';
+  return null;
+}
+
 const NEW_PASSWORD = '/bagong-password';
-const HERE = 'https://kwentongbayan.invalid';
+const HERE = 'http://x';
 
 // Where the email link goes after it signs in: a page on this site only, so a link can't send the owner elsewhere.
 // "//x" and "/\x" are other sites to a browser, and the URL parser drops tabs and line breaks ("/\t/x" is "//x"), so the
-// last check asks the parser itself where the path lands.
+// parser itself says where the path lands, and its cleaned path is what goes into the redirect.
 export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return NEW_PASSWORD;
   try {
-    return new URL(next, HERE).origin === HERE ? next : NEW_PASSWORD;
+    const url = new URL(next, HERE);
+    return url.origin === HERE ? url.pathname + url.search + url.hash : NEW_PASSWORD;
   } catch {
     return NEW_PASSWORD;
   }
+}
+
+// The server log line for an error Supabase returned. Its message can quote the email typed in, so only the status and
+// the code (or the error's name) go in.
+export function authErrorLine(where: string, error: { status?: number; code?: string; name?: string }): string {
+  return `${where}: Supabase ${error.status ?? '-'} ${error.code ?? error.name ?? 'error'}`;
 }
