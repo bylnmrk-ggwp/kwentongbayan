@@ -94,7 +94,7 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
         aria-autocomplete="list" aria-expanded={showList} aria-controls={listId}
         aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
         aria-describedby={`${id}-hint`}
-        onChange={e => change(e.target.value)} onKeyDown={onKeyDown} />
+        onChange={e => change(e.target.value)} onKeyDown={onKeyDown} onBlur={() => { setOpen(false); setActive(-1); }} />
       <ul id={listId} role="listbox" aria-label="Mga kanta" hidden={!showList}
         className="absolute inset-x-0 z-10 mt-1 max-h-72 overflow-auto rounded-xl border border-white/10 bg-dusk shadow-lg">
         {showList && songs.map((s, i) => (
