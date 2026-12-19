@@ -666,7 +666,8 @@ export function bayanStage(o = {}) {
 // tricycle, a tree and a basketball ring. Everything is in one group; lamps are on at 'gabi' and 'hapon'.
 // anchors: kalye { z: 0, lapad, bangketaN: z of the north sidewalk, bangketaS }, tindahan { harap, tindera, bangko,
 // karatula, storeCenter, pinto }, bahay[] (north row then south row, each with harap, pinto, gate?, bintana[], x, side),
-// poste[] (lamp positions), motor, traysikel (their groups), ring.
+// poste[] (lamp positions), motor, traysikel (their groups), sasakyan ([motor, traysikel]: the parked vehicles for
+// kamera.js's iwas, which lifts a camera over them; push a reel's own parked ones in), ring.
 export function barangay(o = {}) {
   const r = rng(o.seed ?? 4); const oras = o.oras ?? 'gabi';
   const night = oras !== 'araw';
@@ -729,6 +730,7 @@ export function barangay(o = {}) {
   // parked vehicles, a tree, a ring
   const m = motor({ kulay: o.kulayMotor ?? 0x2f62b8 }); m.position.set((A.tindahan?.x ?? 0) + 4.4, 0, -W / 2 + .7); m.rotation.y = .15; G.add(m); A.motor = m;
   const t = traysikel({ pangalan: o.trike ?? 'TODA', kulay: 0x1f8a5a }); t.position.set(-9, 0, W / 2 - 1.45); t.rotation.y = Math.PI; G.add(t); A.traysikel = t;
+  A.sasakyan = [m, t];
   const tr = puno({ seed: 6 }); tr.position.set(L / 2 - 6, 0, edge + 1.2); G.add(tr);
   const rg = ring(); rg.position.set(L / 2 - 2.5, 0, -edge + .3); G.add(rg); A.ring = rg;
   G.userData.anchors = A;

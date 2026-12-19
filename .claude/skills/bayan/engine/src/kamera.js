@@ -284,8 +284,9 @@ const FOLLOW_DELAY = (() => { let a = 0, b = 0; for (let i = 0; i < 12; i++) { c
 // o: anggulo ('pahilis' | 'salubong' | 'sunod' | 'gilid' | 'paa' | 'taas'), size ('ms', as frame(): the distance),
 // panig (1: the camera on the walker's right, so across the frame they walk left to right; -1 the other side; for
 // pahilis, gilid, paa and taas), fov (38), lag (.35 s), lead (.12 of the width: room ahead as they cross the frame,
-// eased in after a start and out after a stop), street (4: guard(); 0 for indoors), roll, ap, maxblur. The face sits
-// at FACE_Y[size] on screen, the card's lean toward the camera allowed for. lakad.at's points are read as world
+// eased in after a start and out after a stop), street (4: guard(); 0 for indoors), iwas (parked vehicles: iwasan()
+// lifts the camera over them; give them here or to apply(), not both), roll, ap, maxblur. The face sits at
+// FACE_Y[size] on screen, the card's lean toward the camera allowed for. lakad.at's points are read as world
 // points: the walker's root sits in the scene, not in a moved group.
 export function lakadKuha(t, lakad, o = {}) {
   const A = LAKAD_KUHA[o.anggulo ?? 'pahilis'];
@@ -321,6 +322,7 @@ export function lakadKuha(t, lakad, o = {}) {
   const look = F.clone().addScaledVector(u, -(.5 - y) * Hd).addScaledVector(r, lead * Hd * ASPECT);
   let K = { pos, look, fov, roll: o.roll ?? 0, fp: faceAt(p, now.clone(), pos), ap: o.ap, maxblur: o.maxblur };
   if (street) K = guard(K, street);
+  if (o.iwas) K = iwasan(K, o.iwas);   // before the lampas, so its aim is laid from where the camera ends up
   if (A.lampas) K = { ...K, look: K.look.clone().sub(K.pos).multiplyScalar(1 + A.lampas / K.look.distanceTo(K.pos)).add(K.pos) };
   return K;
 }
@@ -559,6 +561,38 @@ export function guard(K, street = 4, roof = 9) {
   const fov = Math.min(70, 2 * Math.atan(tanH(K.fov) / s) * 180 / Math.PI);
   return { ...K, pos, fov };
 }
+// keep a camera out of parked vehicles (harang: a list of Object3Ds, boxed where they are now, or Box3s; one hidden
+// itself or under a hidden parent is skipped): each box grown by gilid, the camera rises toward gilid over its top as
+// it comes within lambot of its footprint, all the way once over it, so it is never inside; the aim stays (a small
+// crane over the vehicle) and so does the rest of K. Each lift is from the camera's own height, the highest wins.
+// A lift over a metre (a bus, a jeep, a paa camera by a motorcycle) would change the shot: the camera stays and the
+// render log says so, once per vehicle.
+const IWAS_MAX = 1, iwasWarned = new WeakSet();
+export function iwasan(K, harang, { gilid = .3, lambot = .8 } = {}) {
+  const P = K.pos; let y = P.y;
+  for (const h of [].concat(harang ?? [])) {
+    let shown = !!h;
+    for (let o = h; shown && o?.isObject3D; o = o.parent) shown = o.visible;
+    if (!shown) continue;
+    if (h.isObject3D) h.updateWorldMatrix(true, false);              // where it is now, even before the frame's update
+    const b = h.isBox3 ? h.clone() : new THREE.Box3().setFromObject(h);
+    if (b.isEmpty()) continue;
+    b.expandByScalar(gilid);
+    const d = Math.hypot(Math.max(b.min.x - P.x, 0, P.x - b.max.x), Math.max(b.min.z - P.z, 0, P.z - b.max.z));
+    const w = 1 - smooth(lambot > 0 ? d / lambot : d > 0 ? 1 : 0), top = b.max.y;
+    if (!(w > 0) || !(top > P.y)) continue;
+    if (top - P.y > IWAS_MAX) {
+      if (!iwasWarned.has(h)) {
+        iwasWarned.add(h);
+        const c = b.getCenter(V());
+        console.warn(`[kamera] iwas: the camera would have to rise ${(top - P.y).toFixed(2)} m over the vehicle at x ${c.x.toFixed(1)}, z ${c.z.toFixed(1)}: it stays (move the camera or the vehicle)`);
+      }
+      continue;
+    }
+    y = Math.max(y, w * top + (1 - w) * P.y);                        // w 1: exactly gilid over the top
+  }
+  return y === P.y ? K : { ...K, pos: V(P.x, y, P.z) };
+}
 // main.js's depth of field reads a depth picture drawn with one plain material that knows nothing of see-through parts:
 // a card person writes its whole rectangle (the background round them stays sharp), a grill its whole pane (whatever is
 // behind it takes the grill's focus), a lamp's light beam its cone (a person under it blurs). Call dofFix(scene) at the
@@ -588,9 +622,11 @@ export function dofFix(root) {
   });
   return root;
 }
-// put a kuha on a camera; returns { dof?, ui? } for update's return. o.street (e.g. 4) runs guard() first.
+// put a kuha on a camera; returns { dof?, ui? } for update's return. o.street (e.g. 4) runs guard() first, then
+// o.iwas (parked vehicles, as iwasan(); not again for a lakadKuha given them) lifts the camera over them.
 export function apply(c, K, o = {}) {
-  const k = o.street ? guard(K, o.street, o.roof) : K;
+  let k = o.street ? guard(K, o.street, o.roof) : K;
+  if (o.iwas) k = iwasan(k, o.iwas);
   if (c.view?.enabled) c.clearViewOffset();
   c.fov = k.fov; c.aspect = ASPECT;
   c.position.copy(k.pos); c.up.copy(k.up || UP); c.lookAt(k.look); if (k.roll) c.rotateZ(k.roll);

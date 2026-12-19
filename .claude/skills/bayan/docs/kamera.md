@@ -3,7 +3,8 @@
 `engine/src/kamera.js` (`import * as K from './kamera.js'`). The template `engine/src/shots.js` uses it in every shot.
 Every move is a pure function of the shot's local `t` (a render can start mid-shot) and returns a **kuha**:
 `{ pos, look, fov, roll, up?, fp? (the subject: focus), focus?, ap? (aperture: dof on), maxblur?, ui? }`.
-`apply(c, kuha, { street: 4 })` puts it on the camera and returns `{ dof?, ui? }` for update: `return { ...K.apply(c, k, { street: 4 }), bloom: .6 }`.
+`apply(c, kuha, { street: 4, iwas })` puts it on the camera and returns `{ dof?, ui? }` for update: `return { ...K.apply(c, k, { street: 4 }), bloom: .6 }`.
+`iwas` (the street's parked vehicles, `A.sasakyan`) lifts the camera over one in its way (`iwasan`, below); the template's `film()` passes it on every street shot.
 Subjects (`who`): a person from `tao()`, `{ p, upo: true }` for a seated one (a rider on a motorcycle too), `{ p, ...s.at(t) }` for a person a `kilos.js` sequence `s` drives (sitting down, lying, getting up: `docs/tauhan.md`), a Vector3,
 `[x, y, z]`, an Object3D, or an array of them (a group).
 
@@ -76,6 +77,17 @@ subject nearly still: parallax); `dolly(K, t, { by 2 })` forward along the groun
 (`hits` a time, a list, or `[time, strength]`); `rackFocus(K, t, { from, to, t0, dur .6, ap .01, maxblur .04 })`
 from/to a point, a person or a distance; `guard(K, street 4, roof 9)` (apply runs it with `street`); `mix(a, b, k)`.
 
+`iwasan(K, harang, { gilid .3, lambot .8 })` keeps a camera out of parked vehicles (apply runs it with `iwas`, after the
+guard; `lakadKuha` with its own `iwas`). `harang` is a list of Object3Ds (boxed where they are each call, so a moved one
+counts) or `Box3`s; one with `visible = false` on itself or a parent is skipped, so a reel that hides `A.motor` is not
+lifted over it. Each box grows by `gilid`; within `lambot` of that footprint the camera rises toward `gilid` over the
+top (smoothstep), all the way once over the footprint, so it is never inside. Only `pos.y` changes: the aim, the lens
+and the focus stay, a small crane over the vehicle. Each lift is from the camera's own height and the highest wins. A
+lift over 1 m (a bus, a jeep, a `paa` camera by a motorcycle: 1.4 m) would change the shot, so the camera stays where
+it is and the render log says `[kamera] iwas: …` once per vehicle: move the vehicle or the camera. Give the list once,
+to `lakadKuha` or to `apply`: run twice, a camera near (not over) a vehicle rises a second time. A vehicle in front of
+the camera still blocks the view: the lift only keeps the camera out of it.
+
 Transitions (the ui layer: return `ui`, merge several with `both(…)`):
 - `whip(t, A, B, { t0, dur .35, shutter .8 })` a pan between two framings inside one shot, 4% overshoot, smeared.
 - `whipOut(K, t, D, { dur .2, ang .6, dir 1, tilt })` in the last .2 s of shot A, then `whipIn(K, t, { dir 1 })` in the
@@ -96,9 +108,10 @@ takes the grill's focus and a person under a lamp blurs. It changes only that de
 
 ## Walking
 
-`lakadKuha(t, lakad, { anggulo 'pahilis', size 'ms', panig 1, fov 38, lag .35, lead .12, street 4, roll, ap, maxblur })`
+`lakadKuha(t, lakad, { anggulo 'pahilis', size 'ms', panig 1, fov 38, lag .35, lead .12, street 4, iwas, roll, ap, maxblur })`
 → a kuha for a person walking with `lakadSa` (`lakad.js`; `lakad` is what `lakadSa(p, t, …)` returned), already through
-`guard(K, street)` (`street: 0` indoors). Pure in `t`: it reads where they are and where they head from `lakad.at`, never
+`guard(K, street)` (`street: 0` indoors) and, with `iwas` (parked vehicles), `iwasan` (before `sunod`'s `lampas`, so
+its aim is laid from the lifted camera). Pure in `t`: it reads where they are and where they head from `lakad.at`, never
 from the last frame. The distance comes from `size` as in `frame()` (ms: 3.8 m from a 1.62 m adult's face at fov 38),
 the face sits at `FACE_Y[size]` and the card's lean toward a camera above is allowed for.
 
@@ -123,7 +136,18 @@ the face sits at `FACE_Y[size]` and the card's lean toward a camera above is all
 - Keep `taas` at ms or wider: at cu its camera is almost over the head and a quick walker crosses into `gilid`.
 - Cut before a walker reaches a gate or a door: the street guard lets go once the aim passes |z| 4.
 - The walker's root sits in the scene (`lakad.at` gives world points), not in a moved or turned group.
-- Seen from every angle (`kalye/`): the guard keeps only |z| < 4 and does not avoid parked vehicles or trees. Keep the camera's side of the street clear (the side `panig` puts it on), or it ends up inside a van, over a pickup bed or behind a trunk (`pahilis`, `gilid`, `paa`), and dark at night. At night a car's headlight also whites out a card in view (`sunod`, `taas`): see `docs/sasakyan.md`.
+- Parked vehicles: pass them as `iwas` (the template's `film()` passes the street's `A.sasakyan`, the motorcycle and the
+  tricycle, to `apply`: `lugar()` puts the list on its scene and `shot()` hands it to the shot's camera; push a reel's
+  own parked ones into that list, and a shot whose street is not from `lugar()` sets `camera.userData.iwas`). A walk
+  camera that comes to one rises over it, .4–.7 m over the template's tricycle, gliding up and down (at most .08 m a
+  frame at 30 fps, where the walk alone moves it .05), with the face still above the captions (it drops up to about
+  60 px at mcu). Without it the camera went inside the tricycle, e.g. on the south sidewalk going +x, `pahilis` ms
+  `panig: -1`, about 4.6 s into the walk.
+- Seen from every angle (`kalye/`): `iwas` does not go over what is more than a metre above the camera (a jeep or a bus
+  at eye level; any vehicle at all for a `paa` camera, .25 m up), and neither it nor the guard (|z| < 4) avoids trees
+  or what stands between the camera and the walker. Keep the camera's side of the street (the side `panig` puts it on)
+  clear of all that and of vehicles not in the list, or it ends up inside a van, over a pickup bed or behind a trunk (`pahilis`, `gilid`, `paa`), and dark at
+  night. At night a car's headlight also whites out a card in view (`sunod`, `taas`): see `docs/sasakyan.md`.
 
 Reference strips (start → end, 5 stills each): `$ROOT/references/bayan-assets/kamera/lakad_<anggulo>.png` for salubong, sunod,
 pahilis, gilid, paa and taas (also in `_sheet.jpg`). The shots are the last six in `_lab/kamera/demo_shots.js`
@@ -179,8 +203,8 @@ update(t) {
 - Walks: `lakadSa` with `lakadKuha` (`## Walking`). `salubong` or `pahilis` for arriving, `sunod` for leaving or going
   into a place, `paa` for tension. A side walk (`gilid`) is only one shot among others: never two in a row, and never the
   only walk angle in a reel. One walk can be cut several ways if it runs in the reel's time (the template's shots 9–11:
-  `pahilis` → `salubong` at mcu → `sunod`, 1.1–2.3 s each). Keep parked vehicles off the camera's path, or move them, and
-  check the stills: the guard keeps only |z| < 4.
+  `pahilis` → `salubong` at mcu → `sunod`, 1.1–2.3 s each). The camera rises over the street's parked motorcycle and
+  tricycle (`iwas`); keep anything taller off its path, or move it, and check the stills: the guard keeps only |z| < 4.
 - Reveal: reveal() from behind something, a fast pullOut (D .6–1.2), whipIn landing on the word, a shock on the hit.
   A white flash (flashOut .1 s + flashIn .28 s) for a time jump; a whip (.2 s each side) between places.
 - Ending / cover: a close-up pushing in with a small dutch (.06–.1), the mark (?, !) in frame, the face above the
