@@ -39,8 +39,7 @@ const styleOf = engine => {
 // slower still, with the drama pauses at speed 0.95: about 2.1 words a second (a 96-word, 15-line test ran 2.02 to
 // 2.08; the story reel the owner chose to copy on 2026-12-19, 2.16; the 2026-12-19 sample at the letter's longer rests,
 // 107 words in 12 sentences, 2.19 overall, so the tables, made for about 2.1, stay), so it has words of its own too
-// ("drama"). scale
-// is how much longer than a short reel the video takes to make.
+// ("drama"). scale is how much longer than a short reel the video takes to make.
 export const LENGTHS = {
   short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '100 to 125', scary: '90 to 110', drama: '65 to 80', english: '85 to 110' }, scale: 1 },
   '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '180 to 215', scary: '160 to 190', drama: '115 to 135', english: '150 to 180' }, scale: 1.6 },
@@ -196,6 +195,17 @@ const voicesLine = reel => (languageOf(reel) === LANGUAGES.tagalog
   : '');
 // A Nakakatakot story in Tagalog is read slowly, so it has the scary word counts outright (slowLine below), and a Drama
 // slower still, so it has the drama ones.
+// A Tagalog Drama rests about 0.95 s after each sentence on top of the reading (2.75 words a second while speaking,
+// 2026-12-19), so the sentence range the script prompt asks for stops where the top of its words plus the rests
+// still fit the seconds' window: a top-of-range draft of 20 short sentences would otherwise run past 45 s. Validation keeps the
+// wider range of the length (validateDraft), so a draft a little over still passes.
+const dramaSentences = reel => {
+  const [lo, top] = lengthOf(reel).lines, hi = lengthOf(reel).seconds[1];
+  const topWords = Number(lengthOf(reel).words.drama.split(' to ')[1]);
+  const fit = Math.floor((hi - topWords / 2.75) / 0.95) + 1;
+  return [lo, Math.min(top, Math.max(lo, fit))];
+};
+const sentencesFor = reel => (isDrama(reel) ? dramaSentences(reel) : lengthOf(reel).lines).join(' to ');
 const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : isScary(reel) ? 'scary' : isDrama(reel) ? 'drama' : 'tagalog'];
 const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
@@ -311,7 +321,7 @@ Owner's notes: ${reel.notes?.trim() || 'none'}
 ${sourceLines(source)}${episodeLines(reel, earlier)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
 ${holdFor(reel)}${uriLines(reel)}${slowLine(reel)}
-Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]${extra}} with ${lengthOf(reel).lines.join(' to ')} sentences and ${wordsFor(reel)} words in total (about ${lengthOf(reel).seconds.join(' to ')} seconds read aloud).
+Write them as JSON to ${draftPath}: {"hooks": ["best", "second", "third"], "script": ["sentence", ...]${extra}} with ${sentencesFor(reel)} sentences and ${wordsFor(reel)} words in total (about ${lengthOf(reel).seconds.join(' to ')} seconds read aloud).
 Stop after writing that file: do not create the reel folder, record a voiceover or render.
 ${UNATTENDED} If this topic can't become a Kwentong Bayan script, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
 }
@@ -364,7 +374,7 @@ export const URI = ['araw-araw', 'drama', 'misteryo', 'nakakatakot', 'paliwanag'
 const uriOf = reel => (URI.includes(reel.uri) ? reel.uri : null);
 // The shape of the story reel the owner asked to copy on 2026-12-19 (733K views), its own story left out. Told in
 // episodes, the shape runs across them and each episode ends as the episode instructions say.
-const drama = episodes => `Uri: Drama. A sad, true-to-life story told by "ako", the one it happened to, like a letter to the listener, in the order it happened: someone "ako" loves hurts or overlooks them, and "ako" answers with quiet dignity. It is made up, so never present it as a real event. Its shape${episodes ? ', across the episodes' : ''}: the hook asks the viewer whether it has happened to them ("Naranasan mo na bang …?"), and "ako" answers at once on the next line ("Ako, oo."); who and where in 2 short lines with an exact year, an age, and a real place in the Philippines; the small signs, each one the other person's own words on a voiced line; something "ako" gave up for them, with its cost as an exact number; the day it happens, told in short fragments, three in a row ("Basa ang sapatos ko. Gutom. Pagod."); the hurt said plainly by the other person on a voiced line; at each turn "ako" speaks to the listener ("Pero Kabayan, …" or "At dahil dito, Kabayan, …"), 2 or 3 times in all and never on the hook line; what "ako" said is quoted inside the narrator's own line with a tag ("Kumusta na kayo? tanong ko pa sa kanya."); "ako" keeps quiet, and why, in one line; a time jump that starts its own line ("Kinaumagahan, …"); one quiet act by "ako" that brings back a thing from early in the story, never revenge or shouting; ${episodes
+const drama = episodes => `Uri: Drama. A sad, true-to-life story told by "ako", the one it happened to, like a letter to the listener, in the order it happened: someone "ako" loves hurts or overlooks them, and "ako" answers with quiet dignity. It is made up, so never present it as a real event. Its shape${episodes ? ', across the episodes' : ''}: the hook asks the viewer whether it has happened to them ("Naranasan mo na bang …?"), and "ako" answers at once on the next line ("Ako, oo."); who and where in 2 short lines with an exact year, an age, and a real place in the Philippines; the small signs, each one the other person's own words on a voiced line; something "ako" gave up for them, with its cost as an exact number; the day it happens, told plainly, with one short beat where it breaks ("Gumuho ang mundo ko."); the hurt said plainly by the other person on a voiced line; at each turn "ako" speaks to the listener ("Pero Kabayan, …" or "At dahil dito, Kabayan, …"), 2 or 3 times in all and never on the hook line; what "ako" said is quoted inside the narrator's own line with a tag ("Kumusta na kayo? tanong ko pa sa kanya."); "ako" keeps quiet, and why, in one line; a time jump that starts its own line ("Kinaumagahan, …"); one quiet act by "ako" that brings back a thing from early in the story, never revenge or shouting; ${episodes
   ? 'this episode ends where the episode instructions above say, and only its last line may end with "…".'
   : 'the line before the ending ends with "…" (the voice holds a beat there, so no other line ends with "…"); then 2 or 3 short, quiet last lines, the last one a sting that ties back to the hook.'} No lesson said aloud and no happy fix.`;
 const URI_RULES = {
@@ -435,14 +445,13 @@ function lengthLines(reel) {
 
 // Background music, from the website: off for every new reel; a new Drama is queued with it off too since 2026-12-19,
 // when the owner chose to add a real song in the Facebook or TikTok app (licensed there) over the channel's own, so its
-// post kit names the song (songLine). A Drama queued before, with music on, keeps the music below (dramaMusicLine): a real-sounding
-// instrumental made on the PC by ACE-Step (.claude/skills/viral-short/musika.py, before the voice, which holds the
-// graphics card), laid 6 dB under the voice by music.py --drama --track,
-// as in the reels the owner sent on 2026-12-19 ("may background music talaga"); without it, music.py's own music at
-// that level. Either way the channel's own, never taken from a song.
+// post kit names the song (songLine). A Drama queued before, with music on, keeps the music below (dramaMusicLine):
+// a real-sounding instrumental made on the PC by ACE-Step (.claude/skills/viral-short/musika.py, before the voice,
+// which holds the graphics card), laid 6 dB under the voice by music.py --drama --track, as in the reels the owner
+// sent on 2026-12-19 ("may background music talaga"); without it, music.py's own music at that level. Either way the channel's own, never taken from a song.
 const dramaMusicLine = reel => `\nBackground music: ON, because the owner picked Drama on the website, which comes with music the owner wants clearly heard under the whole story. Make it first, before the voice (step 4 says how): \`"$MPY" "$VS/musika.py" <mood> ${Math.min(600, lengthOf(reel).seconds[1] + 15)} audio/musika.wav\`. Then lay it under the voice in step 5 with music.py, \`--drama --track audio/musika.wav\`. If musika.py is not installed or fails, use music.py with \`--drama\` alone and say so in post.md. Mood: pag-ibig for a couple (sweethearts, husband and wife), pamilya for a family (a parent and child, siblings), pag-asa only if the story ends in hope. Never use a song or a recording from anywhere else.`;
 const songLine = reel => (uriOf(reel) === 'drama' && reel.music === false
-  ? `\nSong: the owner adds the song in the Facebook or TikTok app when posting, from the app's licensed music library, so the video has no song in it: never put a song, a part of one, or any recording from elsewhere in the reel (even a short clip is caught as copyright, which mutes or blocks the reel). Add this section to post.md, in Tagalog, naming the song named in the owner's notes if they name one, else "Ako Ang Bagyo" ni SHEAN:
+  ? `\nSong: the owner adds the song in the Facebook or TikTok app when posting, from the app's licensed music library, so the video has no song in it: never put a song, a part of one, or any recording from elsewhere in the reel (even a short clip is caught as copyright, which mutes or blocks the reel). Add this section to post.md, in Tagalog, naming the song named in the owner's notes (a title and singer; if the notes have a link to a song, never download or use it: only its title, if the notes give one) if they name one, else "Ako Ang Bagyo" ni SHEAN:
 ## Kanta (idagdag sa app pagpo-post)
 - Kanta: <the song>
 - Bahagi: piliin ang chorus, ang pinakamalungkot at pinakabuong bahagi.

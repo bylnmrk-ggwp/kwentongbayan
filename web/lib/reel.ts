@@ -152,7 +152,7 @@ export const newReel = <T extends object>(fields: T): T & { music: boolean } =>
 // picks the narrator's pace from it). The hint is the helper line under "Gusto mo". A reel from before has none.
 export const URI: { value: Uri; label: string; hint: string }[] = [
   { value: 'araw-araw', label: 'Araw-araw', hint: 'Kwentong madalas mangyari sa atin: tawa muna, tapos damdamin o isang twist.' },
-  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa. Ikaw ang maglalagay ng kanta sa app pagpo-post.' },
+  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa. Ikaw ang maglalagay ng kanta sa app pagpo-post; sa notes, isulat ang pamagat at mang-aawit, hindi link.' },
   { value: 'misteryo', label: 'Misteryo', hint: 'May tanong na hindi masasagot hanggang sa dulo.' },
   { value: 'nakakatakot', label: 'Nakakatakot', hint: 'Takot na paunti-unting lumalakas; mabagal ang basa.' },
   { value: 'paliwanag', label: 'Paliwanag (totoo)', hint: 'Totoong paliwanag kung bakit o paano: mga totoong datos lang, may pinagmulan.' },

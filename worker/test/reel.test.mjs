@@ -668,7 +668,7 @@ test('a Drama is told by "ako" in the shape of the story reel the owner chose, w
     assert.match(p, part);
   }
   assert.match(p, /drama pauses \(about 2\.1 words a second\), so write 65 to 80 words/);
-  assert.match(p, /with 6 to 20 sentences and 65 to 80 words in total/);
+  assert.match(p, /with 6 to 17 sentences and 65 to 80 words in total/);
   assert.match(p, /\[babae\] a woman/, 'the other people speak in their own voices');
   for (const [length, words] of [['60s', '115 to 135'], ['90s', '180 to 195'], ['long', '260 to 355']]) {
     assert.ok(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'drama', length }, 'd.json').includes(`and ${words} words in total`), length);
@@ -690,7 +690,25 @@ test('a Drama is told like a letter by "ako", speaking to the listener as Kabaya
     assert.match(p, part);
   }
   assert.doesNotMatch(p, /fragments of 2 to 8 words/);
+  assert.match(p, /told plainly, with one short beat where it breaks \("Gumuho ang mundo ko\."\)/);
+  assert.doesNotMatch(p, /short fragments|Basa ang sapatos ko/, 'the old three fragments contradict the 5 to 12 word rule');
   assert.doesNotMatch(p, /as if to a friend/);
+});
+
+test('a Tagalog Drama asks for as many sentences as its rests allow, and no other prompt changes its range', () => {
+  // 2.75 words a second while speaking plus 0.95 s after each sentence must fit the window's top (2026-12-19).
+  const fits = (words, n, hi) => words / 2.75 + (n - 1) * 0.95 <= hi;
+  for (const length of ['short', '60s', '90s', 'long', '150s', '600s']) {
+    const len = lengthOf({ length }), hi = len.seconds[1], top = Number(len.words.drama.split(' to ')[1]);
+    const m = /with (\d+) to (\d+) sentences/.exec(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'drama', length }, 'd.json'));
+    assert.deepEqual([Number(m[1])], [len.lines[0]], `${length}: the low stays`);
+    assert.ok(fits(top, Number(m[2]), hi), `${length}: ${m[2]} sentences fit ${hi} s`);
+    assert.ok(!fits(top, Number(m[2]) + 1, hi), `${length}: ${Number(m[2]) + 1} would not`);
+  }
+  for (const [uri, language] of [['araw-araw', 'tagalog'], ['nakakatakot', 'tagalog'], ['drama', 'english'], [undefined, 'tagalog']]) {
+    const p = scriptPrompt({ ...URI_BASE, language, uri, length: 'short' }, 'd.json');
+    assert.match(p, /with 6 to 20 sentences/, `${uri} ${language}`);
+  }
 });
 
 test('an English Drama has the letter shape and Kabayan but not the Tagalog radio words', () => {
@@ -715,6 +733,7 @@ test('a Drama has no music in the video, and its post kit names the song to add 
   assert.match(p, /Background music: OFF/);
   assert.doesNotMatch(p, /musika|music\.py/);
   for (const part of [/## Kanta \(idagdag sa app pagpo-post\)/, /"Ako Ang Bagyo" ni SHEAN/, /the song named in the owner's notes/,
+    /a title and singer; if the notes have a link to a song, never download or use it/,
     /piliin ang chorus/, /kanta 15–20%, boses 100%/, /never put a song, a part of one, or any recording/]) {
     assert.match(p, part);
   }
@@ -730,6 +749,8 @@ test('a Drama told in episodes keeps its shape across them, and no episode ends 
   assert.match(p, /Its shape, across the episodes:/);
   assert.match(p, /this episode ends where the episode instructions above say/);
   assert.doesNotMatch(p, /2 or 3 short, quiet last lines/);
+  assert.match(p, /like a letter/);
+  assert.match(p, /Pero Kabayan/);
 });
 
 test('the render prompt: a Drama is read with the drama pauses at speed 0.95, with a quicker retake if it runs long', () => {
