@@ -8,6 +8,20 @@ export function limbPts(ox, oy, side, a1, a2, l1, l2) {
   return [[ox, oy], [ex, ey], [hx, hy], b];
 }
 
+// the drawn head's size, the one copy (tauhan.js draws from it; kilos, kamera and siwang ask uloNg): its radius as a
+// fraction of the body's height, [adult, child], per look estilo. The centre stands 1.004 - radius up (tauhan.js HY)
+export const ULO_HR = { kinang: [.2, .228], bilog: [.178, .212], dati: [.168, .2] };
+// the head of person (or stand-in) p: taas its standing centre's height (m), gitna the same as a fraction of the body's
+// height, R its radius with the hair (m), layo the centre's distance from the hips lying (m). A tao()'s own numbers
+// (P.uloTaas, P.uloR, P.uloLayo) come first, else its look's, else the older look's (a stand-in with no look)
+export function uloNg(p) {
+  const T = p.taas > 0 ? p.taas : p.binti / .35;
+  const est = p.look?.estilo, i = p.look?.edad === 'bata' ? 1 : 0;
+  const HR = ULO_HR[est === 'kinang' ? 'kinang' : est && est !== 'dati' ? 'bilog' : 'dati'][i];
+  const taas = p.uloTaas ?? (1.004 - HR) * T;
+  return { taas, gitna: taas / T, R: p.uloR ?? HR * T, layo: p.uloLayo ?? taas - .2 * T - p.upoTaas };
+}
+
 // the walk styles. haba: leg swing (rad); tuhod: swing knee bend; yuko: constant knee bend; braso: arm swing;
 // siko: elbow bend; bob = (1 - cos(haba k |sin p|)) bobK - bobC |cos p|; lean: lean x k; bilis: default speed (m/s);
 // arms: a fixed arm pose (hands near the shoulders, body units, y negative is up)

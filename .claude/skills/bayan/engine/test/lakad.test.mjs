@@ -699,3 +699,32 @@ test('kamaAnino: the shadow share is 1 until mid-turn, 0 along the bed, linear i
   for (const q of [.55, .6, .75, .9]) assert.ok(Math.abs(at(q) - (2 - 2 * q)) < 1e-9, `q ${q}`);
   assert.equal(kamaAnino([Math.PI / 2, 0]), 0);
 });
+
+// uloNg: the one place that knows how big the drawn head is and where it sits (tauhan.js draws from ULO_HR; kilos, kamera, siwang ask)
+test('uloNg gives what tao() draws, for every look estilo, adult and child', async () => {
+  const wala = new Proxy(function () {}, {
+    get: (_, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : wala, apply: () => wala, set: () => true,
+  });
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => wala }) };
+  const { tao, LOOKS } = await import('../src/tauhan.js');
+  const { uloNg, ULO_HR } = await import('../src/lakad.js');
+  for (const estilo of ['kinang', 'bilog', 'dati']) {
+    for (const edad of [undefined, 'bata']) {
+      const P = tao({ ...LOOKS.tatay, estilo, edad });
+      const u = uloNg(P);
+      assert.equal(u.layo, P.uloLayo, `${estilo} ${edad}: layo`);
+      assert.equal(u.R, P.uloR, `${estilo} ${edad}: R`);
+      assert.equal(u.taas, P.uloTaas, `${estilo} ${edad}: the standing centre's height`);
+      assert.ok(Math.abs(u.gitna * P.taas - P.uloTaas) < 1e-9, `${estilo} ${edad}: gitna is taas as a fraction`);
+      assert.ok(Math.abs(ULO_HR[estilo][edad ? 1 : 0] - (1.004 - u.gitna)) < 1e-12, `${estilo} ${edad}: ULO_HR`);
+    }
+  }
+  // a stand-in with no look: today's dati numbers (kamera.js .836 / .804, 1.004 - that for the radius)
+  const T = 1.6, s = { taas: T, upoTaas: .155 * T };
+  const a = uloNg(s), k = uloNg({ ...s, look: { edad: 'bata' } });
+  assert.ok(Math.abs(a.gitna - .836) < 1e-12 && Math.abs(k.gitna - .804) < 1e-12);
+  assert.ok(Math.abs(a.R - .168 * T) < 1e-12 && Math.abs(k.R - .2 * T) < 1e-12);
+  assert.ok(Math.abs(a.layo - ((.836 - .2) * T - s.upoTaas)) < 1e-12);
+  // a stand-in's own numbers win
+  assert.deepEqual(uloNg({ ...s, uloLayo: .5, uloR: .3, uloTaas: 1.2 }), { taas: 1.2, gitna: 1.2 / T, R: .3, layo: .5 });
+});

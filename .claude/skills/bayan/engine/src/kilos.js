@@ -28,7 +28,7 @@
 // lying keeps the seated root while the card turns about the hips. Each frame sets pose, papunta, higa, panig, ulo,
 // unan, hihiga and sahig (tauhan.js lays the contact shadow on that floor, not at the root: a bed's edge is 27-39 cm
 // up), so nothing from an earlier call stays.
-import { lakadSa, lakad, daanSa, upoTayo, upoY, paaHarap, ISTILO, UPO_VIEWS } from './lakad.js';
+import { lakadSa, lakad, daanSa, upoTayo, upoY, paaHarap, ISTILO, UPO_VIEWS, uloNg } from './lakad.js';
 
 const PIHIT = .5;            // a turn in place: seconds per half turn
 const PIHIT_MIN = .2;        // a turn next to a walk lasts at least this: the arms and legs settle between the two
@@ -209,9 +209,8 @@ function kamaNg(p, { higaan, ulo, usog, lapad = 1.2 }) {
   const [ax, az] = dir(ulo), nx = -Math.cos(ulo), nz = Math.sin(ulo);
   const taas = p.taas > 0 ? p.taas : p.binti / .35;
   // the lying head: its centre L from the hips, R its radius with the hair, as tauhan.js draws it (P.uloLayo, P.uloR);
-  // a stand-in without them: as kamera.js face() has it (the face's height seated, less the hips')
-  const H0 = p.look?.edad === 'bata' ? .804 : .836;
-  const L = p.uloLayo ?? (H0 - .2) * taas - p.upoTaas, R = p.uloR ?? (1.004 - H0) * taas;
+  // a stand-in without them: lakad.js uloNg's (the face's height seated, less the hips')
+  const { layo: L, R } = uloNg(p);
   const u = usog ?? Math.max(L - UNAN_LAYO, L + R - ABOT);
   const hips = [higaan[0] - ax * u, higaan[2] - az * u], e = lapad / 2 + LAMPAS;
   return {

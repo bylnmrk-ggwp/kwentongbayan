@@ -8,6 +8,7 @@
 // impacts are 6-8 frame kicks that flip sign every frame, whips are short and smeared.
 import * as THREE from 'three';
 import { mat, std, mesh, rng } from './bayan.js';
+import { uloNg, ULO_HR } from './lakad.js';
 
 export const W = 720, H = 1280, ASPECT = W / H;
 export const CAP_TOP = 860;            // captions grow up to about y 875: faces stay above this (px from the top)
@@ -48,9 +49,12 @@ export function face(p, from, upo, o = {}) {
   if (!p.root) return v3(p);
   return faceAt(p, p.root.getWorldPosition(V()), from, upo, o);
 }
+// the head faceAt, uloNgKard and scaleOf aim at: the older looks' (dati) numbers whatever the look, as they always did, about
+// 5 cm above the drawn kinang head (a stand-in with only the look's age gets lakad.js uloNg's dati)
+const datiUlo = p => uloNg({ taas: p.taas, binti: p.binti, look: { edad: p.look?.edad } });
 // face() for p standing at wp (their feet, a Vector3 it changes and returns), wherever the root is now
 function faceAt(p, wp, from, upo, { higa, ulo, lean: yuko, papunta } = {}) {
-  const kid = p.look?.edad === 'bata', T = p.taas, H0 = kid ? .804 : .836;
+  const T = p.taas, { gitna: H0, R } = datiUlo(p);
   const drawn = typeof p.pose?.higa === 'number' ? p.pose : null;
   const hh = clamp(+(higa ?? drawn?.higa ?? 0) || 0);
   const u = upo === true ? 1 : clamp(+upo || 0), u0 = hh > 0 && upo == null ? 1 : u;
@@ -67,7 +71,7 @@ function faceAt(p, wp, from, upo, { higa, ulo, lean: yuko, papunta } = {}) {
   if (!(hh > 0)) return wp.add(lean);
   // lying: the body turns back about the hips by higa x 90 deg, the head toward ulo, and rests on the surface (its
   // centre about one head radius over it, as tauhan.js lies the big head on its back); the leans fade
-  const a = (ulo ?? drawn?.ulo ?? Math.PI), e = hh * Math.PI / 2, R = (1.004 - H0) * T;
+  const a = (ulo ?? drawn?.ulo ?? Math.PI), e = hh * Math.PI / 2;
   const head = V(Math.sin(a) * L * Math.sin(e), hips + L * Math.cos(e) + R * Math.sin(e), Math.cos(a) * L * Math.sin(e));
   return wp.add(head.addScaledVector(lean.sub(V(0, h, 0)), 1 - hh));
 }
@@ -82,7 +86,7 @@ export const headOf = (it, from) => it.p ? face(it.p, from, it.upo, it) : v3(cal
 export function uloNgKard(P, upo = 0, bob = 0) {
   const g = P.card.geometry; if (!g.boundingBox) g.computeBoundingBox();
   const bb = g.boundingBox, T = P.taas;
-  const hl0 = P.uloCy != null ? bb.max.y - P.uloCy * (bb.max.y - bb.min.y) : (P.look?.edad === 'bata' ? .804 : .836) * T;
+  const hl0 = P.uloCy != null ? bb.max.y - P.uloCy * (bb.max.y - bb.min.y) : datiUlo(P).taas;
   const Rl = Math.min(.3, Math.max(.12, 1.004 - hl0 / T)) * T;
   const ulo = P.gitnaUlo ? P.gitnaUlo.clone() : V(0, hl0 - (.2 * upo + bob) * T, 0);
   return { ulo, Rl, gitna: P.card.localToWorld(ulo.clone()), gilid: P.card.localToWorld(ulo.clone().add(V(Rl, 0, 0))) };
@@ -101,8 +105,7 @@ function scaleOf(list, size) {
   let s = 0;
   for (const it of list) {
     if (!it.p) { s = Math.max(s, 1); continue; }
-    const kid = it.p.look?.edad === 'bata';
-    s = Math.max(s, BYHEAD[size] ? (kid ? .2 : .168) * it.p.taas / (.168 * 1.6) : it.p.taas / 1.6);
+    s = Math.max(s, BYHEAD[size] ? datiUlo(it.p).R / (ULO_HR.dati[0] * 1.6) : it.p.taas / 1.6);
   }
   return s || 1;
 }

@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { OVERLAY } from './ink.js';
 import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo,
-  HIGA_LALIM, HIGA_IKLI, kamaHalo, kamaAnino, harapPaaLalim } from './lakad.js';
+  HIGA_LALIM, HIGA_IKLI, kamaHalo, kamaAnino, harapPaaLalim, ULO_HR } from './lakad.js';
 
 const INK = '#2a2130';
 const FACE = '#f8f5ef';            // the 'bilog' face and hands, whatever the skin
@@ -205,7 +205,7 @@ export function tao(look = {}) {
     ['mahaba', 'bob', 'pigtails', 'curlers', 'nakapusod', 'tirintas'].includes(L.buhok));
   // proportions: a big cartoon head, bigger still on a child (bilog: about 2.8 heads tall, a child 2.4; kinang: about
   // 2.5, a child 2.2, the shoulders lower so the head sits on them)
-  const HR = KIN ? (kid ? .228 : .2) : BIL ? (kid ? .212 : .178) : (kid ? .2 : .168), HY = -(1 - HR) - .004;
+  const HR = ULO_HR[KIN ? 'kinang' : BIL ? 'bilog' : 'dati'][kid ? 1 : 0], HY = -(1 - HR) - .004;
   const SY = KIN ? (kid ? -.555 : -.615) : kid ? -.6 : -.655, HIP = kid ? -.33 : -.355;
   const UA = kid ? .13 : .155, LA = kid ? .12 : .142, TH = kid ? .16 : .18, SH = kid ? .155 : .17;
   const ARMW = (BIL ? (kid ? .034 : .03) : (kid ? .068 : .062)) * Math.sqrt(wide), LEGW = (BIL ? (kid ? .04 : .036) : (kid ? .08 : .074)) * Math.sqrt(wide);
@@ -1957,6 +1957,7 @@ export function tao(look = {}) {
   // lying (kilos.js humiga: the head on the pillow, its top clear of the bed's head rail): the head's centre from the
   // hips along the body and its radius with the hair, in metres
   P.uloLayo = (HIP - HY) * L.taas;
+  P.uloTaas = -HY * L.taas;   // standing: the head's centre's height (lakad.js uloNg)
   P.uloR = RH * L.taas;
   P.set({});
   return P;
