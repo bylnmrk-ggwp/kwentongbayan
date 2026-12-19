@@ -25,7 +25,7 @@ const NOTES_PLACEHOLDER: Record<Uri | '', string> = {
   '': 'Para sa mga bata, mas nakakatakot, banggitin ang Bicol…',
   'araw-araw': 'Hal. sa palengke, si Lola at ang apo niya, may kurot sa dulo…',
   misteryo: 'Hal. ang tanong na masasagot lang sa huling linya…',
-  drama: 'Hal. mag-asawa, isang sakripisyong hindi napansin, tahimik na dulo…',
+  drama: 'Hal. mag-asawa, isang sakripisyong hindi napansin, tahimik na dulo; kanta: pamagat at mang-aawit, hindi link…',
   nakakatakot: 'Hal. lumang bahay sa probinsya, gabi, walang kuryente…',
   paliwanag: 'Hal. ang tanong na sasagutin: bakit maalat ang dagat?',
 };

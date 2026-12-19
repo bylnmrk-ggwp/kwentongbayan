@@ -266,16 +266,17 @@ class QuickPauses(unittest.TestCase):
 
 
 class DramaPauses(unittest.TestCase):
-    """--hinto drama: the rests of the sad first-person story reel the owner sent on 2026-12-19."""
+    """--hinto drama: the rests of the letter-style radio drama the owner chose on 2026-12-19 (median 0.9 s between
+    sentences, 90th percentile 1.34 s)."""
 
     def both(self, prev, nxt, i, nv=False):
         return vt.pause_before(prev, nxt, i, nv, hinto='drama'), vt.line_rest(prev, nxt, i, hinto='drama')
 
-    def test_sentences_rest_about_half_a_second_a_little_unevenly(self):
+    def test_sentences_rest_about_nine_tenths_of_a_second_a_little_unevenly(self):
         seen = set()
         for i in range(1, 60):
             for p in self.both('Rider ako.', 'Siya, bagong pasok sa opisina.', i):
-                self.assertTrue(.46 <= p <= .54, (i, p))
+                self.assertTrue(.86 <= p <= .94, (i, p))
                 seen.add(p)
         self.assertGreater(len(seen), 3)
 
@@ -283,22 +284,24 @@ class DramaPauses(unittest.TestCase):
         for i in range(1, 30):
             plain = vt.pause_before('Rider ako.', 'Siya, bagong pasok.', i, False, hinto='drama')
             self.assertGreater(vt.pause_before('Boyfriend mo?', 'Siya, bagong pasok.', i, False, hinto='drama'), plain)
-            self.assertGreaterEqual(vt.pause_before('Rider ako.', 'Siya, bagong pasok.', i, True, hinto='drama'), .6)
-            self.assertGreaterEqual(vt.pause_before('Rider ako.', 'Pero sa kanto lang.', i, False, hinto='drama'), .6)
+            self.assertGreaterEqual(vt.pause_before('Rider ako.', 'Siya, bagong pasok.', i, True, hinto='drama'), .96)
+            for p in self.both('Rider ako.', 'Pero sa kanto lang.', i):
+                self.assertGreaterEqual(p, .96, (i, p))
 
-    def test_a_time_jump_rests_about_a_second(self):
+    def test_a_time_jump_rests_about_a_second_and_a_third(self):
         for nxt in ('Kinaumagahan, hinatid ko ulit siya.', "Nung gabing 'yon, nag-text siya.",
-                    'Isang hapon, may pumasok na booking.', 'Makalipas ang isang linggo, umuwi siya.'):
+                    'Isang hapon, may pumasok na booking.', 'Makalipas ang isang linggo, umuwi siya.',
+                    'Makalipas ang isang taon, umuwi siya.'):
             for i in range(1, 30):
                 for p in self.both('Proud ako sa iyo.', nxt, i):
-                    self.assertTrue(.9 <= p <= 1.0, (nxt, i, p))
-        self.assertLess(vt.pause_before('Rider ako.', 'Isa pa.', 3, False, hinto='drama'), .6, 'not every "isa"')
+                    self.assertTrue(1.26 <= p <= 1.34, (nxt, i, p))
+        self.assertLess(vt.pause_before('Rider ako.', 'Isa pa.', 3, False, hinto='drama'), .96, 'not every "isa"')
 
     def test_a_trailing_ellipsis_holds_the_beat_before_the_quiet_ending(self):
         for end in ('Doon niya ako nakilala…', 'Doon niya ako nakilala...'):
             for i in range(1, 30):
                 for p in self.both(end, 'Ang hina.', i):
-                    self.assertTrue(1.35 <= p <= 1.45, (end, i, p))
+                    self.assertTrue(1.56 <= p <= 1.64, (end, i, p))
 
     def test_between_takes_the_edges_quiet_counts_and_the_other_styles_are_unchanged(self):
         self.assertEqual(vt.gap_padding(.5, .2, .1, 'drama'), .2)

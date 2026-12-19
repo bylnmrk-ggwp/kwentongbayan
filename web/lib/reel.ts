@@ -34,7 +34,7 @@ export type Reel = {
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
   folder: string | null;                               // the folder the owner put it in, or none
-  music: boolean;                                      // background music under the voice: only a new Drama has it (newReel)
+  music: boolean;                                      // background music under the voice: no new reel has it (newReel)
   own_script: boolean;                                 // the owner wrote the script (the form's Script box), not Claude
   uri: Uri | null;                                     // the story's kind picked on the form; reels from before have none
 };
@@ -141,18 +141,18 @@ export const durationText = (minutes: number) => {
 };
 
 // Every new reel is made with no background music, only the voice and its sound effects: the owner chose that for all
-// reels (2026-12-16), and adds a song from Facebook's music library when posting if they want one. The one exception
-// is a Drama (Uri): the owner asked on 2026-12-19 for the story reels they sent, told over music, so a Drama comes with
-// the channel's own (worker/lib/reel.mjs musicLine). Each insert into reels goes through here, so none can forget it;
-// the column stays, so reels made before keep what they had.
+// reels (2026-12-16), and adds a song when posting if they want one. A Drama had the channel's own music for one day
+// (2026-12-19); since the same day it has none either: a real song can't go inside the video (copyright), so the owner
+// adds it in the Facebook or TikTok app, where it is licensed, and the post kit names it (worker songLine). Each insert
+// into reels goes through here, so none can forget it; the column stays, so reels made before keep what they had.
 export const newReel = <T extends object>(fields: T): T & { music: boolean } =>
-  ({ ...fields, music: (fields as { uri?: Uri | null }).uri === 'drama' });
+  ({ ...fields, music: false });
 
 // The story's kind (Uri), picked on the form and sent to the PC with the reel (worker/lib/reel.mjs writes the script and
 // picks the narrator's pace from it). The hint is the helper line under "Gusto mo". A reel from before has none.
 export const URI: { value: Uri; label: string; hint: string }[] = [
   { value: 'araw-araw', label: 'Araw-araw', hint: 'Kwentong madalas mangyari sa atin: tawa muna, tapos damdamin o isang twist.' },
-  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako” na may tumatagos na dulo; mabagal ang basa, may sariling musika sa ilalim.' },
+  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa. Ikaw ang maglalagay ng kanta sa app pagpo-post; sa notes, isulat ang pamagat at mang-aawit, hindi link.' },
   { value: 'misteryo', label: 'Misteryo', hint: 'May tanong na hindi masasagot hanggang sa dulo.' },
   { value: 'nakakatakot', label: 'Nakakatakot', hint: 'Takot na paunti-unting lumalakas; mabagal ang basa.' },
   { value: 'paliwanag', label: 'Paliwanag (totoo)', hint: 'Totoong paliwanag kung bakit o paano: mga totoong datos lang, may pinagmulan.' },
@@ -169,7 +169,7 @@ export type Kind = (typeof KINDS)[number]['value'];
 export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value === value)?.value ?? null;
 
 // The row a new reel is inserted as (app/actions.ts queueReel), checked before: in line for the PC, with no background
-// music unless it is a Drama (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's
+// music, a Drama too (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's
 // own script (lib/script.ts parseOwnScript) its lines go in already, marked as the owner's, and its length comes from
 // the script (scriptLength, at a Drama's slower pace for a Drama), not from the Haba picker: the PC makes the video
 // from those lines without writing a new script.
@@ -306,10 +306,11 @@ export const wordCount = words;
 // longer than this, and the length rounds up to the next half minute.
 export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 3.3, english: 2.6 };
 export const PAUSE_SECONDS = 0.3;
-// A Tagalog Drama (Uri) is read slower, with longer rests (voicebox_tts.py --hinto drama at speed 0.95): a 96-word,
-// 15-line test spoke 2.7 words a second within its lines and rested 0.75 s between them (46 to 47.5 s in all), and
-// those rests count here too. An English Drama keeps the English voice's pace.
-const DRAMA_READ = { wps: 2.7, pause: 0.75 };
+// A Tagalog Drama (Uri) is read slower, with longer rests (voicebox_tts.py --hinto drama at speed 0.95): the 2026-12-19
+// sample at the new rests spoke 2.76 words a second within its lines and rested 0.9 s between sentences (about 1.3 s
+// on a time jump), 0.95 s a line on average, and those rests count here too. An English Drama keeps the English
+// voice's pace.
+const DRAMA_READ = { wps: 2.75, pause: 0.95 };
 const isDramaRead = (language: Language, uri?: Uri | null) => language === 'tagalog' && uri === 'drama';
 const dramaSeconds = (lines: string[]) => Math.round(words(lines) / DRAMA_READ.wps + DRAMA_READ.pause * Math.max(0, lines.length - 1));
 // About how many seconds the lines take to read aloud: the form's "Mga N segundo".

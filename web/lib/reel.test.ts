@@ -19,19 +19,25 @@ test('estimateSeconds reads at 2.75 words a second in English and 3.3 in Tagalog
 });
 
 test('a Tagalog Drama is read slower, with longer rests: the form, the approval screen and the length all say so', () => {
-  // the test take: 96 words in 15 lines ran 46 to 47.5 s
-  const take = Array.from({ length: 15 }, (_, i) => Array.from({ length: i < 6 ? 7 : 6 }, (_, j) => `w${i}${j}`).join(' '));
-  assert.equal(wordCount(take), 96);
-  assert.equal(readSeconds(take, 'tagalog', 'drama'), 46);
-  assert.equal(estimateSeconds(take, 'tagalog', 'drama'), 46);
-  assert.equal(estimateSlowSeconds(take, 'tagalog', 'drama'), 46);
+  // a take shaped like the 2026-12-19 sample: 11 lines of 9 words and 1 of 8 (107 words, 12 lines) ran 48.9 s
+  const take = Array.from({ length: 12 }, (_, i) => Array.from({ length: i < 11 ? 9 : 8 }, (_, j) => `w${i}${j}`).join(' '));
+  assert.equal(wordCount(take), 107);
+  assert.equal(readSeconds(take, 'tagalog', 'drama'), 49);
+  assert.equal(estimateSeconds(take, 'tagalog', 'drama'), 49);
+  assert.equal(estimateSlowSeconds(take, 'tagalog', 'drama'), 49);
+  // the older test take: 96 words in 15 lines
+  const old = Array.from({ length: 15 }, (_, i) => Array.from({ length: i < 6 ? 7 : 6 }, (_, j) => `w${i}${j}`).join(' '));
+  assert.equal(wordCount(old), 96);
+  assert.equal(readSeconds(old, 'tagalog', 'drama'), 48);
+  assert.equal(estimateSeconds(old, 'tagalog', 'drama'), 48);
+  assert.equal(estimateSlowSeconds(old, 'tagalog', 'drama'), 48);
   assert.equal(readSeconds(take, 'tagalog', 'araw-araw'), readSeconds(take, 'tagalog'), 'any other Uri as before');
   assert.equal(estimateSeconds(take, 'english', 'drama'), estimateSeconds(take, 'english'), 'English keeps its own pace');
   assert.equal(scriptLength(take, 'tagalog'), '60s');
   assert.equal(scriptLength(take, 'tagalog', 'drama'), '60s');
   const long = Array.from({ length: 40 }, (_, i) => Array.from({ length: 10 }, (_, j) => `w${i}${j}`).join(' '));
   assert.equal(scriptLength(long, 'tagalog'), '150s');
-  assert.equal(scriptLength(long, 'tagalog', 'drama'), '180s', '400 words: 148 s of words and 29 s of rests, 177 s');
+  assert.equal(scriptLength(long, 'tagalog', 'drama'), '210s', '400 words: 145 s of words and 37 s of rests, 182.5 s');
   // a short Drama draft (the worker asks for 65 to 80 words) is not marked too short or too long for 30 to 45 s
   const short = Array.from({ length: 16 }, (_, i) => Array.from({ length: 5 }, (_, j) => `w${i}${j}`).join(' '));
   assert.ok(estimateSlowSeconds(short, 'tagalog', 'drama') >= 28 && estimateSeconds(short, 'tagalog', 'drama') <= 45);
@@ -238,12 +244,12 @@ test("a character's voice tag is not a spoken word", () => {
   assert.equal(wordCount(['Sabi niya [raw] totoo.']), 4, 'only a tag at the start of a line is a voice tag');
 });
 
-test('every new reel is made with no background music, but a Drama comes with it', () => {
+test('every new reel is made with no background music, a Drama too', () => {
   assert.deepEqual(newReel({ topic: 'Alamat ng Pinya', length: 'short' }), { topic: 'Alamat ng Pinya', length: 'short', music: false });
   assert.equal(newReel({ topic: 'T', music: true }).music, false, 'even a copy of a reel that had music');
   for (const uri of ['araw-araw', 'misteryo', 'nakakatakot', 'paliwanag', null] as const) assert.equal(newReel({ topic: 'T', uri }).music, false, String(uri));
-  assert.equal(newReel({ topic: 'T', uri: 'drama' }).music, true);
-  assert.equal(newReel({ topic: 'T', uri: 'drama', music: false }).music, true, 'a Drama always has it');
+  assert.equal(newReel({ topic: 'T', uri: 'drama' }).music, false);
+  assert.equal(newReel({ topic: 'T', uri: 'drama', music: true }).music, false, 'the song is added in the app, not in the video');
 });
 
 test('every insert into reels on the website goes through newReel, so none is made with music', () => {
@@ -541,7 +547,11 @@ test("pipeline: an owner's own script is theirs from the start (row 1, Ikaw), an
 test('URI are the five kinds of story, and parseUri accepts only those', () => {
   assert.deepEqual(URI.map(u => u.value), ['araw-araw', 'drama', 'misteryo', 'nakakatakot', 'paliwanag']);
   assert.deepEqual(URI.map(u => u.label), ['Araw-araw', 'Drama', 'Misteryo', 'Nakakatakot', 'Paliwanag (totoo)']);
-  assert.match(URI.find(u => u.value === 'drama')!.hint, /musika/, 'the form says a Drama comes with music');
+  const dramaHint = URI.find(u => u.value === 'drama')!.hint;
+  assert.match(dramaHint, /liham/);
+  assert.match(dramaHint, /kanta sa app/, 'the form says the owner adds the song in the app');
+  assert.match(dramaHint, /pamagat at mang-aawit, hindi link/, 'a song link in the notes would start the video-retelling feature');
+  assert.doesNotMatch(dramaHint, /sariling musika/);
   assert.ok(URI.every(u => u.hint.length > 0));
   for (const u of URI) assert.equal(parseUri(u.value), u.value);
   for (const bad of ['', 'Misteryo', 'horror', 'araw araw']) assert.equal(parseUri(bad), null);
@@ -551,7 +561,7 @@ test('a queued reel carries its Uri, and one without a Uri has no uri field (as 
   assert.equal(queuedReel({ ...NEW, length: 'short', uri: 'misteryo' }).uri, 'misteryo');
   assert.equal(queuedReel({ ...NEW, length: 'short', uri: 'misteryo' }).music, false);
   assert.deepEqual(queuedReel({ ...NEW, length: '90s', uri: 'drama' }), { id: 'r1', topic: 'Alamat ng Pinya', engine: 'auto', language: 'tagalog',
-    voice: '', notes: 'Para sa bata', length: '90s', status: 'queued', uri: 'drama', music: true });
+    voice: '', notes: 'Para sa bata', length: '90s', status: 'queued', uri: 'drama', music: false });
   assert.equal('uri' in queuedReel({ ...NEW, length: 'short', uri: null }), false);
   assert.equal('uri' in queuedReel({ ...NEW, length: 'short' }), false);
 });
