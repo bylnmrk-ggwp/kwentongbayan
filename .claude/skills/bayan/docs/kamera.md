@@ -167,7 +167,7 @@ update(t) {
 
 ## Camera grammar (owner's reels, measured 2026-12-16)
 
-- A new view every 1–3.5 s (the template: 11 shots in 20.4 s). Something moves in about 90% of frames: every shot
+- A new view every 1–3.5 s (the template: 14 shots in 25 s). Something moves in about 90% of frames: every shot
   moves from its first frame and held shots keep a slow push-in. Change the size or the angle at every cut (MS → ECU →
   high WS …); never two straight-on eye-level shots in a row.
 - Hook (0–2 s): an aerial drifting and turning over the place, or a close-up already pushing in. Don't show the
@@ -176,6 +176,11 @@ update(t) {
 - Watching, doubters, gossip: overShoulder, a rack focus through a foreground (a grill, a bush, a crate), an ECU of the
   eyes, a slow orbit round the whisperers, a low angle on a crowd, a high angle on someone alone.
 - Explanation: a slow pushIn on the speaker (.2–.3 over the shot), cutaways at 1.5–3 s, alternate sizes.
+- Walks: `lakadSa` with `lakadKuha` (`## Walking`). `salubong` or `pahilis` for arriving, `sunod` for leaving or going
+  into a place, `paa` for tension. A side walk (`gilid`) is only one shot among others: never two in a row, and never the
+  only walk angle in a reel. One walk can be cut several ways if it runs in the reel's time (the template's shots 9–11:
+  `pahilis` → `salubong` at mcu → `sunod`, 1.1–2.3 s each). Keep parked vehicles off the camera's path, or move them, and
+  check the stills: the guard keeps only |z| < 4.
 - Reveal: reveal() from behind something, a fast pullOut (D .6–1.2), whipIn landing on the word, a shock on the hit.
   A white flash (flashOut .1 s + flashIn .28 s) for a time jump; a whip (.2 s each side) between places.
 - Ending / cover: a close-up pushing in with a small dutch (.06–.1), the mark (?, !) in frame, the face above the
