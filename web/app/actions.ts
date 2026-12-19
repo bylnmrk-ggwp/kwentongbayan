@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/server';
 import { LINK_EXPIRED, authErrorLine, cameFromEmailLink, passwordProblem } from '@/lib/auth';
 import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
 import { parseOwnScript, scriptTopic } from '@/lib/script';
+import { parseKanta } from '@/lib/kanta';
 import { parseIcon, parseKulay } from '@/lib/folderStyle';
 import { reelFiles } from '@/lib/pieces';
 
@@ -115,8 +116,9 @@ export async function signOutForNewLink() {
 // Haba picker is not sent.
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
   const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
-    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), uri = text(form, 'uri'), script = String(form.get('script') ?? '');
-  const values = { topic, engine, language, voice, notes, length, kind, uri, script };
+    notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), uri = text(form, 'uri'), script = String(form.get('script') ?? ''),
+    kanta = text(form, 'kanta');
+  const values = { topic, engine, language, voice, notes, length, kind, uri, script, kanta };
   let lines: string[] | undefined;
   if (script.trim()) {
     try {
@@ -136,14 +138,16 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
     : voice.length > 100 ? tooLong('The voice name', 100)
     : null;
   if (problem) return { error: problem, values };
+  const song = story === 'drama' ? parseKanta(kanta) : { kanta: null };
+  if ('error' in song) return { error: song.error, values };
   const supabase = await createClient();
   const { id, error } = await queueReel(supabase, { topic: topic || scriptTopic(lines!), engine: engine as Engine, language: lang!,
-    voice, notes, length: len ?? undefined, kind: how!, uri: story, script: lines });
+    voice, notes, length: len ?? undefined, kind: how!, uri: story, script: lines, kanta: song.kanta });
   if (error) return { error, values };
   redirect(`/reels/${id}`);
 }
 
-// Puts a new reel in line for the PC (lib/reel.ts queuedReel: no background music unless it is a Drama, and an owner's
+// Puts a new reel in line for the PC (lib/reel.ts queuedReel: no background music but a songless Drama's, and an owner's
 // script marked as theirs). Episode 1 of a story told in episodes is named by its own id, so that id is made here.
 async function queueReel(supabase: Awaited<ReturnType<typeof createClient>>, r: Omit<QueueReel, 'id'>) {
   const id = crypto.randomUUID();
@@ -184,25 +188,28 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
 }
 
 // The next episode of a story told in episodes, made with the same style, language and voice, and like every new reel
-// with no background music unless it is a Drama (newReel), whatever the episode before had. Its length is picked
-// again (30-45 s unless the owner picks longer: on the page, minute-long episodes lost most viewers). The worker
+// with no background music unless it is a Drama with no song (newReel), whatever the episode before had. Its length is
+// picked again (30-45 s unless the owner picks longer: on the page, minute-long episodes lost most viewers). The worker
 // writes its script from the scripts the owner approved for the episodes before it. Each number exists once per story
-// (a unique index), so a double tap makes one episode.
-export async function nextEpisode(id: string, notes: string, length: string): Promise<FormState> {
+// (a unique index), so a double tap makes one episode. A Drama's next episode gets the song picked for it (kanta), if any.
+export async function nextEpisode(id: string, notes: string, length: string, kanta = ''): Promise<FormState> {
   const note = String(notes ?? '').trim();
   const len = parseLength(String(length ?? ''));
   if (!len) return { error: LENGTH_PROBLEM };
   const supabase = await createClient();
   const { data: reel, error: readError } = await supabase.from('reels')
-    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder,uri').eq('id', id).maybeSingle();
+    .select('topic,title,engine,language,voice,length,series,episode,script,status,folder,kanta,uri').eq('id', id).maybeSingle();
   if (readError) return { error: readError.message };
   if (!reel) return { error: 'This reel no longer exists.' };
   if (!canContinue(reel)) return { error: 'Approve this episode\'s script first.' };
+  const song = reel.uri === 'drama' ? parseKanta(String(kanta ?? '')) : { kanta: null };
+  if ('error' in song) return { error: song.error };
   const episode = reel.episode + 1;
   const { data, error } = await supabase.from('reels').insert(newReel({
     topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
     voice: reel.voice, length: len, notes: note, series: reel.series, episode, folder: reel.folder,
     ...(reel.uri ? { uri: reel.uri } : {}),
+    ...(song.kanta ? { kanta: song.kanta } : {}),
   })).select('id').single();
   if (error) return { error: error.code === '23505' ? `Episode ${episode} is already made. Open it from the episode list.` : error.message };
   redirect(`/reels/${data.id}`);

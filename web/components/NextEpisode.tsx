@@ -1,20 +1,23 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { nextEpisode } from '@/app/actions';
-import type { Length } from '@/lib/reel';
+import type { Length, Uri } from '@/lib/reel';
 import { LengthField } from '@/components/LengthField';
+import { KantaField } from '@/components/KantaField';
 
 // Starts the next episode of a story told in episodes, with optional notes on where the story should go. Its length
 // starts at 30-45 s whatever the last one ran: on the page, minute-long episodes lost most viewers.
-export function NextEpisode({ id, episode }: { id: string; episode: number }) {
+// A Drama keeps the last episode's song in the Kanta box unless the owner changes it.
+export function NextEpisode({ id, episode, uri, kanta }: { id: string; episode: number; uri: Uri | null; kanta: string | null }) {
   const [notes, setNotes] = useState('');
+  const [song, setSong] = useState(kanta ?? '');
   const [length, setLength] = useState<Length | ''>('short');
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const next = episode + 1;
   const run = () => start(async () => {
     setError('');
-    const r = await nextEpisode(id, notes, length);
+    const r = await nextEpisode(id, notes, length, uri === 'drama' ? song : '');
     if (r?.error) setError(r.error);
   });
   return (
@@ -29,6 +32,7 @@ export function NextEpisode({ id, episode }: { id: string; episode: number }) {
         <textarea id="next-notes" value={notes} onChange={e => setNotes(e.target.value)} rows={3} className="field field-sizing-content max-h-[60vh]"
           placeholder="Hal. mabubunyag na ang lihim; o “huling episode na ito”" />
       </div>
+      {uri === 'drama' && <KantaField id="next-kanta" defaultValue={kanta ?? ''} onChange={setSong} />}
       <LengthField id="next-length" label={`Haba ng Episode ${next}`} onChange={setLength}
         hint={<>Sa page mo, mas pinapanood hanggang dulo ang 30–45 segundo kaysa sa 1 minuto, kahit episode.</>} />
       <button type="button" onClick={run} disabled={pending} className="btn-gold w-full sm:w-auto">
