@@ -2,7 +2,7 @@
 licensed: what it makes is the channel's own). Install it once with install-musika.ps1, then run it with its own
 Python ("$MPY", see SKILL.md):
 
-    "$MPY" musika.py <mood> <seconds> <out.wav> [--seed 1]
+    "$MPY" musika.py <mood> <seconds> <out.wav> [--seed 1] [--style "..." --bpm N --key "A minor"]
 
 It writes an instrumental piece <seconds> long (10 to 600), with no singing, for music.py to lay under the voice:
 
@@ -17,8 +17,12 @@ Moods (the same names as music.py):
   pamilya    a family's sad story: piano and strings, warm and aching, a soft cello, light drums
   pag-asa    a story that ends in hope: piano, guitar and strings building warm and bright
   kaba       fear or suspense: dark low strings, a slow pulse, sparse piano
+
+With a song the owner picked on the website, --style (its genre, instruments and mood, in English), --bpm (its tempo)
+and --key (its key) make the channel's own music in that song's feel instead of the mood's: never the song itself,
+its title, singer, lyrics or melody. It always stays instrumental.
 """
-import argparse, os, shutil, sys, tempfile
+import argparse, os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'KwentongBayan', 'musika', 'ACE-Step-1.5')
@@ -34,8 +38,26 @@ MOODS = {
 }
 
 
-def make(mood, seconds, out, seed=1):
-    caption, bpm, key = MOODS[mood]
+STYLE_MAX = 200
+KEY = re.compile(r'^[A-G](#|b)? (major|minor)$')
+
+
+def settings(mood, style=None, bpm=None, key=None):
+    """The caption, tempo and key to make: the mood's own, or a picked song's feel (--style, --bpm, --key), instrumental."""
+    caption, own_bpm, own_key = MOODS[mood]
+    style = ' '.join((style or '').split())
+    if len(style) > STYLE_MAX:
+        raise ValueError(f'style is longer than {STYLE_MAX} letters')
+    if bpm is not None and not 50 <= bpm <= 160:
+        raise ValueError('bpm must be 50 to 160')
+    if key is not None and not KEY.match(key):
+        raise ValueError('key must be like "A minor", "F# major" or "Bb minor"')
+    if style:
+        caption = f'{style}, instrumental, no vocals'
+    return caption, own_bpm if bpm is None else bpm, own_key if key is None else key
+
+
+def make(seconds, out, caption, bpm, key, seed=1):
     sys.path.insert(0, HOME)
     from acestep.handler import AceStepHandler
     from acestep.inference import GenerationParams, GenerationConfig, generate_music
@@ -67,15 +89,23 @@ def main():
     ap.add_argument('seconds', type=float, help='how long, 10 to 600')
     ap.add_argument('out', help='the .wav to write')
     ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--style', help="a picked song's genre, instruments and mood, in English (never its title or singer)")
+    ap.add_argument('--bpm', type=int, help="that song's tempo, 50 to 160")
+    ap.add_argument('--key', help='that song\'s key, like "A minor"')
     a = ap.parse_args()
     if not 10 <= a.seconds <= 600:
         sys.exit('seconds must be 10 to 600')
+    try:
+        caption, bpm, key = settings(a.mood, a.style, a.bpm, a.key)
+    except ValueError as e:
+        sys.exit(str(e))
     if not os.path.isdir(os.path.join(HOME, 'checkpoints', 'acestep-v15-turbo')):
         sys.exit(f'the music maker is not installed: run {os.path.join(HERE, "install-musika.ps1")}')
     out = os.path.abspath(a.out)
     os.chdir(HOME)       # ACE-Step looks for its models and settings from where it runs
-    make(a.mood, a.seconds, out, a.seed)
-    print(f'wrote {a.out}: {a.seconds:.0f} s of {a.mood} music')
+    make(a.seconds, out, caption, bpm, key, a.seed)
+    what = "music in the picked song's feel" if caption != MOODS[a.mood][0] else f'{a.mood} music'
+    print(f'wrote {a.out}: {a.seconds:.0f} s of {what}')
 
 
 if __name__ == '__main__':

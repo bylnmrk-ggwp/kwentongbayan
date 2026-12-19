@@ -102,8 +102,10 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         {reel.kanta && (
           <p className="flex flex-wrap items-center gap-2 text-sm text-cream/70">
             <Music aria-hidden="true" className="icon" />
-            <span>Kanta (idagdag sa app pagpo-post): <span className="text-cream wrap-anywhere">{reel.kanta}</span></span>
-            <CopyButton text={reel.kanta} />
+            {/* With music on, the video's music is made in the song's feel; a Drama from before, without music, has the
+                song added in the app. */}
+            <span>{reel.music ? 'Musika sa video, kahawig ng' : 'Kanta (idagdag sa app pagpo-post)'}: <span className="text-cream wrap-anywhere">{reel.kanta}</span></span>
+            {!reel.music && <CopyButton text={reel.kanta} />}
           </p>
         )}
         {inFolder && <Link href={`/?folder=${inFolder.id}`} className="inline-flex max-w-full items-center gap-1.5 text-sm text-cream/60 hover:text-gold touch:min-h-11"><FolderGlyph folder={folderList.find(f => f.id === inFolder.id)} /><span className="min-w-0 truncate">{inFolder.label}</span></Link>}

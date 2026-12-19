@@ -1,6 +1,5 @@
-// The song a Drama's owner picks (the Kanta field). It is only a name: the post kit and the reel page tell the owner which
-// song to add in the Facebook or TikTok app, and nothing of the song is ever put in the video (a Drama with a song has no
-// music of its own under it; one without has the channel's own, lib/reel.ts newReel).
+// The song a Drama's owner picks (the Kanta field). It is only a name: the PC makes the Drama's own music in that song's
+// feel (worker feelLine), and nothing of the song itself is ever put in the video (copyright).
 
 export const KANTA_MAX = 150;
 export const DEFAULT_KANTA = 'Ako Ang Bagyo — SHEAN';
