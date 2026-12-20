@@ -3,7 +3,8 @@
 // worker's chores, every 20 s) takes it: it asks ElevenLabs whether the key works, writes it into worker/.env as
 // ELEVENLABS_API_KEY and into the worker's own environment (so every render after it has the key, without a restart),
 // and takes it out of the database. "Alisin" sends an empty key, which takes it out of worker/.env. The plan and the
-// characters used this month go to worker_status.elevenlabs for the Settings card, checked again every hour.
+// characters used this month go to worker_status.elevenlabs for the Settings card, checked again every hour. A key
+// written into worker/.env by hand (or taken out there) is used from the next pass too, without a restart.
 // With the key set, voicebox_tts.py reads a Tagalog reel's character lines ([lola], [ginoo], …) with ElevenLabs voices
 // it designs once per character (voice/elevenlabs.json), and the PC's own voices whenever ElevenLabs can't.
 // A key is never logged or shown again.
@@ -37,6 +38,13 @@ export async function checkKey(key, { get = fetch, base = API } = {}) {
 }
 
 const readEnv = file => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+// The key worker/.env holds now: a key, '' when its line is there but empty or not a key, undefined without a line.
+const keyInFile = file => {
+  const m = readEnv(file).match(new RegExp(`^${KEY}=(.*)$`, 'm'));
+  if (!m) return undefined;
+  const v = m[1].trim().replace(/^(['"])(.*)\1$/, '$2');
+  return KEY_FORMAT.test(v) ? v : '';
+};
 const off = { on: false, tier: null, used: null, limit: null, error: null };
 
 // One pass (cleanup.mjs runChores): a key from the website first, else the hourly check of the key in use.
@@ -78,6 +86,14 @@ export async function runEleven(deps, now = Date.now()) {
     deps.elevenAt = now;
     log?.(`elevenlabs: a new key is in use${r.tier ? ` (plan ${r.tier})` : ''}; the characters read with ElevenLabs`);
     return;
+  }
+  // worker/.env changed by hand since the worker started: its key is used (or none) and checked at once.
+  const inFile = keyInFile(envFile);
+  if (inFile !== undefined && inFile !== (env[KEY] ?? '')) {
+    if (inFile) env[KEY] = inFile;
+    else delete env[KEY];
+    deps.elevenAt = null;
+    log?.(inFile ? 'elevenlabs: worker/.env has a new key; the characters read with ElevenLabs' : 'elevenlabs: worker/.env has no key now');
   }
   if (deps.elevenAt != null && now - deps.elevenAt < HOUR) return;
   deps.elevenAt = now;

@@ -121,3 +121,20 @@ test('the plan\'s numbers are checked again every hour; with no key the card say
   assert.deepEqual(off.checked, []);
   assert.deepEqual(off.deps.store.published, [{ on: false, tier: null, used: null, limit: null, error: null, checked_at: at(NOW) }]);
 });
+
+test('a key written into worker/.env by hand is used without a restart, and one taken out there stops', async () => {
+  const { deps, checked } = setup([], { envText: `OWNER_ID=me\n${KEY}=${GOOD}\n` });
+  await runEleven(deps, NOW);
+  assert.equal(deps.env[KEY], GOOD, 'the running worker has it, so the next render does');
+  assert.deepEqual(checked, [GOOD], 'checked at once, not an hour later');
+  assert.equal(deps.store.published.at(-1).on, true);
+
+  writeFileSync(deps.envFile, `OWNER_ID=me\n${KEY}=\n`);
+  await runEleven(deps, NOW + 20_000);
+  assert.equal(deps.env[KEY], undefined);
+  assert.equal(deps.store.published.at(-1).on, false);
+
+  writeFileSync(deps.envFile, `OWNER_ID=me\n${KEY}=not a key\n`);
+  await runEleven(deps, NOW + 40_000);
+  assert.equal(deps.env[KEY], undefined, 'a line that is not a key is left alone');
+});
