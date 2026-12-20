@@ -484,6 +484,15 @@ const timeLine = minutes => (minutes > 0
   ? `\nTime: you have about ${minutes} minutes for the whole job, counted from now (note the clock with \`date\` when you start). After that the worker stops you and a retry starts again from an empty folder, so the reel must be finished inside it. The check-and-fix rounds (the engine's check before its render, and step 6's audit) stop when the next fix would leave fewer than about 15 minutes (a re-render takes about as long as the first render did): list what is still wrong under "Hindi naayos" in post.md and deliver the reel.`
   : '');
 
+// The frame the owner picked on the website (reels.ratio; web/lib/reel.ts RATIOS). Every engine makes 9:16 and the
+// worker turns the finished video into the picked frame (stages.mjs reframe, media.mjs frameFilter), so the render is
+// only told what the frame keeps: 16:9 the whole picture, 4:5 the skills' safe area. 9:16, or no choice, says nothing.
+const FRAME_LINES = {
+  '16:9': 'Frame: 16:9 (YouTube), as the owner picked on the website. Still make the reel 9:16 as always; after you finish, the worker puts the whole 9:16 picture in the middle of a 16:9 frame over a blur of itself, so nothing is cut. Change nothing for it.',
+  '4:5': 'Frame: 4:5 (Instagram or Facebook feed), as the owner picked on the website. Still make the reel 9:16 as always; after you finish, the worker keeps only the middle of it (y 220 to 1500 of 1920, a little more at the top and bottom), so keep faces, key props and the captions inside the safe area the skills already ask for, never at the very top or bottom.',
+};
+const frameLine = reel => (FRAME_LINES[reel.ratio] ? `\n${FRAME_LINES[reel.ratio]}` : '');
+
 export function renderPrompt(reel, dir, { minutes } = {}) {
   const voice = reel.voice?.trim() || languageOf(reel).voice;
   const approved = reel.own_script
@@ -494,7 +503,7 @@ export function renderPrompt(reel, dir, { minutes } = {}) {
 Engine: ${reel.engine}
 Voice: ${voice}
 ${languageLine(reel)} The captions show the script's words; the titles and caption are in the same language.
-Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${paceLine(reel)}${musicLine(reel)}${songLine(reel)}${uriPost(reel)}${timeLine(minutes)}
+Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${frameLine(reel)}${paceLine(reel)}${musicLine(reel)}${songLine(reel)}${uriPost(reel)}${timeLine(minutes)}
 Never download or use footage, sound or pictures from a linked video: the script already retells its story, the animation is drawn in code and the voice is the one above.
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
 

@@ -103,6 +103,55 @@ test("render stage: a look that can't be read gives the default thumbnail, never
   assert.match(lines.join('\n'), /thumbnail look: .*does not exist; the default look is used/);
 });
 
+test('render stage: a 9:16 reel, or one from before the choice, is uploaded as made, never reframed', async () => {
+  for (const ratio of [undefined, '9:16', 'odd']) {
+    root = mkdtempSync(join(tmpdir(), 'kb-worker-'));
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, ratio })]);
+    const media = fakeMedia();
+    await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media, root });
+    assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+    assert.equal(media.calls.filter(c => c[0] === 'reframe').length, 0, String(ratio));
+  }
+});
+
+test('render stage: a 16:9 or 4:5 reel is made 9:16, then the video and the thumbnail are put in the picked frame', async () => {
+  for (const ratio of ['16:9', '4:5']) {
+    root = mkdtempSync(join(tmpdir(), 'kb-worker-'));
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, ratio })]);
+    const media = fakeMedia();
+    await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media, root });
+    assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+    const dir = join(root, 'reels', 'alamat-ng-pinya-abcdef');
+    const video = join(dir, 'alamat-ng-pinya-abcdef.mp4'), tall = join(dir, 'alamat-ng-pinya-abcdef-9x16.mp4');
+    assert.equal(readFileSync(tall, 'utf8'), 'mp4', 'the 9:16 video Claude made is kept beside it');
+    assert.equal(readFileSync(video, 'utf8'), `mp4 ${ratio}`, `${ratio}: the finished video is in the picked frame`);
+    const [, from, to, r] = media.calls.find(c => c[0] === 'reframe' && c[1] === video);
+    assert.equal(r, ratio);
+    assert.ok(to !== video && to.startsWith(dir), 'reframed beside it first, so a half-made file never has the finished name');
+    assert.equal(existsSync(to), false, 'and renamed onto it once made');
+    assert.equal(media.calls.find(c => c[0] === 'compress')[1], video, 'the upload is made from the reframed video');
+    assert.equal(media.calls.find(c => c[0] === 'still')[1], tall, 'the cover is a frame of the 9:16 video, as the thumbnail expects');
+    const thumb = media.calls.find(c => c[0] === 'thumbnail');
+    const fit = media.calls.find(c => c[0] === 'reframe' && c[1] === thumb[3]);
+    assert.ok(fit, `${ratio}: the thumbnail is reframed too`);
+    assert.deepEqual([fit[2], fit[3]], [join(dir, 'thumbnail.jpg'), ratio]);
+    assert.equal(readFileSync(join(dir, 'thumbnail.jpg'), 'utf8'), `jpg ${ratio}`);
+    const up = store.uploads.find(u => u.objectPath === `${ID}/thumbnail.jpg`);
+    assert.equal(up.localFile, join(dir, 'thumbnail.jpg'), 'the reframed thumbnail goes up');
+    assert.equal(from, video);
+  }
+});
+
+test('render stage: a reframe that fails fails the reel with the reason', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, ratio: '16:9' })]);
+  const media = fakeMedia();
+  media.reframe = async () => { throw new Error('reframe: ffmpeg exited 1'); };
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media, root });
+  assert.equal(store.rows[0].status, 'failed');
+  assert.match(store.rows[0].error, /reframe: ffmpeg exited 1/);
+  assert.equal(store.uploads.length, 0);
+});
+
 test('render stage: a broken post kit fails the reel', async () => {
   const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
   await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender({ post: { ...POST, hashtags: [] } })), media: fakeMedia(), root });

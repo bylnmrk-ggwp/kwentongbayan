@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { compress, still, duration, thumbnail, measureThumbnail, lookArgs, WATERMARK, VIDEO_KBPS } from '../lib/media.mjs';
+import { compress, still, duration, thumbnail, measureThumbnail, lookArgs, reframe, frameFilter, FRAMES, FEED_TOP, WATERMARK, VIDEO_KBPS } from '../lib/media.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'kb-media-'));
 const src = join(dir, 'src.mp4');
@@ -53,6 +53,35 @@ test('compress marks the top of the video with the logo, see-through, and leaves
   assert.ok(logo(black).max > 60, `the logo shows at the top (brightest ${logo(black).max})`);
   assert.ok(region(black, 0, 960, 1080, 1920).max < 16, 'the rest of the frame is untouched');
   assert.ok(logo(white).min > 60 && logo(white).min < 230, `the logo is see-through on white (darkest ${logo(white).min})`);
+});
+
+test('compress sizes the logo to the frame: on a 16:9 video it sits on the 9:16 picture in the middle, as it would there', async () => {
+  const s = join(dir, 'wide-black.mp4'), out = join(dir, 'wide-black-up.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=1920x1080:r=30:d=1', '-f', 'lavfi',
+    '-i', 'anullsrc', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', s]);
+  await compress(s, out);
+  assert.equal(size(out), '1920,1080');
+  const g = execFileSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', out, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+    { maxBuffer: 1 << 23 });
+  const box = (x0, y0, x1, y1) => { let max = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) max = Math.max(max, g[y * 1920 + x]); return max; };
+  const k = 1080 / 1920, w = Math.round(WATERMARK.width * k), top = Math.round(WATERMARK.top * k), x0 = (1920 - w) / 2;
+  assert.ok(box(x0 + 8, top + 8, x0 + w - 8, top + w - 8) > 60, 'the logo, at 9/16 of its size');
+  assert.ok(box(0, top + w + 10, 1920, 1080) < 16, 'nothing under it: the full-size logo would reach lower');
+  assert.ok(box(0, 0, x0 - 10, 1080) < 16 && box(x0 + w + 10, 0, 1920, 1080) < 16, 'nor beside it');
+});
+
+test('compress keeps the full-size logo on a 4:5 video: it is the 9:16 picture at full width', async () => {
+  const s = join(dir, 'feed-black.mp4'), out = join(dir, 'feed-black-up.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=1080x1350:r=30:d=1', '-f', 'lavfi',
+    '-i', 'anullsrc', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', s]);
+  await compress(s, out);
+  assert.equal(size(out), '1080,1350');
+  const g = execFileSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', out, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+    { maxBuffer: 1 << 23 });
+  const { width, top } = WATERMARK, x0 = (1080 - width) / 2;
+  let max = 0;
+  for (let y = top + 10; y < top + width - 10; y++) for (let x = x0 + 10; x < x0 + width - 10; x++) max = Math.max(max, g[y * 1080 + x]);
+  assert.ok(max > 60, `the logo fills its full-size box (brightest ${max})`);
 });
 
 test('duration reads seconds', async () => {
@@ -134,6 +163,50 @@ test('a title in the middle, in the bold font, stays inside its band under the l
   const short = await measureThumbnail(join(dir, 'cover.jpg'), 'Kapre', { thumb_puwesto: 'gitna' });
   assert.equal(short.fontSize, 150);
   assert.ok(short.top >= 700 && short.bottom <= 1220, JSON.stringify(short));
+});
+
+test('reframe: a 16:9 video is 1920x1080, as long, with its sound, the whole 9:16 picture in the middle over a blur', async () => {
+  const out = join(dir, 'wide.mp4');
+  await reframe(src, out, '16:9');
+  assert.equal(size(out), '1920,1080');
+  assert.ok(Math.abs(await duration(out) - 3) < 0.15);
+  const audio = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', out],
+    { encoding: 'utf8' }).trim();
+  assert.equal(audio, 'audio', 'the voice is kept');
+  // A white frame with a black bar across its very top: the bar is still there, so nothing of the picture was cut.
+  const bar = join(dir, 'bar.jpg'), wide = join(dir, 'bar-wide.jpg');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=white:s=1080x1920', '-vf', 'drawbox=y=0:w=1080:h=40:color=black:t=fill',
+    '-frames:v', '1', bar]);
+  await reframe(bar, wide, '16:9');
+  assert.equal(size(wide), '1920,1080');
+  const g = execFileSync('ffmpeg', ['-v', 'error', '-i', wide, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 23 });
+  const at = (x, y) => g[y * 1920 + x];
+  assert.ok(at(960, 5) < 60, `the top of the picture is kept (${at(960, 5)})`);
+  assert.ok(at(960, 600) > 200, `the middle is the picture (${at(960, 600)})`);
+  assert.ok(at(100, 600) > 120 && at(100, 600) < 250, `the sides are a darker blur of it (${at(100, 600)})`);
+});
+
+test('reframe: 4:5 keeps the middle 1350 rows, the safe area with the captions, the logo and the title', async () => {
+  const marked = join(dir, 'marked.jpg'), feed = join(dir, 'feed.jpg');
+  // white rows just inside what 4:5 keeps (y FEED_TOP and FEED_TOP + 1349), black everywhere else
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=1080x1920', '-vf',
+    `drawbox=y=${FEED_TOP}:w=1080:h=12:color=white:t=fill,drawbox=y=${FEED_TOP + 1350 - 12}:w=1080:h=12:color=white:t=fill`, '-frames:v', '1', marked]);
+  await reframe(marked, feed, '4:5');
+  assert.equal(size(feed), '1080,1350');
+  const g = execFileSync('ffmpeg', ['-v', 'error', '-i', feed, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 23 });
+  assert.ok(g[4 * 1080 + 540] > 200, 'its first rows are the 9:16 picture\'s row FEED_TOP');
+  assert.ok(g[1345 * 1080 + 540] > 200, 'its last rows are row FEED_TOP + 1349');
+  assert.ok(g[675 * 1080 + 540] < 40);
+  assert.ok(FEED_TOP <= 220 && FEED_TOP + 1350 >= 1500, 'the whole safe area (y 220 to 1500) stays');
+  const vid = join(dir, 'feed.mp4');
+  await reframe(src, vid, '4:5');
+  assert.equal(size(vid), '1080,1350');
+});
+
+test('reframe: the frames on offer, and no other', async () => {
+  assert.deepEqual(FRAMES, { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:5': [1080, 1350] });
+  assert.throws(() => frameFilter('1:1'), /no such frame/);
+  assert.throws(() => frameFilter('9:16'), /no such frame/, 'a 9:16 reel is never reframed');
 });
 
 test('every reel gets the full bitrate, however long: a video too big for one upload goes up in pieces instead', async () => {

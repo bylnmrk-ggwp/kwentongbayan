@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, failedStep, LENGTH_CHIPS, lengthChip, type Step } from './reel.ts';
+import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, failedStep, LENGTH_CHIPS, lengthChip, RATIOS, parseRatio, frameClass, type Step } from './reel.ts';
 import { parseOwnScript } from './script.ts';
 
 test('estimateSeconds reads at 2.75 words a second in English and 3.3 in Tagalog (the worker tables), 2.9 at the slowest', () => {
@@ -661,4 +661,44 @@ test('trying a failed reel again clears the step it stopped on', () => {
   const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
   const retry = actions.slice(actions.indexOf('export async function retryReel'), actions.indexOf('const BUSY'));
   assert.match(retry, /\.update\(\{ status: retryStatus\(reel\), error: null, failed_step: null \}\)/);
+});
+
+test('the frames a reel can be posted in: 9:16 first (the default), then YouTube 16:9 and the feed 4:5, as the database allows', () => {
+  assert.deepEqual(RATIOS.map(r => r.value), ['9:16', '16:9', '4:5']);
+  for (const r of RATIOS) assert.ok(r.label && r.where, r.value);
+  assert.match(RATIOS[0].where, /TikTok/);
+  assert.match(RATIOS[1].where, /YouTube/);
+  assert.match(RATIOS[2].where, /Instagram/);
+  assert.equal(parseRatio('16:9'), '16:9');
+  assert.equal(parseRatio('4:5'), '4:5');
+  for (const bad of ['', '1:1', '16/9', ' 9:16']) assert.equal(parseRatio(bad), null, bad);
+  const sql = readFileSync(new URL('../../supabase/migrations/20261220020000_reel_ratio.sql', import.meta.url), 'utf8');
+  assert.match(sql, new RegExp(`check \\(ratio in \\(${RATIOS.map(r => `'${r.value}'`).join(', ')}\\)\\)`), 'the same list as the database');
+  assert.match(sql, /default '9:16'/);
+});
+
+test('a queued reel carries the frame picked; 9:16, or none sent, leaves it to the database (9:16)', () => {
+  assert.equal(queuedReel({ ...NEW, length: 'short', ratio: '16:9' }).ratio, '16:9');
+  assert.equal(queuedReel({ ...NEW, length: 'short', ratio: '4:5' }).ratio, '4:5');
+  assert.equal('ratio' in queuedReel({ ...NEW, length: 'short', ratio: '9:16' }), false);
+  assert.equal('ratio' in queuedReel({ ...NEW, length: 'short' }), false);
+});
+
+test('the frame is read from the form, and the next episode keeps the story\'s frame', () => {
+  const actions = readFileSync(new URL('../app/actions.ts', import.meta.url), 'utf8');
+  const create = actions.slice(actions.indexOf('export async function createReel'), actions.indexOf('async function queueReel'));
+  assert.match(create, /text\(form, 'ratio'\)/);
+  assert.match(create, /parseRatio\(ratio\)/);
+  assert.match(create, /Pick the frame/);
+  const next = actions.slice(actions.indexOf('export async function nextEpisode'), actions.indexOf('export async function approveReel'));
+  assert.match(next, /select\('[^']*\bratio\b[^']*'\)/);
+  assert.match(next, /\.\.\.\(reel\.ratio && reel\.ratio !== '9:16' \? \{ ratio: reel\.ratio \} : \{\}\)/);
+});
+
+test('frameClass: the player and the thumbnail take the reel\'s own frame; a reel from before is 9:16', () => {
+  assert.equal(frameClass('16:9'), 'aspect-video');
+  assert.equal(frameClass('4:5'), 'aspect-[4/5]');
+  assert.equal(frameClass('9:16'), 'aspect-[9/16]');
+  assert.equal(frameClass(null), 'aspect-[9/16]');
+  assert.equal(frameClass(undefined), 'aspect-[9/16]');
 });

@@ -70,17 +70,18 @@ export function ReelVideo({ source, children, onSaved }: { source: VideoSource; 
 
 const mb = (bytes: number) => Math.round(bytes / 1e6);
 
-export function VideoPlayer({ poster }: { poster?: string }) {
+// `frame` is the reel's own shape (lib/reel.ts frameClass): 9:16, or the 16:9 or 4:5 it was made in.
+export function VideoPlayer({ poster, frame = 'aspect-[9/16]' }: { poster?: string; frame?: string }) {
   const v = useContext(VideoContext);
   if (v.play || v.total === undefined) {
     return (
       <video src={v.play} controls playsInline preload="metadata" poster={poster}
-        className="aspect-[9/16] w-full rounded-xl bg-black object-contain" />
+        className={`${frame} w-full rounded-xl bg-black object-contain`} />
     );
   }
   const percent = Math.min(100, Math.floor((100 * (v.got ?? 0)) / Math.max(1, v.total)));
   return (
-    <div className="relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-black">
+    <div className={`relative ${frame} w-full overflow-hidden rounded-xl bg-black`}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing */}
       {poster && <img src={poster} alt="" className="h-full w-full object-cover opacity-30" />}
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center" aria-live="polite">

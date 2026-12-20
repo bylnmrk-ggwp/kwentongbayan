@@ -7,6 +7,7 @@ import { lastEvening, reportDue, reportPrompt, validateReport } from './report.m
 import { compactPage, statsDue } from './stats.mjs';
 import { isOutOfSpace, putVideo, withRoom } from './room.mjs';
 import { exportNew } from './pcfolder.mjs';
+import { FRAMES } from './media.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 // How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale). A painted
@@ -193,11 +194,17 @@ export async function runRenderStage(reel, deps) {
     const { cover_time, ...post } = validatePost(readJson(join(dir, 'post.json'), `post: ${rel}/post.json`));
 
     steps.mark('upload');
+    const ratio = reframed(reel);
+    const tall = ratio ? join(dir, `${reel.slug}-9x16.mp4`) : video;
+    if (ratio) await reframe(media, video, tall, ratio);
     const seconds = await media.duration(video);
     const upload = join(dir, 'upload.mp4'), cover = join(dir, 'cover.jpg'), thumb = join(dir, 'thumbnail.jpg');
     await media.compress(video, upload);
-    await media.still(video, Math.min(cover_time, Math.max(0, seconds - 0.1)), cover);
-    await media.thumbnail(cover, post.thumbnail_text, thumb, await thumbnailLook(deps));
+    // The thumbnail is drawn on a 9:16 frame (brand/thumbnail.html), then put in the reel's frame like the video.
+    await media.still(tall, Math.min(cover_time, Math.max(0, seconds - 0.1)), cover);
+    const drawn = ratio ? join(dir, 'thumbnail-9x16.jpg') : thumb;
+    await media.thumbnail(cover, post.thumbnail_text, drawn, await thumbnailLook(deps));
+    if (ratio) await media.reframe(drawn, thumb, ratio);
     // A dropped connection is tried again rather than failing hours of work; a long video goes up in pieces. The video
     // goes up within the cloud's budget (lib/room.mjs): when it can't fit, the reel is still done, its video on the PC
     // only, and its page says why.
@@ -220,6 +227,21 @@ export async function runRenderStage(reel, deps) {
     // failed_step for the reel page (web/lib/reel.ts failedStep).
     await save(deps, reel.id, { status: 'failed', step: null, failed_step: stoppedAt(), error: failure(e, output) });
   }
+}
+
+// The frame the owner picked for the reel (reels.ratio, web/lib/reel.ts RATIOS) when it isn't the 9:16 every engine
+// makes: the finished video and its thumbnail are put in it here (media.mjs reframe). null for 9:16, for a reel from
+// before the choice, and for anything else.
+const reframed = reel => (reel.ratio !== '9:16' && Object.hasOwn(FRAMES, reel.ratio ?? '') ? reel.ratio : null);
+
+// The 9:16 video Claude made is kept as <slug>-9x16.mp4, and <slug>.mp4, the reel's video everywhere after this (the
+// upload, the PC's copy, "Kunin mula sa PC"), becomes the picked frame. It is made beside it first, so a half-made file
+// never has the finished name. A retry starts from an empty folder, so this runs once on Claude's video.
+async function reframe(media, video, tall, ratio) {
+  const part = video.replace(/\.mp4$/, `.${ratio.replace(':', 'x')}.mp4`);
+  await media.reframe(video, part, ratio);
+  renameSync(video, tall);
+  renameSync(part, video);
 }
 
 // The owner's thumbnail look, from the Settings page (null: the default). One that can't be read (the network, or a

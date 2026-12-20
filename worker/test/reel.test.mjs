@@ -833,3 +833,16 @@ test("an owner's own script gets no line about where the facts come from: nobody
   assert.match(renderPrompt({ ...own, own_script: false }, 'reels/s'), /where the facts come from/);
   assert.match(renderPrompt({ ...own, own_script: undefined }, 'reels/s'), /where the facts come from/);
 });
+
+test('a reel for another frame is still made 9:16, and the render is told the worker reframes it; 9:16 says nothing', () => {
+  const base = { id: ID, slug: 's', engine: 'bayan', notes: '', voice: '', script: ['Isa.'], language: 'tagalog' };
+  for (const ratio of [undefined, '9:16', 'odd']) assert.doesNotMatch(renderPrompt({ ...base, ratio }, 'reels/s'), /\nFrame:/, String(ratio));
+  const wide = renderPrompt({ ...base, ratio: '16:9' }, 'reels/s');
+  assert.match(wide, /\nFrame: 16:9 \(YouTube\)/);
+  assert.match(wide, /make the reel 9:16 as always/);
+  assert.match(wide, /blur/);
+  const feed = renderPrompt({ ...base, ratio: '4:5' }, 'reels/s');
+  assert.match(feed, /\nFrame: 4:5 \(Instagram/);
+  assert.match(feed, /y 220 to 1500/, 'what 4:5 keeps: the safe area the skills already frame for');
+  assert.ok(feed.indexOf('\nFrame:') < feed.indexOf('script.json must be'), 'with the other settings, before the script');
+});

@@ -89,6 +89,7 @@ export function fakeMedia({ seconds = 35.5 } = {}) {
     async compress(src, dst, ...more) { m.calls.push(['compress', src, dst, ...more]); copyFileSync(src, dst); },
     async still(src, sec, dst) { m.calls.push(['still', src, sec, dst]); writeFileSync(dst, 'jpg'); },
     async thumbnail(frame, text, dst, look) { m.calls.push(['thumbnail', frame, text, dst, look]); writeFileSync(dst, 'jpg'); },
+    async reframe(src, dst, ratio) { m.calls.push(['reframe', src, dst, ratio]); writeFileSync(dst, `${readFileSync(src)} ${ratio}`); },
     async duration(file) { m.calls.push(['duration', file]); return seconds; },
   };
   return m;

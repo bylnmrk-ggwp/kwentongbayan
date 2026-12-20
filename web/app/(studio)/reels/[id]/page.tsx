@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Download, Music, PenLine, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, URI, WORKING, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, RATIOS, URI, WORKING, frameClass, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus, readPcState } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -80,6 +80,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         <p className="text-sm text-cream/50">
           {ENGINES.find(e => e.value === reel.engine)?.label} · {LANGUAGES.find(l => l.value === reel.language)?.label}
           {reel.uri && <>{' · '}{URI.find(u => u.value === reel.uri)?.label}</>}
+          {reel.ratio && reel.ratio !== '9:16' && <>{' · '}{reel.ratio} ({RATIOS.find(r => r.value === reel.ratio)?.where})</>}
           {' · '}{length}{' · '}{when.format(new Date(reel.created_at))}
         </p>
         <h1 className="text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
@@ -219,12 +220,12 @@ async function Done({ reel }: { reel: Reel }) {
         {/* On a phone the video fills the width, and the thumbnail sits small beside its caption under it. */}
         <div className="grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
           <figure className="space-y-2">
-            <VideoPlayer poster={thumb} />
+            <VideoPlayer poster={thumb} frame={frameClass(reel.ratio)} />
             <figcaption className="text-xs text-cream/50">Video{reel.duration ? ` · ${Math.round(reel.duration)} s` : ''}</figcaption>
           </figure>
           <figure className="grid grid-cols-[5.5rem_1fr] items-end gap-3 sm:block sm:space-y-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing */}
-            <img src={thumb} alt={`Thumbnail: ${post?.thumbnail_text ?? ''}`} className="aspect-[9/16] w-full rounded-xl object-cover" />
+            <img src={thumb} alt={`Thumbnail: ${post?.thumbnail_text ?? ''}`} className={`${frameClass(reel.ratio)} w-full rounded-xl object-cover`} />
             <figcaption className="text-xs text-cream/50">Thumbnail (cover)</figcaption>
           </figure>
         </div>

@@ -6,6 +6,7 @@ export type Language = 'tagalog' | 'english';
 export type Step = 'voice' | 'animation' | 'frames' | 'post' | 'upload';
 export type Uri = 'araw-araw' | 'drama' | 'misteryo' | 'nakakatakot' | 'paliwanag';
 export type Length = 'short' | 'long' | `${number}s`;       // '60s' and '90s' from the list, or minutes the owner typed
+export type Ratio = '9:16' | '16:9' | '4:5';
 
 export type Post = { titles: string[]; caption: string; hashtags: string[]; thumbnail_text: string; first_comment?: string };
 
@@ -38,6 +39,7 @@ export type Reel = {
   own_script: boolean;                                 // the owner wrote the script (the form's Script box), not Claude
   uri: Uri | null;                                     // the story's kind picked on the form; reels from before have none
   kanta: string | null;                                // a Drama's song, picked on the form: named in the post kit, never in the video
+  ratio: Ratio;                                        // the frame it is posted in, picked on the form; reels from before are 9:16
 };
 
 // 'auto' ("Ikaw na ang bahala") is the default: type only a prompt, and Claude picks the story and the style, which you
@@ -69,6 +71,20 @@ export const parseStyle = (value: string): Exclude<Engine, 'auto'> | null => {
 };
 
 export const parseLanguage = (value: string): Language | null => LANGUAGES.find(l => l.value === value)?.value ?? null;
+
+// The frame a reel is posted in, picked on the form ("Sukat"), the same list as the database
+// (supabase/migrations/20261220020000_reel_ratio.sql). Every reel is made 9:16; the PC puts the finished video and its
+// thumbnail in the frame picked (worker/lib/media.mjs reframe): 16:9 shows the whole 9:16 picture in the middle over a
+// blur of itself, 4:5 keeps its middle, where the faces and the captions are. 9:16 is the default.
+export const RATIOS: { value: Ratio; label: string; where: string }[] = [
+  { value: '9:16', label: '9:16', where: 'TikTok, Reels, Shorts' },
+  { value: '16:9', label: '16:9', where: 'YouTube (pahiga)' },
+  { value: '4:5', label: '4:5', where: 'Instagram / FB feed' },
+];
+export const parseRatio = (value: string): Ratio | null => RATIOS.find(r => r.value === value)?.value ?? null;
+// The shape of the player and the thumbnail on the reel page: the reel's own frame.
+export const frameClass = (ratio: Ratio | null | undefined) =>
+  ratio === '16:9' ? 'aspect-video' : ratio === '4:5' ? 'aspect-[4/5]' : 'aspect-[9/16]';
 
 // How long the reel runs (worker/lib/reel.mjs LENGTHS has the same values): the script's lines and the seconds it
 // aims for, and how much longer than a short reel the video takes to make. Reels from before the choice are short.
@@ -183,9 +199,11 @@ export type QueueReel = {
   uri?: Uri | null;                                    // the story's kind, if the owner picked one
   kanta?: string | null;                               // a Drama's song, if the owner picked one
   script?: string[];                                   // the owner's own script, already parsed
+  ratio?: Ratio;                                       // the frame picked; 9:16 when left out
 };
 export type QueuedRow = Pick<Reel, 'id' | 'topic' | 'engine' | 'language' | 'voice' | 'notes' | 'length'> & {
   status: 'queued'; music: boolean; series?: string; episode?: number; script?: string[]; own_script?: true; uri?: Uri; kanta?: string;
+  ratio?: Exclude<Ratio, '9:16'>;
 };
 export function queuedReel(r: QueueReel): QueuedRow {
   const series: { series?: string; episode?: number } = r.kind === 'series' ? { series: r.id, episode: 1 } : {};
@@ -193,8 +211,10 @@ export function queuedReel(r: QueueReel): QueuedRow {
   const length = r.script ? scriptLength(r.script, r.language, r.uri) : r.length ?? 'short';
   const kind: { uri?: Uri } = r.uri ? { uri: r.uri } : {};
   const song: { kanta?: string } = r.uri === 'drama' && r.kanta ? { kanta: r.kanta } : {};
+  // 9:16 is the database's default, so a 9:16 reel is inserted as every reel was before.
+  const frame: { ratio?: Exclude<Ratio, '9:16'> } = r.ratio && r.ratio !== '9:16' ? { ratio: r.ratio } : {};
   return newReel({ id: r.id, topic: r.topic, engine: r.engine, language: r.language, voice: r.voice, notes: r.notes, length,
-    status: 'queued' as const, ...series, ...own, ...kind, ...song });
+    status: 'queued' as const, ...series, ...own, ...kind, ...song, ...frame });
 }
 
 // The next episode can be started once this one's script is approved: the worker writes it from the scripts before it.

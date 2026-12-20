@@ -2,7 +2,7 @@
 import { useActionState, useMemo, useState } from 'react';
 import { ChevronDown, Clapperboard, FileText, Lightbulb, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { createReel } from '@/app/actions';
-import { ENGINES, KINDS, LANGUAGES, URI, durationText, makingMinutes, parseLanguage, parseLength, parseUri, readSeconds, scriptLength, type Kind, type Length, type Uri } from '@/lib/reel';
+import { ENGINES, KINDS, LANGUAGES, RATIOS, URI, durationText, makingMinutes, parseLanguage, parseLength, parseUri, readSeconds, scriptLength, type Kind, type Length, type Uri } from '@/lib/reel';
 import { SCRIPT_MAX, parseOwnScript } from '@/lib/script';
 import { LengthField } from '@/components/LengthField';
 import { KantaField } from '@/components/KantaField';
@@ -183,6 +183,24 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
             </div>
           )}
         </div>
+
+        {/* The frame it is posted in. Keyed like the length chips, so a failed submit shows the one that was sent. */}
+        <fieldset key={`ratio-${sent.count}`} className="min-w-0" aria-describedby="ratio-hint">
+          <legend className="label">Sukat ng video</legend>
+          <div className="seg sm:w-fit">
+            {RATIOS.map(r => (
+              <label key={r.value} className="chip grow flex-col gap-0 px-3 py-1.5 leading-tight">
+                <input type="radio" name="ratio" value={r.value} className="sr-only" defaultChecked={(v?.ratio || '9:16') === r.value} />
+                <span className="font-semibold">{r.label}</span>
+                <span className="text-[11px] font-normal opacity-70">{r.where}</span>
+              </label>
+            ))}
+          </div>
+          <p id="ratio-hint" className="mt-1.5 text-xs text-cream/60">
+            Patayo (9:16) ang ginagawa ng PC. Sa 16:9, buo ang larawan sa gitna at malabong kopya nito sa gilid; sa 4:5, ang gitna
+            ang natitira, kung nasaan ang mga mukha at caption.
+          </p>
+        </fieldset>
 
         <details className="group rounded-xl border border-white/10 bg-black/20">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 select-none hover:bg-white/5
