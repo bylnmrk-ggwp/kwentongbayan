@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Paperclip, SendHorizontal, X } from 'lucide-react';
 import { sendCode } from '@/app/code-actions';
-import { IMAGE_EDGE, MAX_IMAGES, PROMPT_MAX, imagesProblem } from '@/lib/code';
+import { IMAGE_EDGE, MAX_IMAGES, PROMPT_MAX, imagesProblem, type CodeKind } from '@/lib/code';
 
 type Picked = { file: File; url: string };
 
@@ -26,10 +26,30 @@ async function shrink(file: File): Promise<File> {
   return file;
 }
 
-// The box at the bottom of a conversation (with `thread`), or for a new one: the words, up to four pictures (a
-// screenshot of what to fix, say), and Ipadala. Ctrl+Enter sends from a keyboard; on a phone, Enter is a new line.
-export function CodeComposer({ thread }: { thread?: string }) {
+// What the box asks and shows as an example, for a change to the studio and for a web app of the owner's own.
+const ASK: Record<CodeKind, { label: string; example: string; reply: string; hint: string }> = {
+  studio: {
+    label: 'Ano ang gusto mong baguhin sa studio?',
+    example: 'Hal. Gawing mas malaki ang button na Bagong reel sa phone, at lagyan ng kulay ginto.',
+    reply: 'Hal. Ayusin mo ang test na pumalya, tapos i-push.',
+    hint: 'Gagawin ito ni Claude Code sa PC mo, susuriin (tests at build), at ipu-push sa main. Makikita mo rito ang bawat hakbang habang ginagawa.',
+  },
+  app: {
+    label: 'Anong web app ang gagawin?',
+    example: 'Hal. Gumawa ng to-do list app na gumagana sa phone, may dark mode, at naaalala ang listahan kahit isara.',
+    reply: 'Hal. Dagdagan ng button na pambura ng lahat, at gawing asul ang kulay.',
+    hint: 'Gagawin ito ni Claude Code sa sariling folder sa PC mo, hiwalay sa studio (walang ipu-push). Pagkatapos, may button para i-download ang code bilang ZIP.',
+  },
+};
+
+// The box at the bottom of a conversation (with `thread`, of its `kind`), or for a new one, which asks first whether it
+// is a change to the studio or a new web app: the words, up to four pictures (a screenshot of what to fix, or a drawing
+// of the app), and Ipadala. Ctrl+Enter sends from a keyboard; on a phone, Enter is a new line.
+export function CodeComposer({ thread, kind: threadKind = 'studio' }: { thread?: string; kind?: CodeKind }) {
   const [pending, start] = useTransition();
+  const [picked, setPicked] = useState<CodeKind>('studio');
+  const kind = thread ? threadKind : picked;
+  const ask = ASK[kind];
   const [text, setText] = useState('');
   const [pics, setPics] = useState<Picked[]>([]);
   const [error, setError] = useState('');
@@ -60,11 +80,12 @@ export function CodeComposer({ thread }: { thread?: string }) {
   const send = () => {
     const tooBig = imagesProblem(pics.map(p => p.file.size));
     if (tooBig) { setError(tooBig); return; }
-    if (!text.trim()) { setError('Isulat muna ang gusto mong baguhin.'); return; }
+    if (!text.trim()) { setError(kind === 'app' ? 'Isulat muna ang web app na gusto mo.' : 'Isulat muna ang gusto mong baguhin.'); return; }
     setError('');
     const form = new FormData();
     form.set('prompt', text);
     if (thread) form.set('thread', thread);
+    else form.set('kind', kind);
     for (const p of pics) form.append('images', p.file);
     start(async () => {
       const result = await sendCode(null, form);
@@ -75,12 +96,22 @@ export function CodeComposer({ thread }: { thread?: string }) {
   };
   return (
     <form onSubmit={e => { e.preventDefault(); send(); }} className="card space-y-3">
+      {!thread && (
+        <div role="radiogroup" aria-label="Para saan ang mensahe" className="seg w-fit">
+          {(['studio', 'app'] as const).map(k => (
+            <label key={k} className="chip">
+              <input type="radio" name="kind" value={k} checked={picked === k} onChange={() => setPicked(k)} disabled={pending} className="sr-only" />
+              {k === 'studio' ? 'Baguhin ang studio' : 'Bagong web app'}
+            </label>
+          ))}
+        </div>
+      )}
       <label htmlFor={thread ? 'reply' : 'prompt'} className="label">
-        {thread ? 'Mag-reply kay Claude' : 'Ano ang gusto mong baguhin sa studio?'}
+        {thread ? 'Mag-reply kay Claude' : ask.label}
       </label>
       <textarea id={thread ? 'reply' : 'prompt'} value={text} onChange={e => setText(e.target.value)} maxLength={PROMPT_MAX} rows={thread ? 3 : 5}
         onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } }}
-        placeholder={thread ? 'Hal. Ayusin mo ang test na pumalya, tapos i-push.' : 'Hal. Gawing mas malaki ang button na Bagong reel sa phone, at lagyan ng kulay ginto.'}
+        placeholder={thread ? ask.reply : ask.example}
         className="field min-h-24 resize-y" aria-describedby="code-hint" disabled={pending} />
       {pics.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label="Mga larawang ipapadala">
@@ -102,10 +133,7 @@ export function CodeComposer({ thread }: { thread?: string }) {
           {shrinking ? 'Inihahanda…' : <><Paperclip aria-hidden="true" className="icon" />{`Larawan${pics.length ? ` (${pics.length}/${MAX_IMAGES})` : ''}`}</>}
         </button>
       </div>
-      <p id="code-hint" className="text-xs text-cream/50">
-        Gagawin ito ni Claude Code sa PC mo, susuriin (tests at build), at ipu-push sa main. Makikita mo rito ang bawat
-        hakbang habang ginagawa.
-      </p>
+      <p id="code-hint" className="text-xs text-cream/50">{ask.hint}</p>
       {error && <p role="alert" className="text-sm text-[#f0a49b]">{error}</p>}
     </form>
   );

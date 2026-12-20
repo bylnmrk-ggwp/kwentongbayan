@@ -5,17 +5,19 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { IMAGE_TYPE, RUN_FIELDS, STEP_FIELDS, imageKind, imagesProblem, parsePrompt, type CodeRun, type CodeStep } from '@/lib/code';
+import { IMAGE_TYPE, RUN_FIELDS, STEP_FIELDS, imageKind, imagesProblem, parseKind, parsePrompt, type CodeRun, type CodeStep } from '@/lib/code';
 import type { FormState } from '@/app/actions';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// A new conversation, or with `thread` a reply in one. The pictures go to the bucket first (code/<owner>/…), then the
-// message that names them; a message that can't be saved takes its pictures back out.
+// A new conversation (`kind`: a change to the studio, or "Bagong web app"), or with `thread` a reply in one, which is of
+// its conversation's kind. The pictures go to the bucket first (code/<owner>/…), then the message that names them; a
+// message that can't be saved takes its pictures back out.
 export async function sendCode(_: FormState, form: FormData): Promise<FormState> {
   const text = String(form.get('prompt') ?? '');
   const values = { prompt: text };
   const thread = String(form.get('thread') ?? '');
+  let kind = parseKind(form.get('kind'));
   const files = form.getAll('images').filter((f): f is File => f instanceof File && f.size > 0);
   const parsed = parsePrompt(text);
   if ('error' in parsed) return { error: parsed.error, values };
@@ -28,8 +30,9 @@ export async function sendCode(_: FormState, form: FormData): Promise<FormState>
   const owner = claims?.claims.sub;
   if (!owner) redirect('/login');
   if (thread) {
-    const { data } = await supabase.from('code_runs').select('id').eq('thread', thread).limit(1);
+    const { data } = await supabase.from('code_runs').select('kind').eq('thread', thread).order('created_at').limit(1);
     if (!data?.length) return { error: 'Hindi makita ang usapang ito.', values };
+    kind = parseKind(data[0].kind);
   }
 
   const images: string[] = [];
@@ -51,7 +54,7 @@ export async function sendCode(_: FormState, form: FormData): Promise<FormState>
   }
 
   const id = crypto.randomUUID();
-  const { error } = await supabase.from('code_runs').insert({ id, thread: thread || id, prompt: parsed.prompt, images });
+  const { error } = await supabase.from('code_runs').insert({ id, thread: thread || id, kind, prompt: parsed.prompt, images });
   if (error) {
     await takeBack();
     return { error: 'Hindi naipadala. Subukan ulit.', values };

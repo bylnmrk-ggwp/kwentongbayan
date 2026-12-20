@@ -14,7 +14,8 @@ const DOT: Record<CodeRun['status'], string> = {
 };
 
 // The Code page: tell Claude Code on the PC what to change in the studio, small or big, and it changes the code,
-// checks it and pushes it to main. A new message starts a conversation; the conversations so far are below it.
+// checks it and pushes it to main; or ask it for a new web app of your own, which it makes apart from the studio and
+// gives as a ZIP. A new message starts a conversation; the conversations so far are below it.
 export default function CodePage() {
   return (
     <div className="space-y-6">
@@ -22,7 +23,8 @@ export default function CodePage() {
         <h1 className="text-2xl font-bold text-gold sm:text-3xl">Code</h1>
         <p className="text-sm text-cream/60">
           Sabihin kay Claude ang babaguhin sa studio, maliit man o malaki: gagawin niya ito sa PC mo, susuriin, at ipu-push
-          sa main. Pagkalipas ng 1 o 2 minuto, nasa website na ang pagbabago.
+          sa main. Pagkalipas ng 1 o 2 minuto, nasa website na ang pagbabago. O pumili ng Bagong web app: gagawa siya ng
+          sariling app mo, hiwalay sa studio, at ibibigay ang code bilang ZIP.
         </p>
         <Suspense fallback={null}><PcStatus about="code" /></Suspense>
       </div>
@@ -36,7 +38,7 @@ export default function CodePage() {
 
 async function Threads() {
   const supabase = await createClient();
-  const { data } = await supabase.from('code_runs').select('id,thread,prompt,status,created_at')
+  const { data } = await supabase.from('code_runs').select('id,thread,kind,prompt,status,created_at')
     .order('created_at', { ascending: false }).limit(500);
   const threads = threadsOf((data ?? []) as CodeRun[]);
   if (!threads.length) return <p className="text-sm text-cream/50">Wala pang usapan.</p>;
@@ -51,6 +53,7 @@ async function Threads() {
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-[15px] text-cream">{t.title}</span>
                 <span className="mt-1 block text-xs text-cream/50">
+                  {t.kind === 'app' && <span className="mr-1.5 rounded-full bg-gold/15 px-2 py-0.5 text-gold">Web app</span>}
                   {STATUS_LABEL[t.status]} · {when.format(new Date(t.at))}{t.messages > 1 && ` · ${t.messages} mensahe`}
                 </span>
               </span>

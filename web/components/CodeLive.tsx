@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Circle, Square, X } from 'lucide-react';
+import { Check, Circle, Download, Square, X } from 'lucide-react';
 import { codeUpdates, stopCode } from '@/app/code-actions';
-import { STATUS_LABEL, commitUrl, doneText, elapsed, isActive, marks, mergeSteps, type CodeRun, type CodeStep } from '@/lib/code';
+import { STATUS_LABEL, blocks, commitUrl, doneText, elapsed, isActive, marks, mergeSteps, type CodeRun, type CodeStep } from '@/lib/code';
 import { ActionButton } from '@/components/ActionButton';
+import { CopyButton } from '@/components/CopyButton';
 
 const LIVE_MS = 1500;          // while the PC works on a message: its steps come in as it goes
 const SETTLE_MS = 15_000;      // after a push, until the PC's own folder has it
@@ -148,10 +149,17 @@ function Message({ run, steps, images, now, spinner }: {
       )}
 
       {reply && (
-        <div className="card whitespace-pre-wrap text-[15px]">
-          <p className="mb-2 text-xs font-semibold tracking-wide text-gold uppercase">Sagot ni Claude</p>
-          <Marked text={reply} />
+        <div className="card space-y-3 text-[15px]">
+          <p className="text-xs font-semibold tracking-wide text-gold uppercase">Sagot ni Claude</p>
+          {blocks(reply).map((b, i) => b.kind === 'text'
+            ? <p key={i} className="whitespace-pre-wrap"><Marked text={b.text} /></p>
+            : <CodeBlock key={i} lang={b.lang} text={b.text} />)}
         </div>
+      )}
+
+      {run.app_zip && (
+        // a file download (a redirect to the bucket), not a page: next/link would try to load it as one
+        <a href={`/code/zip/${run.id}`} download className="btn-gold w-fit"><Download aria-hidden="true" className="icon" />I-download ang code (ZIP)</a>
       )}
 
       {run.status === 'done' && (
@@ -191,6 +199,19 @@ function Step({ step }: { step: CodeStep }) {
     <p className={`whitespace-pre-wrap break-words pl-4 ${step.kind === 'error' ? 'text-[#f0a49b]' : 'text-cream/55'}`}>
       <span aria-hidden="true">⎿ </span>{step.body}
     </p>
+  );
+}
+
+// A ``` block in Claude's answer: the code as it is, in its own scrolling box, with a Copy button for the phone.
+function CodeBlock({ lang, text }: { lang: string; text: string }) {
+  return (
+    <figure className="overflow-hidden rounded-xl border border-white/10 bg-black/45">
+      <figcaption className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5 font-mono text-xs text-cream/55">
+        {lang || 'code'}
+        <CopyButton text={text} label="Kopyahin" />
+      </figcaption>
+      <pre className="overflow-x-auto p-3 font-mono text-[13px] leading-relaxed text-cream"><code>{text}</code></pre>
+    </figure>
   );
 }
 

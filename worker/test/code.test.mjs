@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checksFor, codePrompt, commitMessage, dbPassword, goLive, isClaudeOffline, isMigration, isOffline, readLine, riskySql, runCode, sh, toolLine } from '../lib/code.mjs';
+import { appDir, appFiles, appPrompt, checksFor, codePrompt, commitMessage, dbPassword, goLive, isClaudeOffline, isMigration, isOffline, readLine, riskySql, runCode, sh, toolLine, zipFiles } from '../lib/code.mjs';
 
 const OWNER = '11111111-2222-3333-4444-555555555555';
 
@@ -128,6 +128,8 @@ function codeStore(runs) {
     },
     async markCodeLive(at) { for (const r of runs) if (r.commit_sha && !r.live_at) r.live_at = at; },
     async download(path) { s.downloads.push(path); return Buffer.from('jpg'); },
+    uploads: [],
+    async upload(path, file, type) { s.uploads.push({ path, type, data: readFileSync(file) }); },
   };
   return s;
 }
@@ -581,5 +583,148 @@ test('a message cut off in a copy that no longer holds its conversation starts o
     assert.equal(await runCode(deps), 'done');
     assert.equal(calls[0].resume, null, 'a new session');
     assert.doesNotMatch(calls[0].prompt, /cut off/);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+// --- "Bagong web app": the owner's own app, in its own folder, zipped for them; nothing pushed ---
+
+// A ZIP read back the way an unzip tool would: by its central directory, each entry inflated and checked by its CRC.
+async function unzip(buf) {
+  const { crc32, inflateRawSync } = await import('node:zlib');
+  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  assert.ok(end >= 0, 'an end of central directory');
+  const count = buf.readUInt16LE(end + 10);
+  let at = buf.readUInt32LE(end + 16);
+  const out = {};
+  for (let i = 0; i < count; i++) {
+    assert.equal(buf.readUInt32LE(at), 0x02014b50);
+    const flags = buf.readUInt16LE(at + 8), method = buf.readUInt16LE(at + 10), crc = buf.readUInt32LE(at + 16);
+    const size = buf.readUInt32LE(at + 20), nameLen = buf.readUInt16LE(at + 28), local = buf.readUInt32LE(at + 42);
+    const name = buf.subarray(at + 46, at + 46 + nameLen).toString('utf8');
+    assert.ok(flags & 0x0800, 'UTF-8 names');
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const body = buf.subarray(start, start + size);
+    const data = method === 8 ? inflateRawSync(body) : Buffer.from(body);
+    assert.equal(crc32(data) >>> 0, crc >>> 0, `${name}: its CRC`);
+    out[name] = data.toString('utf8');
+    at += 46 + nameLen;
+  }
+  return out;
+}
+
+test('a ZIP opens again to the very files, names with ñ included, and a file that will not shrink is stored', async () => {
+  const random = (await import('node:crypto')).randomBytes(300);
+  const zip = zipFiles([
+    { name: 'index.html', data: Buffer.from('<h1>Kumusta</h1>'.repeat(50)) },
+    { name: 'js/niño.js', data: Buffer.from('console.log("ñ")') },
+    { name: 'blank.txt', data: Buffer.alloc(0) },
+    { name: 'noise.bin', data: random },
+  ]);
+  const files = await unzip(zip);
+  assert.deepEqual(Object.keys(files), ['index.html', 'js/niño.js', 'blank.txt', 'noise.bin']);
+  assert.equal(files['index.html'], '<h1>Kumusta</h1>'.repeat(50));
+  assert.equal(files['js/niño.js'], 'console.log("ñ")');
+  assert.equal(files['blank.txt'], '');
+  assert.ok(zip.length < 50 * 16, 'text is deflated');
+});
+
+test('the download leaves out packages, git, build caches and keys, but keeps .env.example', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kb-app-'));
+  try {
+    for (const [file, body] of [['index.html', 'x'], ['src/app.js', 'x'], ['.env', 'KEY=secret'], ['.env.local', 'KEY=secret'],
+      ['.env.example', 'KEY='], ['node_modules/a/index.js', 'x'], ['src/node_modules/b.js', 'x'], ['.git/HEAD', 'x'],
+      ['.next/cache', 'x'], ['.claude/settings.local.json', '{}']]) {
+      mkdirSync(join(dir, file, '..'), { recursive: true });
+      writeFileSync(join(dir, file), body);
+    }
+    assert.deepEqual(appFiles(dir), ['.env.example', 'index.html', 'src/app.js']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the web app prompt names its own folder, keeps Claude out of the repo, and pushes nothing', () => {
+  const p = appPrompt({ text: 'Gumawa ng to-do list app', images: ['C:/img/1.jpg'], dir: 'C:/apps/t1', root: 'C:/live' });
+  assert.match(p, /Gumawa ng to-do list app/);
+  assert.match(p, /C:\/apps\/t1/);
+  assert.match(p, /C:\/img\/1\.jpg/);
+  assert.match(p, /never touch the repo/);
+  assert.match(p, /zips this folder/);
+  assert.doesNotMatch(p, /git commit|supabase\/migrations/);
+  assert.match(appPrompt({ text: 'dagdagan ng dark mode', resume: true, dir: 'C:/apps/t1' }), /replied/);
+});
+
+test('a web app is made in its own folder, zipped to the bucket, and nothing goes to main', async () => {
+  const t = await setup();
+  try {
+    const run = message('Gumawa ng calculator', { kind: 'app' });
+    const store = codeStore([run]);
+    const calls = [];
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: fakeClaude(cwd => {
+        writeFileSync(join(cwd, 'index.html'), '<h1>Calculator</h1>');
+        writeFileSync(join(cwd, '.env'), 'KEY=secret');
+        return 0;
+      }, calls) };
+    const before = await git(t.root, 'ls-remote', 'origin', 'refs/heads/main');
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(calls[0].cwd, appDir(t.home, run.thread), 'Claude works in the app\'s own folder');
+    assert.match(calls[0].prompt, /web app of their own/);
+    assert.equal(run.app_zip, `code/${OWNER}/apps/${run.id}.zip`);
+    assert.equal(run.commit_sha, undefined, 'nothing pushed');
+    assert.equal(await git(t.root, 'ls-remote', 'origin', 'refs/heads/main'), before);
+    assert.ok(!existsSync(join(t.home, 'code')), 'the repo\'s copy is never made for an app');
+    assert.equal(store.uploads.length, 1);
+    assert.equal(store.uploads[0].type, 'application/zip');
+    assert.deepEqual(await unzip(store.uploads[0].data), { 'index.html': '<h1>Calculator</h1>' }, 'no .env in the download');
+    assert.ok(existsSync(`${appDir(t.home, run.thread)}.zip`), 'a copy of the ZIP stays on the PC');
+
+    // A reply carries on in the same folder and session, and has its own ZIP: the first stays for its download.
+    const reply = message('lagyan ng kulay', { kind: 'app', thread: run.thread });
+    store.runs.push(reply);
+    deps.claude = fakeClaude(cwd => {
+      assert.ok(existsSync(join(cwd, 'index.html')), 'the first message\'s files are still there');
+      writeFileSync(join(cwd, 'style.css'), 'h1 { color: gold }');
+      return 0;
+    }, calls);
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(calls[1].resume, 's-1');
+    assert.equal(reply.app_zip, `code/${OWNER}/apps/${reply.id}.zip`);
+    assert.deepEqual(Object.keys(await unzip(store.uploads[1].data)), ['index.html', 'style.css']);
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a web app conversation leaves the repo\'s copy as the studio conversation left it', async () => {
+  const t = await setup();
+  try {
+    const studio = message('Baguhin ang page');
+    const store = codeStore([studio]);
+    const calls = [];
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(() => ({ code: 1, out: 'fail' })),
+      claude: fakeClaude(cwd => { mkdirSync(join(cwd, 'web'), { recursive: true }); writeFileSync(join(cwd, 'web', 'a.ts'), 'x\n'); return 0; }, calls) };
+    assert.equal(await runCode(deps), 'failed');
+    store.runs.push(message('Gumawa ng app', { kind: 'app' }));
+    deps.claude = fakeClaude(cwd => { writeFileSync(join(cwd, 'index.html'), 'x'); return 0; }, calls);
+    assert.equal(await runCode(deps), 'done');
+    const reply = message('ayusin mo', { thread: studio.thread });
+    store.runs.push(reply);
+    deps.sh = fakeSh();
+    deps.claude = fakeClaude(cwd => {
+      assert.ok(existsSync(join(cwd, 'web', 'a.ts')), 'the studio change waiting for its reply is still in the copy');
+      return 0;
+    }, calls);
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(calls[2].resume, 's-1', 'the studio reply carries on its own session');
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('a web app with no files says so and makes no ZIP', async () => {
+  const t = await setup();
+  try {
+    const run = message('Ano ang magandang framework?', { kind: 'app' });
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(), claude: fakeClaude(() => 0, []) };
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(run.app_zip, null);
+    assert.equal(store.uploads.length, 0);
+    assert.ok(store.steps.some(s => s.body.startsWith('Walang file')));
   } finally { rmSync(t.base, { recursive: true, force: true }); }
 });

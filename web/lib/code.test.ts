@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IMAGE_MAX_BYTES, MAX_IMAGES, doneText, elapsed, imageKind, imagesProblem, marks, mergeSteps, parsePrompt, threadsOf } from './code.ts';
+import { IMAGE_MAX_BYTES, MAX_IMAGES, blocks, doneText, elapsed, imageKind, imagesProblem, marks, mergeSteps, parseKind, parsePrompt, threadsOf, zipName } from './code.ts';
 
 test('a message needs words, and not too many', () => {
   assert.deepEqual(parsePrompt('  Gawing asul ang button  '), { prompt: 'Gawing asul ang button' });
@@ -25,10 +25,37 @@ test('pictures: at most four, each and all under the limits', () => {
 });
 
 test('the end of a finished message says where its change is', () => {
-  assert.equal(doneText({ status: 'running', commit_sha: null, live_at: null }), null);
-  assert.equal(doneText({ status: 'done', commit_sha: null, live_at: null }), 'Walang binago sa code.');
-  assert.match(doneText({ status: 'done', commit_sha: 'abc', live_at: null })!, /Ilalapat sa PC/);
-  assert.match(doneText({ status: 'done', commit_sha: 'abc', live_at: '2026-12-17T00:00:00Z' })!, /nasa PC na rin/);
+  const studio = { kind: 'studio' as const, app_zip: null };
+  assert.equal(doneText({ ...studio, status: 'running', commit_sha: null, live_at: null }), null);
+  assert.equal(doneText({ ...studio, status: 'done', commit_sha: null, live_at: null }), 'Walang binago sa code.');
+  assert.match(doneText({ ...studio, status: 'done', commit_sha: 'abc', live_at: null })!, /Ilalapat sa PC/);
+  assert.match(doneText({ ...studio, status: 'done', commit_sha: 'abc', live_at: '2026-12-17T00:00:00Z' })!, /nasa PC na rin/);
+  assert.match(doneText({ kind: 'app', app_zip: 'code/x/apps/y.zip', status: 'done', commit_sha: null, live_at: null })!, /code ng app/);
+  assert.match(doneText({ kind: 'app', app_zip: null, status: 'done', commit_sha: null, live_at: null })!, /Walang file/);
+});
+
+test('only "app" makes a web app conversation; anything else is a change to the studio', () => {
+  assert.equal(parseKind('app'), 'app');
+  for (const v of ['studio', '', null, 'APP', 'admin']) assert.equal(parseKind(v), 'studio');
+});
+
+test('Claude\'s code blocks come apart from its words, each to copy on its own', () => {
+  assert.deepEqual(blocks('Narito:\n\n```html\n<h1>Hi</h1>\n<p>x</p>\n```\n\nI-save bilang index.html.'), [
+    { kind: 'text', text: 'Narito:' }, { kind: 'code', lang: 'html', text: '<h1>Hi</h1>\n<p>x</p>' },
+    { kind: 'text', text: 'I-save bilang index.html.' },
+  ]);
+  assert.deepEqual(blocks('Walang block, `x` lang.'), [{ kind: 'text', text: 'Walang block, `x` lang.' }]);
+  assert.deepEqual(blocks('Simula:\n```js\nconsole.log(1)\n'), [{ kind: 'text', text: 'Simula:' }, { kind: 'code', lang: 'js', text: 'console.log(1)' }],
+    'a block left open runs to the end');
+  assert.deepEqual(blocks('```\na\n```\n```css\nb {}\n```').map(b => b.kind === 'code' && b.lang), ['', 'css']);
+  assert.deepEqual(blocks(''), []);
+});
+
+test('the download is named by the conversation\'s first words, in plain letters', () => {
+  assert.equal(zipName('Gumawa ng To-Do list na may dark mode'), 'gumawa-ng-to-do-list-na-may-dark-mode.zip');
+  assert.equal(zipName('Ñoño app'), 'nono-app.zip');
+  assert.equal(zipName('!!!'), 'web-app.zip');
+  assert.ok(zipName('x'.repeat(200)).length <= 52);
 });
 
 test('the time it has been working reads like the terminal', () => {
@@ -44,9 +71,10 @@ test('conversations are named by their first message and sorted by their newest'
     { id: 'b', thread: 'b', prompt: 'Pangalawa', status: 'done' as const, created_at: '2026-12-17T02:00:00Z' },
     { id: 'c', thread: 'a', prompt: 'ituloy', status: 'running' as const, created_at: '2026-12-17T03:00:00Z' },
   ];
-  assert.deepEqual(threadsOf(runs), [
-    { thread: 'a', title: 'Una na usapan', status: 'running', at: '2026-12-17T03:00:00Z', messages: 2 },
-    { thread: 'b', title: 'Pangalawa', status: 'done', at: '2026-12-17T02:00:00Z', messages: 1 },
+  assert.deepEqual(threadsOf([...runs, { id: 'd', thread: 'd', kind: 'app', prompt: 'Calculator', status: 'queued', created_at: '2026-12-17T04:00:00Z' }]), [
+    { thread: 'd', title: 'Calculator', kind: 'app', status: 'queued', at: '2026-12-17T04:00:00Z', messages: 1 },
+    { thread: 'a', title: 'Una na usapan', kind: 'studio', status: 'running', at: '2026-12-17T03:00:00Z', messages: 2 },
+    { thread: 'b', title: 'Pangalawa', kind: 'studio', status: 'done', at: '2026-12-17T02:00:00Z', messages: 1 },
   ]);
 });
 

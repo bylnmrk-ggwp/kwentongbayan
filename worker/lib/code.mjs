@@ -13,15 +13,20 @@
 //     website, a check failed, or a migration would delete or rename something (that one is done at the PC).
 //  5. When the PC is free (no reel being made, no code run), its own folder takes the change (git merge --ff-only), so
 //     the skills and the worker run the new code; a change to the worker restarts it (index.mjs).
+// A conversation started as "Bagong web app" (code_runs.kind 'app') is not a change to the studio: the owner asks for
+// the code of a web app of their own. Claude builds it in the conversation's own folder (%LOCALAPPDATA%\KwentongBayan\
+// apps\<thread>), outside the repo, and the PC zips that folder to the bucket for the page's download button (packApp,
+// below). Nothing is committed or pushed; a reply carries on in the same folder and session.
 // The PC losing the internet fails nothing: each step that needs it waits and tries again (online, below). A PC that
 // stops halfway (a power cut, a restart) puts the message back in line when the worker starts again (store.mjs
 // recoverCode), and the message carries on in the same copy and Claude session.
 import { exec, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { childEnv } from './claude.mjs';
 
 export const CODE_TIMEOUT_MS = 2 * 3_600_000;   // a big change may take Claude a while
@@ -30,6 +35,7 @@ const STEP_MAX = 4000;                           // code_events.body
 const FLUSH_MS = 1500;                           // how often the steps go to the website
 const SUPABASE_CLI = 'supabase@3.6.0';
 const MAX_IMAGES = 4;
+export const ZIP_MAX_BYTES = 52_428_800;         // the reels bucket's file_size_limit
 const LINKED = ['claude-animation-skills', join('voice', '.venv')];
 
 // Where the PC keeps the copy of the repo and the screenshots: out of the repo, so neither is ever committed.
@@ -289,6 +295,156 @@ How this works:
   reply comes as the next message.`;
 }
 
+// "Bagong web app": the owner's own web app, in the conversation's own folder outside the repo, zipped for them at the
+// end. Nothing of the studio's is touched and nothing is pushed.
+export function appPrompt({ text, images = [], resume = false, again = false, dir, root }) {
+  const pictures = images.length
+    ? `\nThe owner attached ${images.length} picture(s). Look at each with the Read tool before anything else:\n${images.map(p => `- ${p}`).join('\n')}\n`
+    : '';
+  const rules = `work only in this app's folder (${dir}), check that it works, never put keys in it. The PC zips the folder
+for the owner's download when you finish. Answer in a few short lines for a phone, in the language of the message.`;
+  if (again) {
+    return `You were cut off while working on the owner's message below (the PC lost the internet, restarted or lost
+power); now it is back:
+
+<message>
+${text}
+</message>
+
+Carry on where you left off: first see what is already in the app's folder (${dir}). The same rules as before: ${rules}`;
+  }
+  if (resume) {
+    return `The owner replied about their web app on the studio's Code page:\n\n<message>\n${text}\n</message>\n${pictures}
+The same rules as before: ${rules}`;
+  }
+  return `The owner of the Kwentong Bayan studio sent this from the Code page of the studio website, most likely from
+their phone. It is not a change to the studio: they are asking for the code of a web app of their own.
+
+<message>
+${text}
+</message>
+${pictures}
+How this works:
+- Build it in this folder, the conversation's own: ${dir}. It is outside the studio's repo: never touch the repo
+  (${root}) or anything else on this PC outside this folder.
+- Make the whole app, working. Unless the owner asks for something else, plain HTML, CSS and JavaScript that open on a
+  phone and go on any free host; a framework (Next.js, React with Vite, …) only when they ask for one or the app truly
+  needs a server. Add a short README.md in the language of the message: what the app is, how to open or run it, and how
+  to put it online for free (Netlify Drop, Vercel or GitHub Pages).
+- Check that it works before you finish (its build or tests, or run its logic with node) and fix what fails.
+- Never put keys or passwords in it: leave a placeholder and say where the key goes (.env.example).
+- When you finish, the PC zips this folder (without node_modules, .git, .next and .env files) and the page gives the
+  owner a button to download it. A short piece of code (a snippet, one small file) can also go in your answer, in a
+  \`\`\` block: the page shows it with a Copy button.
+- Answer in a few short lines for a phone: what you made, its main files, and how to open or publish it. Write in the
+  language of the message (Tagalog or English). If you need the owner to decide something, ask and stop: their reply
+  comes as the next message.`;
+}
+
+// --- The app's ZIP ---
+
+// What goes in the download: every file in the app's folder but installed packages, git's own files, build caches and
+// .env files (keys; .env.example stays), and Claude Code's own settings. Links are never followed, so nothing outside
+// the folder can come along.
+const APP_SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.vercel', '.turbo', '.cache', '.claude']);
+const isEnvFile = name => /^\.env(\..+)?$/.test(name) && name !== '.env.example';
+export function appFiles(dir, sub = '') {
+  const out = [];
+  const entries = readdirSync(join(dir, sub), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const e of entries) {
+    const name = sub ? `${sub}/${e.name}` : e.name;
+    if (e.isDirectory() && !APP_SKIP_DIRS.has(e.name)) out.push(...appFiles(dir, name));
+    else if (e.isFile() && !isEnvFile(e.name)) out.push(name);
+  }
+  return out;
+}
+
+// The date and time a ZIP keeps for a file (MS-DOS format, local time, 2-second steps, from 1980).
+function dosTime(d) {
+  return {
+    time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
+    date: ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+  };
+}
+
+// A ZIP of `entries` ({ name, data, mtime }), each deflated unless that makes it bigger. Names are UTF-8 (flag bit
+// 11), so a file named in Tagalog with ñ comes out as it is. Small archives only: no ZIP64 (under 4 GB, 65535 files).
+export function zipFiles(entries) {
+  const parts = [], central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = Buffer.from(e.name, 'utf8');
+    const packed = deflateRawSync(e.data);
+    const stored = packed.length >= e.data.length;
+    const body = stored ? e.data : packed;
+    const { time, date } = dosTime(e.mtime ?? new Date());
+    const crc = crc32(e.data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);                   // version needed: 2.0
+    local.writeUInt16LE(0x0800, 6);               // UTF-8 names
+    local.writeUInt16LE(stored ? 0 : 8, 8);
+    local.writeUInt16LE(time, 10);
+    local.writeUInt16LE(date, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(e.data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const head = Buffer.alloc(46);
+    head.writeUInt32LE(0x02014b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(20, 6);
+    head.writeUInt16LE(0x0800, 8);
+    head.writeUInt16LE(stored ? 0 : 8, 10);
+    head.writeUInt16LE(time, 12);
+    head.writeUInt16LE(date, 14);
+    head.writeUInt32LE(crc, 16);
+    head.writeUInt32LE(body.length, 20);
+    head.writeUInt32LE(e.data.length, 24);
+    head.writeUInt16LE(name.length, 28);
+    head.writeUInt32LE(offset, 42);
+    parts.push(local, name, body);
+    central.push(head, name);
+    offset += local.length + name.length + body.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, dir, end]);
+}
+
+// The app's folder as a ZIP in the bucket, code/<owner>/apps/<message id>.zip: each message's own, so the page can give
+// every version (the first, and the app after each reply). The newest is also kept beside the folder on the PC.
+// Returns { path }, {} when the folder has no files, or { error }.
+const APP_FILES_MAX = 65_535;
+async function packApp(deps, dir, run, f, net) {
+  const names = appFiles(dir);
+  if (!names.length) {
+    f.note('Walang file sa folder ng app, kaya walang ZIP.');
+    return {};
+  }
+  const tooBig = `Masyadong malaki ang app para i-ZIP (lampas ${ZIP_MAX_BYTES / 1_048_576} MB o ${APP_FILES_MAX} file). Nasa PC pa rin ito: ${dir}`;
+  if (names.length > APP_FILES_MAX) return { error: tooBig };
+  let raw = 0;
+  for (const name of names) raw += statSync(join(dir, name)).size;
+  if (raw > 4 * ZIP_MAX_BYTES) return { error: tooBig };
+  const zip = zipFiles(names.map(name => {
+    const file = join(dir, name);
+    return { name, data: readFileSync(file), mtime: statSync(file).mtime };
+  }));
+  if (zip.length > ZIP_MAX_BYTES) return { error: tooBig };
+  const local = `${dir}.zip`;
+  writeFileSync(local, zip);
+  const path = `code/${deps.owner}/apps/${run.id}.zip`;
+  await net(() => deps.store.upload(path, local, 'application/zip'));
+  f.note(`Naka-ZIP na ang code: ${names.length} file, ${Math.max(1, Math.round(zip.length / 1024))} KB. I-download sa ibaba.`);
+  return { path };
+}
+
 // --- The run ---
 
 // Collects the steps as they come and saves them about every 1.5 s, with the activity line, so the website shows the
@@ -524,15 +680,20 @@ function setCopyThread(deps, thread) {
   writeFileSync(file, thread);
 }
 
+// A web app's own folder: one for each conversation, kept for its replies.
+export const appDir = (home, thread) => join(home, 'apps', thread);
+
 async function codeJob(deps, run) {
   const { store } = deps;
-  const dir = join(deps.home, 'code');
+  const app = run.kind === 'app';
+  const dir = app ? appDir(deps.home, run.thread) : join(deps.home, 'code');
   const stop = new AbortController();
   const f = feed(deps, run, () => stop.abort());
   const net = (step, offline) => online(deps, f, step, stop.signal, offline);
   // This message's own Claude session, when the PC stopped while Claude was on it: carried on where it was cut off.
   let session = run.session_id ?? null, reply = null;
-  const STOPPED = 'Inihinto mo ito. Walang na-push; nasa kopya pa ang nagawa, kaya puwede kang mag-reply para ituloy.';
+  const STOPPED = app ? 'Inihinto mo ito. Nasa folder pa ng app ang nagawa, kaya puwede kang mag-reply para ituloy.'
+    : 'Inihinto mo ito. Walang na-push; nasa kopya pa ang nagawa, kaya puwede kang mag-reply para ituloy.';
   // What became of the message; saved once, after everything, so a save that fails can never turn a push into a
   // failure (the save is tried again instead).
   const outcome = await (async () => {
@@ -540,18 +701,22 @@ async function codeJob(deps, run) {
       if (run.stop_requested_at) return ['stopped', { error: 'Inihinto mo ito bago pa nasimulan.' }];
       if (run.attempts > 1) f.note('Huminto ang PC habang ginagawa ito; itinutuloy kung saan naputol.');
       // A reply carries on the session of the conversation's last message, in the copy as that message left it, while
-      // the copy still holds this conversation; another conversation in between puts the copy back on main first.
-      const holds = copyThread(deps) === run.thread && existsSync(join(dir, '.git'));
+      // the copy still holds this conversation; another conversation in between puts the copy back on main first. A web
+      // app's folder is its conversation's alone, and the repo's copy is left as it is.
+      const holds = app ? existsSync(dir) : copyThread(deps) === run.thread && existsSync(join(dir, '.git'));
       // Its own session goes on only in the copy it worked in: in a copy put back on main (it no longer holds this
       // conversation), Claude would be told to carry on with changes that are gone, so the message starts over.
       if (session && !holds) session = null;
       let before = session ? null : await net(() => store.codeSession(run));
       const same = !!(session || before) && holds;
-      f.doing(same ? 'Itinutuloy ang usapan…' : 'Inihahanda ang kopya ng repo mula sa main…');
+      f.doing(same ? 'Itinutuloy ang usapan…' : app ? 'Inihahanda ang folder ng app…' : 'Inihahanda ang kopya ng repo mula sa main…');
       await f.flush();
-      if (!same) setCopyThread(deps, null);
-      await prepareCopy(deps, dir, { reset: !same }, f, net);
-      setCopyThread(deps, run.thread);
+      if (app) mkdirSync(dir, { recursive: true });
+      else {
+        if (!same) setCopyThread(deps, null);
+        await prepareCopy(deps, dir, { reset: !same }, f, net);
+        setCopyThread(deps, run.thread);
+      }
       const images = await fetchImages(deps, run, net);
       f.doing('Nagsisimula si Claude…');
 
@@ -559,7 +724,7 @@ async function codeJob(deps, run) {
       const ask = id => {
         result = null;
         began = false;
-        const prompt = codePrompt({ text: run.prompt, images, resume: !!id, again: !!id && id === session, dir, root: deps.root });
+        const prompt = (app ? appPrompt : codePrompt)({ text: run.prompt, images, resume: !!id, again: !!id && id === session, dir, root: deps.root });
         return deps.claude(prompt, {
           cwd: dir, resume: id, timeoutMs: CODE_TIMEOUT_MS, signal: stop.signal,
           onLine: line => {
@@ -595,7 +760,13 @@ async function codeJob(deps, run) {
       if (stop.signal.aborted) return ['stopped', { error: STOPPED }];
       if (claude.code !== 0) {
         const why = claude.exit === 124 ? `inabot ng ${CODE_TIMEOUT_MS / 3_600_000} oras` : short(claude.out, 300);
-        return ['failed', { error: `Hindi natapos ni Claude (${why}). Walang na-push; mag-reply para ituloy.` }];
+        return ['failed', { error: `Hindi natapos ni Claude (${why}). ${app ? 'Mag-reply' : 'Walang na-push; mag-reply'} para ituloy.` }];
+      }
+      if (app) {
+        f.doing('Ginagawang ZIP ang code…');
+        const zip = await packApp(deps, dir, run, f, net);
+        if (zip.error) return ['failed', { error: zip.error }];
+        return ['done', { app_zip: zip.path ?? null }];
       }
       f.doing('Sine-save ang mga pagbabago…');
       const pushed = await publish(deps, dir, run, f, stop.signal, net);

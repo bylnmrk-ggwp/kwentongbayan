@@ -64,7 +64,11 @@ test('the website may only send a message and ask to stop it: what the PC report
   const made = await send(A);
   assert.ifError(made.error);
   const id = made.data.id;
-  for (const fields of [{ status: 'running' }, { commit_sha: 'abc' }, { reply: 'x' }, { prompt: 'iba' }, { live_at: new Date().toISOString() }]) {
+  assert.ifError((await send(A, { kind: 'app' })).error, 'a web app conversation can be started');
+  assert.ok((await send(A, { kind: 'other' })).error, 'only the two kinds');
+  assert.ok((await send(A, { app_zip: `code/${A.id}/apps/${randomUUID()}.zip` })).error, 'the ZIP is the PC\'s to name');
+  for (const fields of [{ status: 'running' }, { commit_sha: 'abc' }, { reply: 'x' }, { prompt: 'iba' }, { live_at: new Date().toISOString() },
+    { kind: 'app' }, { app_zip: `code/${A.id}/apps/${randomUUID()}.zip` }]) {
     assert.ok((await A.client.from('code_runs').update(fields).eq('id', id)).error, JSON.stringify(fields));
   }
   assert.ifError((await A.client.from('code_runs').update({ stop_requested_at: new Date().toISOString() }).eq('id', id)).error);
