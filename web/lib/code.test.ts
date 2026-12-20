@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IMAGE_MAX_BYTES, MAX_IMAGES, blocks, doneText, elapsed, imageKind, imagesProblem, marks, mergeSteps, parseKind, parsePrompt, threadsOf, zipName } from './code.ts';
+import { FILE_MAX_BYTES, MAX_FILES, blocks, doneText, elapsed, fileKind, fileName, fileUrl, filesProblem, isCodeFile, isOwnFile, marks, mergeSteps, parseKind, parsePrompt, safeName, threadsOf, typeOf, zipName } from './code.ts';
 
 test('a message needs words, and not too many', () => {
   assert.deepEqual(parsePrompt('  Gawing asul ang button  '), { prompt: 'Gawing asul ang button' });
@@ -8,20 +8,59 @@ test('a message needs words, and not too many', () => {
   assert.ok('error' in parsePrompt('x'.repeat(20_001)));
 });
 
-test('a picture is known by its first bytes, not its name', () => {
-  assert.equal(imageKind(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0])), 'jpg');
-  assert.equal(imageKind(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0])), 'png');
-  assert.equal(imageKind(new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50])), 'webp');
-  assert.equal(imageKind(new TextEncoder().encode('<svg onload=alert(1)>')), null);
-  assert.equal(imageKind(new Uint8Array([])), null);
+const ME = '11111111-2222-3333-4444-555555555555';
+const OTHER = '99999999-2222-3333-4444-555555555555';
+const U = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+
+test('files: at most ten, none empty, each under the bucket\'s 50 MB and all under 100 MB', () => {
+  assert.equal(filesProblem([]), null);
+  assert.equal(filesProblem([FILE_MAX_BYTES, 40_000_000]), null, 'a 50 MB video fits');
+  assert.match(filesProblem(Array(MAX_FILES + 1).fill(1))!, /Hanggang 10/);
+  assert.match(filesProblem([0])!, /Walang laman/);
+  assert.match(filesProblem([Number.NaN])!, /Walang laman/);
+  assert.match(filesProblem([FILE_MAX_BYTES + 1])!, /lampas 50 MB/);
+  assert.match(filesProblem([45_000_000, 45_000_000, 45_000_000])!, /pagsasamahin/);
 });
 
-test('pictures: at most four, each and all under the limits', () => {
-  assert.equal(imagesProblem([]), null);
-  assert.equal(imagesProblem([500_000, 500_000, 500_000]), null);
-  assert.match(imagesProblem(Array(MAX_IMAGES + 1).fill(1))!, /Hanggang 4/);
-  assert.match(imagesProblem([IMAGE_MAX_BYTES + 1])!, /malaki/);
-  assert.match(imagesProblem([1_400_000, 1_400_000, 1_400_000])!, /pagsasamahin/);
+test('a file keeps its name in plain letters, and its extension, whatever the phone called it', () => {
+  assert.equal(safeName('Ñoño report (1).pdf'), 'Nono-report-1.pdf');
+  assert.equal(safeName('C:\\Users\\x\\Larawan ko.JPG'), 'Larawan-ko.JPG');
+  assert.equal(safeName('../../etc/passwd'), 'passwd');
+  assert.equal(safeName('.env'), 'env');
+  assert.equal(safeName('mga video - final .mp4'), 'mga-video-final.mp4');
+  assert.equal(safeName('???'), 'file');
+  assert.equal(safeName('con.txt'), 'file-con.txt', 'a Windows device name is not a file');
+  const long = safeName(`${'a'.repeat(300)}.mp4`);
+  assert.equal(long.length, 100);
+  assert.ok(long.endsWith('.mp4'));
+});
+
+test('only the owner\'s own uploads count as theirs; the page serves only the Code page\'s files', () => {
+  assert.ok(isOwnFile(ME, `code/${ME}/files/${U}/video.mp4`));
+  assert.ok(!isOwnFile(ME, `code/${OTHER}/files/${U}/video.mp4`), 'not someone else\'s');
+  assert.ok(!isOwnFile(ME, `code/${ME}/files/${U}/../../x.mp4`));
+  assert.ok(!isOwnFile(ME, `code/${ME}/out/${U}/x.zip`), 'what Claude sent is not an upload');
+  assert.ok(!isOwnFile(ME, `code/${ME}/files/${U}/.env`));
+  assert.ok(isCodeFile(`code/${ME}/files/${U}/video.mp4`));
+  assert.ok(isCodeFile(`code/${ME}/out/${U}/sagot.zip`));
+  assert.ok(isCodeFile(`code/${ME}/${U}.jpg`), 'a screenshot of before');
+  for (const p of [`${U}/reel.mp4`, `code/${ME}/apps/${U}.zip`, `code/${ME}/files/${U}/a/b.mp4`, `code/${ME}/out/${U}/..`, 'code/x/files/y/z.png']) {
+    assert.ok(!isCodeFile(p), p);
+  }
+});
+
+test('a file shows as a picture, a video or a sound by its extension, and anything else downloads', () => {
+  assert.equal(fileKind('a.JPG'), 'image');
+  assert.equal(fileKind('clip.mov'), 'video');
+  assert.equal(fileKind('boses.mp3'), 'audio');
+  assert.equal(fileKind('code.zip'), 'file');
+  assert.equal(fileKind('drawing.svg'), 'file', 'an SVG can run script: a download, never shown');
+  assert.equal(typeOf('page.html'), 'application/octet-stream', 'a web page never opens as one');
+  assert.equal(typeOf('noext'), 'application/octet-stream');
+  assert.equal(typeOf('x.pdf'), 'application/pdf');
+  assert.equal(fileName(`code/${ME}/out/${U}/sagot.zip`), 'sagot.zip');
+  assert.equal(fileUrl(`code/${ME}/out/${U}/sagot.zip`), `/code/file/${ME}/out/${U}/sagot.zip`);
+  assert.equal(fileUrl(`code/${ME}/out/${U}/sagot.zip`, true), `/code/file/${ME}/out/${U}/sagot.zip?dl=1`);
 });
 
 test('the end of a finished message says where its change is', () => {

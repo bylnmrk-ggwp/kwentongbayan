@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appDir, appFiles, appPrompt, checksFor, codePrompt, commitMessage, dbPassword, goLive, isClaudeOffline, isMigration, isOffline, readLine, riskySql, runCode, sh, toolLine, zipFiles } from '../lib/code.mjs';
+import { FILES_KEEP_MS, OUT_MAX, appDir, appFiles, appPrompt, checksFor, codePrompt, commitMessage, dbPassword, goLive, isClaudeOffline, isMigration, isOffline, readLine, removeOldFiles, riskySql, runCode, safeName, sh, toolLine, typeOf, zipFiles } from '../lib/code.mjs';
 
 const OWNER = '11111111-2222-3333-4444-555555555555';
 
@@ -76,13 +76,25 @@ test('the commit for leftovers is named by the message, and the password comes f
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('the prompt names the copy, the pictures, and that the PC pushes', () => {
-  const p = codePrompt({ text: 'Gawing asul ang button', images: ['C:/img/1.jpg'], dir: 'C:/copy', root: 'C:/live' });
+test('the prompt names the copy, the owner\'s files, the outbox for files back, and that the PC pushes', () => {
+  const p = codePrompt({ text: 'Gawing asul ang button', files: ['C:/files/r1/video.mp4'], outbox: 'C:/outbox/r1', dir: 'C:/copy', root: 'C:/live' });
   assert.match(p, /Gawing asul ang button/);
-  assert.match(p, /C:\/img\/1\.jpg/);
+  assert.match(p, /1 file\(s\)/);
+  assert.match(p, /C:\/files\/r1\/video\.mp4/);
+  assert.match(p, /send the owner a file[^]*C:\/outbox\/r1/);
   assert.match(p, /C:\/copy/);
   assert.match(p, /Never push/);
   assert.match(codePrompt({ text: 'ituloy mo', resume: true, dir: 'C:/copy' }), /replied/);
+  assert.doesNotMatch(codePrompt({ text: 'x', dir: 'C:/copy' }), /attached/, 'no files, no word of them');
+  assert.match(codePrompt({ text: 'x', again: true, outbox: 'C:/outbox/r1', dir: 'C:/copy' }), /C:\/outbox\/r1/, 'a message cut off keeps its outbox');
+});
+
+test('a file Claude sends keeps a plain name, and a type the page only plays or downloads', () => {
+  assert.equal(safeName('Ñoño report (1).pdf'), 'Nono-report-1.pdf', 'the same as the website\'s');
+  assert.equal(safeName('nul'), 'file-nul');
+  assert.equal(typeOf('clip.MP4'), 'video/mp4');
+  assert.equal(typeOf('page.html'), 'application/octet-stream');
+  assert.equal(typeOf('drawing.svg'), 'application/octet-stream');
 });
 
 // --- A whole run against real git: a bare "origin", the PC's own folder cloned from it, and Claude faked ---
@@ -162,7 +174,9 @@ const fakeSh = (npm = () => ({ code: 0, out: 'ok' }), ran = []) => (cmd, args, o
 test('a message is made in its own copy, pushed to main, and then taken by the PC\'s own folder', async () => {
   const t = await setup();
   try {
-    const run = message('Magdagdag ng notes', { images: [`code/${OWNER}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`, 'code/someone-else/x.jpg', '../../etc/passwd'] });
+    const run = message('Magdagdag ng notes', { images: [`code/${OWNER}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`, 'code/someone-else/x.jpg', '../../etc/passwd'],
+      files: [`code/${OWNER}/files/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee/video.mp4`, `code/99999999-2222-3333-4444-555555555555/files/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee/x.zip`,
+        `code/${OWNER}/files/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee/../../x.zip`] });
     const store = codeStore([run]);
     const calls = [];
     const deps = {
@@ -180,8 +194,12 @@ test('a message is made in its own copy, pushed to main, and then taken by the P
     assert.equal(await git(t.root, 'log', '-1', '--format=%s', 'origin/main'), 'studio: Magdagdag ng notes');
     assert.notEqual(calls[0].cwd, t.root, 'Claude works in its own copy, not in the PC\'s folder');
     assert.ok(!existsSync(join(t.root, 'notes.txt')), 'the PC\'s folder is untouched until it goes live');
-    assert.deepEqual(store.downloads, [`code/${OWNER}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`], 'only the owner\'s own pictures are fetched');
-    assert.match(calls[0].prompt, /1 picture/);
+    assert.deepEqual(store.downloads, [`code/${OWNER}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`, `code/${OWNER}/files/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee/video.mp4`],
+      'only the owner\'s own files are fetched');
+    assert.match(calls[0].prompt, /2 file\(s\)/);
+    assert.ok(existsSync(join(t.home, 'files', run.id, 'video.mp4')), 'a file keeps its name, outside the copy');
+    assert.ok(existsSync(join(t.home, 'files', run.id, 'larawan-1.jpg')));
+    assert.deepEqual(run.reply_files, undefined, 'nothing in the outbox, nothing sent');
     const bodies = store.steps.map(s => s.body);
     assert.ok(bodies.includes('Write(notes.txt)'), bodies.join(' | '));
     assert.ok(bodies.some(b => b.startsWith('Na-push sa main')), bodies.join(' | '));
@@ -642,10 +660,11 @@ test('the download leaves out packages, git, build caches and keys, but keeps .e
 });
 
 test('the web app prompt names its own folder, keeps Claude out of the repo, and pushes nothing', () => {
-  const p = appPrompt({ text: 'Gumawa ng to-do list app', images: ['C:/img/1.jpg'], dir: 'C:/apps/t1', root: 'C:/live' });
+  const p = appPrompt({ text: 'Gumawa ng to-do list app', files: ['C:/files/r1/drawing.jpg'], outbox: 'C:/outbox/r1', dir: 'C:/apps/t1', root: 'C:/live' });
   assert.match(p, /Gumawa ng to-do list app/);
   assert.match(p, /C:\/apps\/t1/);
-  assert.match(p, /C:\/img\/1\.jpg/);
+  assert.match(p, /C:\/files\/r1\/drawing\.jpg/);
+  assert.match(p, /C:\/outbox\/r1/);
   assert.match(p, /never touch the repo/);
   assert.match(p, /zips this folder/);
   assert.doesNotMatch(p, /git commit|supabase\/migrations/);
@@ -727,4 +746,81 @@ test('a web app with no files says so and makes no ZIP', async () => {
     assert.equal(store.uploads.length, 0);
     assert.ok(store.steps.some(s => s.body.startsWith('Walang file')));
   } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+// --- Files back from Claude, and the cloud's old files ---
+
+test('what Claude leaves in the outbox goes to the page, even when a check stops the push', async () => {
+  const t = await setup();
+  try {
+    const run = message('Gawan mo ako ng logo at video');
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(() => ({ code: 1, out: 'test failed' })),
+      claude: fakeClaude(cwd => {
+        const outbox = join(t.home, 'outbox', run.id);
+        writeFileSync(join(outbox, 'Logo ko (bago).png'), 'png');
+        mkdirSync(join(outbox, 'mga clip'));
+        writeFileSync(join(outbox, 'mga clip', 'una.mp4'), 'mp4');
+        writeFileSync(join(outbox, 'walang-laman.txt'), '');
+        mkdirSync(join(cwd, 'web'), { recursive: true });
+        writeFileSync(join(cwd, 'web', 'a.ts'), 'x\n');
+        return 0;
+      }, []) };
+    assert.equal(await runCode(deps), 'failed', 'the check failed');
+    assert.deepEqual(run.reply_files, [`code/${OWNER}/out/${run.id}/Logo-ko-bago.png`, `code/${OWNER}/out/${run.id}/mga-clip-una.mp4`]);
+    assert.deepEqual(store.uploads.map(u => u.type), ['image/png', 'video/mp4']);
+    assert.ok(store.steps.some(s => s.body.startsWith('Naipadala ang 2 file')));
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('the outbox sends at most twenty files, none over 50 MB, and says where the rest are on the PC', async () => {
+  const t = await setup();
+  try {
+    const run = message('Gawan mo ako ng maraming larawan', { kind: 'app' });
+    const store = codeStore([run]);
+    const deps = { store, root: t.root, home: t.home, owner: OWNER, sh: fakeSh(),
+      claude: fakeClaude(() => {
+        const outbox = join(t.home, 'outbox', run.id);
+        for (let i = 0; i < OUT_MAX + 2; i++) writeFileSync(join(outbox, `p${String(i).padStart(2, '0')}.png`), 'x');
+        writeFileSync(join(outbox, 'big.mp4'), Buffer.alloc(52_428_801));
+        return 0;
+      }, []) };
+    assert.equal(await runCode(deps), 'done');
+    assert.equal(run.reply_files.length, OUT_MAX);
+    assert.ok(!run.reply_files.some(p => p.endsWith('big.mp4')));
+    const errors = store.steps.filter(s => s.kind === 'error').map(s => s.body);
+    assert.ok(errors.some(b => /big\.mp4 para sa cloud[^]*Nasa PC ito/.test(b)), errors.join(' | '));
+    assert.ok(errors.some(b => b.startsWith(`Lampas ${OUT_MAX} file`)), errors.join(' | '));
+  } finally { rmSync(t.base, { recursive: true, force: true }); }
+});
+
+test('three days after a message ends its files leave the cloud; an upload no message names goes a day later', async () => {
+  const NOW = Date.parse('2026-12-20T12:00:00Z');
+  const ago = ms => new Date(NOW - ms).toISOString();
+  const U = n => `${String(n).repeat(8)}-bbbb-cccc-dddd-eeeeeeeeeeee`;
+  const old = { id: 'r1', images: [`code/${OWNER}/${U(1)}.jpg`], files: [`code/${OWNER}/files/${U(2)}/video.mp4`],
+    reply_files: [`code/${OWNER}/out/r1/sagot.zip`], finished_at: ago(FILES_KEEP_MS + 1) };
+  const fresh = { id: 'r2', images: [], files: [`code/${OWNER}/files/${U(3)}/doc.pdf`], reply_files: [], finished_at: ago(60_000) };
+  const removed = [], marked = [];
+  const store = {
+    async codeFilesDue(before) { return [old, fresh].filter(r => r.finished_at < before && !r.files_removed_at); },
+    async codeFilesNamed() { return [old, fresh].filter(r => !r.files_removed_at).flatMap(r => r.files); },
+    async codeUploads(skip) {
+      return [
+        { path: `code/${OWNER}/files/${U(4)}/lost.mp4`, created_at: ago(2 * 86_400_000) },     // never sent, 2 days
+        { path: `code/${OWNER}/files/${U(5)}/new.mp4`, created_at: ago(3_600_000) },           // still being sent
+        ...[old, fresh].flatMap(r => r.files).filter(p => !skip.has(p.slice(0, p.lastIndexOf('/')))).map(path => ({ path, created_at: ago(0) })),
+      ];
+    },
+    async remove(paths) { removed.push(...paths); },
+    async markCodeFilesRemoved(ids, at) { marked.push(...ids); for (const r of [old, fresh]) if (ids.includes(r.id)) r.files_removed_at = at; },
+  };
+  const deps = { store, owner: OWNER, log: () => {} };
+  assert.equal(await removeOldFiles(deps, NOW), 4);
+  assert.deepEqual(removed.sort(), [old.images[0], old.files[0], old.reply_files[0], `code/${OWNER}/files/${U(4)}/lost.mp4`].sort());
+  assert.deepEqual(marked, ['r1'], 'the fresh message keeps its files');
+  assert.equal(deps.codeFilesAt, NOW);
+  removed.length = 0;
+  assert.equal(await removeOldFiles(deps, NOW + 60_000), 1, 'once out, a message is never looked at again');
+  assert.deepEqual(removed, [`code/${OWNER}/files/${U(4)}/lost.mp4`]);
 });

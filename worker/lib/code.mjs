@@ -17,6 +17,11 @@
 // the code of a web app of their own. Claude builds it in the conversation's own folder (%LOCALAPPDATA%\KwentongBayan\
 // apps\<thread>), outside the repo, and the PC zips that folder to the bucket for the page's download button (packApp,
 // below). Nothing is committed or pushed; a reply carries on in the same folder and session.
+// Files go both ways. The owner attaches any file to a message (a picture, a video, a ZIP, a document): the phone puts
+// it in the bucket (code/<owner>/files/<uuid>/<name>) and the PC fetches it beside the copy for Claude (fetchFiles).
+// Claude sends files back by leaving them in its message's outbox, which the PC uploads for the page's download buttons
+// (sendOutbox, code/<owner>/out/<message id>/<name>). Three days after a message ends, its files leave the cloud (the
+// free plan has 1 GB in all) and stay on the PC (removeOldFiles).
 // The PC losing the internet fails nothing: each step that needs it waits and tries again (online, below). A PC that
 // stops halfway (a power cut, a restart) puts the message back in line when the worker starts again (store.mjs
 // recoverCode), and the message carries on in the same copy and Claude session.
@@ -34,8 +39,13 @@ const CHECK_TIMEOUT_MS = 20 * 60_000;
 const STEP_MAX = 4000;                           // code_events.body
 const FLUSH_MS = 1500;                           // how often the steps go to the website
 const SUPABASE_CLI = 'supabase@3.6.0';
-const MAX_IMAGES = 4;
+const MAX_IMAGES = 4;                            // code_runs.images: screenshots, from before files
+const MAX_FILES = 10;                            // code_runs.files: what the owner attached
+export const OUT_MAX = 20;                       // code_runs.reply_files: what Claude sends back
 export const ZIP_MAX_BYTES = 52_428_800;         // the reels bucket's file_size_limit
+const OUT_MAX_BYTES = 100_000_000;               // all of a message's files back, as the owner's (web/lib/code.ts)
+export const FILES_KEEP_MS = 3 * 86_400_000;     // a message's files leave the cloud this long after it ends
+const STRAY_MS = 86_400_000;                     // a file the phone put up for a message never sent, after this
 const LINKED = ['claude-animation-skills', join('voice', '.venv')];
 
 // Where the PC keeps the copy of the repo and the screenshots: out of the repo, so neither is ever committed.
@@ -250,10 +260,19 @@ export function dbPassword(root) {
 
 // --- The prompt ---
 
-export function codePrompt({ text, images = [], resume = false, again = false, dir, root }) {
-  const pictures = images.length
-    ? `\nThe owner attached ${images.length} picture(s). Look at each with the Read tool before anything else:\n${images.map(p => `- ${p}`).join('\n')}\n`
+// What the owner attached, and where Claude puts files for them, as the prompt says it.
+function filesText(files, outbox) {
+  const got = files.length
+    ? `\nThe owner attached ${files.length} file(s). Look at each before anything else (the Read tool for pictures and documents; a
+ZIP, a video or anything else with the tools you have, ffmpeg for a video's frames and sound):\n${files.map(p => `- ${p}`).join('\n')}\n`
     : '';
+  const send = outbox ? `\nTo send the owner a file (a picture, a video, a ZIP, a document), save it in ${outbox}. The page shows each one
+with a download button, up to ${OUT_MAX} files of at most 50 MB each. Only what is there when you finish is sent.\n` : '';
+  return got + send;
+}
+
+export function codePrompt({ text, files = [], outbox = '', resume = false, again = false, dir, root }) {
+  const pictures = filesText(files, outbox);
   if (again) {
     // The same session, cut off while it worked on this message (the internet, a restart, a power cut).
     return `You were cut off while working on the owner's message below (the PC lost the internet, restarted or lost
@@ -264,7 +283,7 @@ ${text}
 </message>
 
 Carry on where you left off. First see what is already done in this copy (${dir}): git status, and
-git log origin/main..HEAD. The same rules as before: work only in this copy, run the checks for what you change, commit,
+git log origin/main..HEAD.${pictures ? `\n${pictures}` : ''} The same rules as before: work only in this copy, run the checks for what you change, commit,
 never push. When you finish, answer in a few short lines for a phone, in the language of the message.`;
   }
   if (resume) {
@@ -297,10 +316,8 @@ How this works:
 
 // "Bagong web app": the owner's own web app, in the conversation's own folder outside the repo, zipped for them at the
 // end. Nothing of the studio's is touched and nothing is pushed.
-export function appPrompt({ text, images = [], resume = false, again = false, dir, root }) {
-  const pictures = images.length
-    ? `\nThe owner attached ${images.length} picture(s). Look at each with the Read tool before anything else:\n${images.map(p => `- ${p}`).join('\n')}\n`
-    : '';
+export function appPrompt({ text, files = [], outbox = '', resume = false, again = false, dir, root }) {
+  const pictures = filesText(files, outbox);
   const rules = `work only in this app's folder (${dir}), check that it works, never put keys in it. The PC zips the folder
 for the owner's download when you finish. Answer in a few short lines for a phone, in the language of the message.`;
   if (again) {
@@ -311,7 +328,7 @@ power); now it is back:
 ${text}
 </message>
 
-Carry on where you left off: first see what is already in the app's folder (${dir}). The same rules as before: ${rules}`;
+Carry on where you left off: first see what is already in the app's folder (${dir}).${pictures ? `\n${pictures}` : ''} The same rules as before: ${rules}`;
   }
   if (resume) {
     return `The owner replied about their web app on the studio's Code page:\n\n<message>\n${text}\n</message>\n${pictures}
@@ -552,21 +569,118 @@ async function prepareCopy(deps, dir, { reset }, f, net) {
   for (const sub of ['web', 'worker']) if (existsSync(join(dir, sub))) await ensureDeps(deps, join(dir, sub), f, net);
 }
 
-// The owner's screenshots, from the bucket to a folder outside the copy. Only paths in the owner's own code folder are
-// taken; the files are named by their place, never by the path the website sent.
-async function fetchImages(deps, run, net) {
-  const ok = new RegExp(`^code/${deps.owner}/[0-9a-f-]{36}\\.(jpg|png|webp)$`);
-  const wanted = (run.images ?? []).filter(p => ok.test(p)).slice(0, MAX_IMAGES);
+// A file's name as the bucket takes it (plain letters, digits, . _ -), its extension kept: "Ñoño report (1).pdf" is
+// Nono-report-1.pdf. The same as web/lib/code.ts safeName.
+const NAME_MAX = 100;
+export function safeName(name) {
+  const plain = String(name).split(/[\\/]/).pop().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-*\.-*/g, '.').replace(/-{2,}/g, '-').replace(/^[-._]+|[-.]+$/g, '');
+  // A name Windows keeps for a device (con, nul, com1.txt) can't be a file on the PC.
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(plain)) return safeName(`file-${plain}`);
+  if (plain.length <= NAME_MAX) return plain || 'file';
+  const dot = plain.lastIndexOf('.');
+  const ext = dot > 0 && plain.length - dot <= 12 ? plain.slice(dot) : '';
+  return plain.slice(0, NAME_MAX - ext.length).replace(/[-._]+$/, '') + ext;
+}
+
+// `name`, or with a number in front when another file already has it (2-larawan.jpg), within the bucket's name length.
+const unique = (name, taken) => {
+  let out = name;
+  for (let n = 2; taken.has(out.toLowerCase()); n++) out = safeName(`${n}-${name}`);
+  taken.add(out.toLowerCase());
+  return out;
+};
+
+// What the owner attached, from the bucket to a folder of the message's own outside the copy: the screenshots of
+// before (code/<owner>/<uuid>.jpg) and any file (code/<owner>/files/<uuid>/<name>). Only paths in the owner's own code
+// folder are taken; a file keeps the name the phone gave it, never a path. One already fetched (the PC stopped
+// halfway) is not fetched again.
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+async function fetchFiles(deps, run, net) {
+  const image = new RegExp(`^code/${deps.owner}/${UUID}\\.(jpg|png|webp)$`);
+  const file = new RegExp(`^code/${deps.owner}/files/${UUID}/[A-Za-z0-9][A-Za-z0-9._-]{0,${NAME_MAX - 1}}$`);
+  const wanted = [...(run.images ?? []).filter(p => image.test(p)).slice(0, MAX_IMAGES),
+    ...(run.files ?? []).filter(p => file.test(p)).slice(0, MAX_FILES)];
   if (!wanted.length) return [];
-  const folder = join(deps.home, 'images', run.id);
+  const folder = join(deps.home, 'files', run.id);
   mkdirSync(folder, { recursive: true });
-  const files = [];
+  const taken = new Set(), out = [];
   for (const [i, p] of wanted.entries()) {
-    const file = join(folder, `${i + 1}${extname(p)}`);
-    writeFileSync(file, await net(() => deps.store.download(p)));
-    files.push(file);
+    const local = join(folder, unique(image.test(p) ? `larawan-${i + 1}${extname(p)}` : basename(p), taken));
+    if (!existsSync(local)) writeFileSync(local, await net(() => deps.store.download(p)));
+    out.push(local);
   }
-  return files;
+  return out;
+}
+
+// The type the bucket keeps a file Claude sends as, so the page can show a picture or play a video; anything else is
+// a download (never a page that runs). The same as web/lib/code.ts typeOf.
+const TYPES = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+  mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4v: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav',
+  m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', pdf: 'application/pdf', zip: 'application/zip',
+  txt: 'text/plain', md: 'text/plain', csv: 'text/csv', json: 'application/json',
+};
+export const typeOf = name => TYPES[extname(name).slice(1).toLowerCase()] ?? 'application/octet-stream';
+
+// Every file in a folder and the folders in it (never a link, so nothing outside comes along), from its top.
+function filesIn(dir, sub = '') {
+  const out = [];
+  for (const e of readdirSync(join(dir, sub), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const name = sub ? `${sub}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...filesIn(dir, name));
+    else if (e.isFile()) out.push(name);
+  }
+  return out;
+}
+
+// What Claude left in the message's outbox, up to the bucket for the page: code/<owner>/out/<message id>/<name>, at
+// most OUT_MAX files of the bucket's 50 MB each and 100 MB in all. A file left out says so, and where it is on the PC.
+// Returns the paths that went up.
+async function sendOutbox(deps, run, outbox, f, net) {
+  if (!existsSync(outbox)) return [];
+  const taken = new Set(), out = [];
+  let total = 0;
+  for (const name of filesIn(outbox)) {
+    const file = join(outbox, name);
+    const size = statSync(file).size;
+    if (out.length >= OUT_MAX) {
+      f.note(`Lampas ${OUT_MAX} file ang ipapadala, kaya hindi na naipadala ang iba. Nasa PC ang lahat: ${outbox}`, 'error');
+      break;
+    }
+    if (!size) continue;
+    if (size > ZIP_MAX_BYTES || total + size > OUT_MAX_BYTES) {
+      f.note(`Masyadong malaki ang ${name} para sa cloud (lampas ${size > ZIP_MAX_BYTES ? '50 MB' : '100 MB lahat'}). Nasa PC ito: ${file}`, 'error');
+      continue;
+    }
+    const path = `code/${deps.owner}/out/${run.id}/${unique(safeName(name.replaceAll('/', '-')), taken)}`;
+    await net(() => deps.store.upload(path, file, typeOf(name)));
+    total += size;
+    out.push(path);
+  }
+  if (out.length) f.note(`Naipadala ang ${out.length} file. Makikita at mada-download sa ibaba.`);
+  return out;
+}
+
+// Three days after a message ends, its files leave the cloud (the free plan's 1 GB is mostly for the reels' videos):
+// what the owner attached and what Claude sent. They stay on the PC, in %LOCALAPPDATA%\KwentongBayan\files and
+// \outbox, and the page says so. A file the phone put up for a message that was never sent (the page closed halfway)
+// goes a day after it went up. Runs with the chores (cleanup.mjs runChores), about once an hour; returns how many went.
+export async function removeOldFiles(deps, now = Date.now()) {
+  const { store, owner, log } = deps;
+  deps.codeFilesAt = now;
+  const mine = p => typeof p === 'string' && p.startsWith(`code/${owner}/`);
+  const runs = await store.codeFilesDue(new Date(now - FILES_KEEP_MS).toISOString());
+  const old = runs.flatMap(r => [...(r.images ?? []), ...(r.files ?? []), ...(r.reply_files ?? [])]).filter(mine);
+  const named = new Set(await store.codeFilesNamed());
+  const folders = new Set([...named].map(p => p.slice(0, p.lastIndexOf('/'))));
+  const stray = (await store.codeUploads(folders)).filter(u => !named.has(u.path) && Date.parse(u.created_at) < now - STRAY_MS)
+    .map(u => u.path).filter(mine);
+  const paths = [...new Set([...old, ...stray])];
+  for (let i = 0; i < paths.length; i += 1000) await store.remove(paths.slice(i, i + 1000));
+  if (runs.length) await store.markCodeFilesRemoved(runs.map(r => r.id), new Date(now).toISOString());
+  if (paths.length) log?.(`code: took ${paths.length} old file(s) out of the cloud (the PC keeps what it fetched and sent)`);
+  return paths.length;
 }
 
 async function applyMigrations(deps, dir, files, f, net) {
@@ -691,7 +805,7 @@ async function codeJob(deps, run) {
   const f = feed(deps, run, () => stop.abort());
   const net = (step, offline) => online(deps, f, step, stop.signal, offline);
   // This message's own Claude session, when the PC stopped while Claude was on it: carried on where it was cut off.
-  let session = run.session_id ?? null, reply = null;
+  let session = run.session_id ?? null, reply = null, sent = [];
   const STOPPED = app ? 'Inihinto mo ito. Nasa folder pa ng app ang nagawa, kaya puwede kang mag-reply para ituloy.'
     : 'Inihinto mo ito. Walang na-push; nasa kopya pa ang nagawa, kaya puwede kang mag-reply para ituloy.';
   // What became of the message; saved once, after everything, so a save that fails can never turn a push into a
@@ -717,14 +831,16 @@ async function codeJob(deps, run) {
         await prepareCopy(deps, dir, { reset: !same }, f, net);
         setCopyThread(deps, run.thread);
       }
-      const images = await fetchImages(deps, run, net);
+      const files = await fetchFiles(deps, run, net);
+      const outbox = join(deps.home, 'outbox', run.id);
+      mkdirSync(outbox, { recursive: true });
       f.doing('Nagsisimula si Claude…');
 
       let result = null, began = false;
       const ask = id => {
         result = null;
         began = false;
-        const prompt = (app ? appPrompt : codePrompt)({ text: run.prompt, images, resume: !!id, again: !!id && id === session, dir, root: deps.root });
+        const prompt = (app ? appPrompt : codePrompt)({ text: run.prompt, files, outbox, resume: !!id, again: !!id && id === session, dir, root: deps.root });
         return deps.claude(prompt, {
           cwd: dir, resume: id, timeoutMs: CODE_TIMEOUT_MS, signal: stop.signal,
           onLine: line => {
@@ -762,6 +878,9 @@ async function codeJob(deps, run) {
         const why = claude.exit === 124 ? `inabot ng ${CODE_TIMEOUT_MS / 3_600_000} oras` : short(claude.out, 300);
         return ['failed', { error: `Hindi natapos ni Claude (${why}). ${app ? 'Mag-reply' : 'Walang na-push; mag-reply'} para ituloy.` }];
       }
+      // Claude's files go to the page before the checks, so they come even when a check stops the push.
+      sent = await sendOutbox(deps, run, outbox, f, net);
+      if (sent.length) f.keep({ reply_files: sent });
       if (app) {
         f.doing('Ginagawang ZIP ang code…');
         const zip = await packApp(deps, dir, run, f, net);
@@ -782,7 +901,8 @@ async function codeJob(deps, run) {
   })();
   const [status, fields] = outcome;
   await f.close();
-  const final = { status, activity: null, finished_at: new Date().toISOString(), reply, ...(session && { session_id: session }), ...fields };
+  const final = { status, activity: null, finished_at: new Date().toISOString(), reply, ...(session && { session_id: session }),
+    ...(sent.length && { reply_files: sent }), ...fields };
   for (let tries = 1; ; tries++) {
     try {
       await online(deps, null, () => store.updateCode(run.id, final));

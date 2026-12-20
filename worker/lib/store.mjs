@@ -282,7 +282,39 @@ export function supabaseStore(db, { owner } = {}) {
         .is('live_at', null), 'markCodeLive');
     },
 
-    // A file from the bucket (a screenshot sent with a message), as bytes.
+    // Finished messages whose files are still in the cloud, ended before `before` (lib/code.mjs removeOldFiles).
+    async codeFilesDue(before) {
+      return must(await db.from('code_runs').select('id,images,files,reply_files').eq('owner', owner)
+        .in('status', ['done', 'failed', 'stopped']).lt('finished_at', before).is('files_removed_at', null)
+        .order('finished_at').limit(200), 'codeFilesDue');
+    },
+
+    // Every file a message names that is still in the cloud: what the owner attached.
+    async codeFilesNamed() {
+      const rows = must(await db.from('code_runs').select('files').eq('owner', owner).is('files_removed_at', null)
+        .limit(1000), 'codeFilesNamed');
+      return rows.flatMap(r => r.files ?? []);
+    },
+
+    // What the phone put up on the Code page, code/<owner>/files/<uuid>/<name>, with when each went up; the folders in
+    // `skip` (those a message names) are not looked into.
+    async codeUploads(skip = new Set()) {
+      const base = `code/${owner}/files`;
+      const list = async folder => must(await db.storage.from('reels').list(folder, { limit: 1000 }), `list ${folder}`);
+      const out = [];
+      for (const dir of await list(base)) {
+        const folder = `${base}/${dir.name}`;
+        if (dir.id || skip.has(folder)) continue;
+        for (const f of await list(folder)) if (f.id) out.push({ path: `${folder}/${f.name}`, created_at: f.created_at });
+      }
+      return out;
+    },
+
+    async markCodeFilesRemoved(ids, at) {
+      if (ids.length) must(await db.from('code_runs').update({ files_removed_at: at }).eq('owner', owner).in('id', ids), 'markCodeFilesRemoved');
+    },
+
+    // A file from the bucket (one the owner attached to a message), as bytes.
     async download(objectPath) {
       const blob = must(await db.storage.from('reels').download(objectPath), `download ${objectPath}`);
       return Buffer.from(await blob.arrayBuffer());

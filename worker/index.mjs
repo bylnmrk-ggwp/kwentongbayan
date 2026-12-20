@@ -78,9 +78,9 @@ setInterval(() => store.heartbeat().catch(e => log('heartbeat failed:', e.messag
 
 // Small jobs that must not wait for a render, on their own timer too (lib/cleanup.mjs runChores): a test notification
 // asked for on the website, a video the owner asked to have back ("Kunin mula sa PC"), copying finished reels into the
-// PC's video folder (on the first pass, every one not there yet), the hourly cleanup of the cloud, and the folder's
-// numbers for the website.
-const choreDeps = { store, media, root, log, push, videoDir, budget, guard };
+// PC's video folder (on the first pass, every one not there yet), the hourly cleanup of the cloud (the Code page's
+// files too, 3 days after their message), and the folder's numbers for the website.
+const choreDeps = { store, media, root, log, push, videoDir, budget, guard, owner: OWNER_ID };
 let choring = false;
 setInterval(async () => {
   if (choring) return;

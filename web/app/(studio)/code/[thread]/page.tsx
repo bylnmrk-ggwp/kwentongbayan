@@ -46,19 +46,11 @@ async function Conversation({ params }: { params: Promise<{ thread: string }> })
     if (!rows || rows.length < PAGE) break;
   }
 
-  // The pictures are in the private bucket: links that work for an hour.
-  const paths = runs.flatMap(r => r.images);
-  const images: Record<string, string> = {};
-  if (paths.length) {
-    const { data: signed } = await supabase.storage.from('reels').createSignedUrls(paths, 3600);
-    for (const s of signed ?? []) if (s.path && s.signedUrl) images[s.path] = s.signedUrl;
-  }
-
   return (
     <>
       <h1 className="text-xl font-bold text-gold line-clamp-2 sm:text-2xl">{runs[0].prompt}</h1>
       {/* A new message (sent from here) loads the conversation anew. */}
-      <CodeLive key={runs.map(r => r.id).join()} thread={thread} runs={runs} steps={steps} images={images} />
+      <CodeLive key={runs.map(r => r.id).join()} thread={thread} runs={runs} steps={steps} />
       <CodeComposer thread={thread} kind={runs[0].kind} />
     </>
   );

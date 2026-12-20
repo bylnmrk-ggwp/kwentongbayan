@@ -5,6 +5,7 @@ import { Check, Circle, Download, Square, X } from 'lucide-react';
 import { codeUpdates, stopCode } from '@/app/code-actions';
 import { STATUS_LABEL, blocks, commitUrl, doneText, elapsed, isActive, marks, mergeSteps, type CodeRun, type CodeStep } from '@/lib/code';
 import { ActionButton } from '@/components/ActionButton';
+import { CodeFiles } from '@/components/CodeFiles';
 import { CopyButton } from '@/components/CopyButton';
 
 const LIVE_MS = 1500;          // while the PC works on a message: its steps come in as it goes
@@ -14,12 +15,10 @@ const SPINNER = ['·', '✢', '✱', '✶', '✻', '✽', '✻', '✶', '✱', '
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
 
 // A conversation on the Code page, live: each message, then what Claude does with it the way Claude Code's terminal
-// shows it (● Read(web/app/page.tsx), ⎿ notes, a spinner with what it is doing now and for how long), then its answer
-// and where the change went. While the PC works, the page asks for new steps every second or two; it stops asking
-// once nothing is left to change.
-export function CodeLive({ thread, runs: firstRuns, steps: firstSteps, images }: {
-  thread: string; runs: CodeRun[]; steps: CodeStep[]; images: Record<string, string>;
-}) {
+// shows it (● Read(web/app/page.tsx), ⎿ notes, a spinner with what it is doing now and for how long), then its answer,
+// the files it sent, and where the change went. While the PC works, the page asks for new steps every second or two;
+// it stops asking once nothing is left to change.
+export function CodeLive({ thread, runs: firstRuns, steps: firstSteps }: { thread: string; runs: CodeRun[]; steps: CodeStep[] }) {
   const router = useRouter();
   const [runs, setRuns] = useState(firstRuns);
   const [steps, setSteps] = useState(firstSteps);
@@ -83,16 +82,14 @@ export function CodeLive({ thread, runs: firstRuns, steps: firstSteps, images }:
   return (
     <div className="space-y-8">
       {runs.map(run => (
-        <Message key={run.id} run={run} steps={byRun.get(run.id) ?? []} images={images} now={now} spinner={SPINNER[frame]} />
+        <Message key={run.id} run={run} steps={byRun.get(run.id) ?? []} now={now} spinner={SPINNER[frame]} />
       ))}
       <div ref={end} />
     </div>
   );
 }
 
-function Message({ run, steps, images, now, spinner }: {
-  run: CodeRun; steps: CodeStep[]; images: Record<string, string>; now: number; spinner: string;
-}) {
+function Message({ run, steps, now, spinner }: { run: CodeRun; steps: CodeStep[]; now: number; spinner: string }) {
   const working = isActive(run);
   // Claude's last words are its answer, shown below the steps on their own: not twice.
   const reply = run.reply?.trim();
@@ -119,17 +116,7 @@ function Message({ run, steps, images, now, spinner }: {
     <article className="space-y-3" aria-label={`Mensahe, ${STATUS_LABEL[run.status]}`}>
       <div className="ml-auto w-fit max-w-[92%] rounded-2xl rounded-br-sm bg-gold/15 px-4 py-3 ring-1 ring-gold/25">
         <p className="whitespace-pre-wrap text-[15px]">{run.prompt}</p>
-        {run.images.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {run.images.map((path, i) => images[path] && (
-              <a key={path} href={images[path]} target="_blank" rel="noreferrer">
-                {/* a short-lived signed link to the private bucket: nothing for next/image to optimise */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={images[path]} alt={`Larawan ${i + 1}`} className="h-24 w-24 rounded-lg border border-white/15 object-cover" />
-              </a>
-            ))}
-          </div>
-        )}
+        <CodeFiles paths={[...run.images, ...run.files]} removed={!!run.files_removed_at} label="Mga file na ipinadala mo" />
         <p className="mt-1 text-right text-xs text-cream/55">{when.format(new Date(run.created_at))}</p>
       </div>
 
@@ -155,6 +142,13 @@ function Message({ run, steps, images, now, spinner }: {
             ? <p key={i} className="whitespace-pre-wrap"><Marked text={b.text} /></p>
             : <CodeBlock key={i} lang={b.lang} text={b.text} />)}
         </div>
+      )}
+
+      {run.reply_files.length > 0 && (
+        <section aria-label="Mga file mula kay Claude" className="space-y-1">
+          <p className="text-xs font-semibold tracking-wide text-gold uppercase">Mga file mula kay Claude</p>
+          <CodeFiles paths={run.reply_files} removed={!!run.files_removed_at} label="Mga file mula kay Claude" />
+        </section>
       )}
 
       {run.app_zip && (

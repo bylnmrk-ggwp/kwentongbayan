@@ -15,7 +15,7 @@ const DOT: Record<CodeRun['status'], string> = {
 
 // The Code page: tell Claude Code on the PC what to change in the studio, small or big, and it changes the code,
 // checks it and pushes it to main; or ask it for a new web app of your own, which it makes apart from the studio and
-// gives as a ZIP. A new message starts a conversation; the conversations so far are below it.
+// gives as a ZIP. Files go both ways: the owner attaches any, and Claude sends some back. A new message starts a conversation; the conversations so far are below it.
 export default function CodePage() {
   return (
     <div className="space-y-6">
@@ -24,7 +24,8 @@ export default function CodePage() {
         <p className="text-sm text-cream/60">
           Sabihin kay Claude ang babaguhin sa studio, maliit man o malaki: gagawin niya ito sa PC mo, susuriin, at ipu-push
           sa main. Pagkalipas ng 1 o 2 minuto, nasa website na ang pagbabago. O pumili ng Bagong web app: gagawa siya ng
-          sariling app mo, hiwalay sa studio, at ibibigay ang code bilang ZIP.
+          sariling app mo, hiwalay sa studio, at ibibigay ang code bilang ZIP. Puwede kayong magpadala ng file sa isa&apos;t
+          isa: larawan, video, ZIP o dokumento.
         </p>
         <Suspense fallback={null}><PcStatus about="code" /></Suspense>
       </div>

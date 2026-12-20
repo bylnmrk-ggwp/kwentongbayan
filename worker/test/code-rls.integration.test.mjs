@@ -67,8 +67,12 @@ test('the website may only send a message and ask to stop it: what the PC report
   assert.ifError((await send(A, { kind: 'app' })).error, 'a web app conversation can be started');
   assert.ok((await send(A, { kind: 'other' })).error, 'only the two kinds');
   assert.ok((await send(A, { app_zip: `code/${A.id}/apps/${randomUUID()}.zip` })).error, 'the ZIP is the PC\'s to name');
+  assert.ifError((await send(A, { files: [`code/${A.id}/files/${randomUUID()}/video.mp4`] })).error, 'a message names its files');
+  assert.ok((await send(A, { reply_files: [`code/${A.id}/out/${randomUUID()}/x.zip`] })).error, "what Claude sends is the PC's to name");
+  assert.ok((await send(A, { files_removed_at: new Date().toISOString() })).error, 'and so is the cleanup');
+  assert.ok((await send(A, { files: Array.from({ length: 11 }, () => `code/${A.id}/files/${randomUUID()}/a.png`) })).error, 'at most ten files');
   for (const fields of [{ status: 'running' }, { commit_sha: 'abc' }, { reply: 'x' }, { prompt: 'iba' }, { live_at: new Date().toISOString() },
-    { kind: 'app' }, { app_zip: `code/${A.id}/apps/${randomUUID()}.zip` }]) {
+    { kind: 'app' }, { app_zip: `code/${A.id}/apps/${randomUUID()}.zip` }, { files: [] }, { reply_files: [] }]) {
     assert.ok((await A.client.from('code_runs').update(fields).eq('id', id)).error, JSON.stringify(fields));
   }
   assert.ifError((await A.client.from('code_runs').update({ stop_requested_at: new Date().toISOString() }).eq('id', id)).error);
@@ -78,6 +82,19 @@ test('the website may only send a message and ask to stop it: what the PC report
   assert.ok((await A.client.from('code_events').insert({ run: id, kind: 'note', body: 'fake' })).error, 'steps come only from the PC');
   await A.client.from('code_runs').delete().eq('id', id);
   assert.equal((await admin.from('code_runs').select('id').eq('id', id)).data.length, 1, 'a message stays');
+});
+
+test("a file goes up by a signed link only into the owner's own code folder", { skip }, async () => {
+  const mine = `code/${A.id}/files/${randomUUID()}/video.mp4`;
+  const link = await A.client.storage.from('reels').createSignedUploadUrl(mine);
+  assert.ifError(link.error);
+  const put = await fetch(link.data.signedUrl, { method: 'PUT', headers: { 'content-type': 'video/mp4' }, body: JPG });
+  assert.ok(put.ok, `the phone's upload: HTTP ${put.status}`);
+  uploaded.push(mine);
+  assert.equal((await A.client.storage.from('reels').info(mine)).data?.size, JPG.length);
+  assert.ok((await B.client.storage.from('reels').info(mine)).error, "another user can't see it");
+  assert.ok((await A.client.storage.from('reels').createSignedUploadUrl(`code/${B.id}/files/${randomUUID()}/x.mp4`)).error,
+    "no link into someone else's folder");
 });
 
 test('pictures go only in the owner\'s own code folder, and only they can see them', { skip }, async () => {

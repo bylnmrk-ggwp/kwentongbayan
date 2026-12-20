@@ -1,27 +1,34 @@
-// The Code page: the owner tells Claude Code on the PC what to change in the studio, with screenshots if they like,
-// and watches it work. The PC makes the change in its own copy of the repo, runs the checks and pushes to main
+// The Code page: the owner tells Claude Code on the PC what to change in the studio, with files if they like (pictures,
+// videos, a ZIP, documents), and watches it work. The PC makes the change in its own copy of the repo, runs the checks and pushes to main
 // (worker/lib/code.mjs); Vercel then deploys the website. Each message is a run; a reply carries on the conversation.
 // A conversation started as "Bagong web app" (kind 'app') asks for the code of a web app of the owner's own instead: the
 // PC builds it in a folder of its own, outside the repo, pushes nothing, and zips it for the page's download button.
+// Files go both ways: the phone puts the owner's straight in the bucket (code/<owner>/files/<uuid>/<name>, never through
+// the website, so a video fits), and what Claude leaves in its message's outbox on the PC comes back the same way
+// (code/<owner>/out/<message id>/<name>, worker/lib/code.mjs). The page shows both, each with its download.
 
 export type CodeStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';
 export type CodeKind = 'studio' | 'app';
 export type CodeRun = {
-  id: string; created_at: string; thread: string; kind: CodeKind; prompt: string; images: string[]; status: CodeStatus; app_zip: string | null;
+  id: string; created_at: string; thread: string; kind: CodeKind; prompt: string; status: CodeStatus; app_zip: string | null;
+  images: string[];           // screenshots sent before files could be (code/<owner>/<uuid>.jpg); new messages use files
+  files: string[];            // what the owner attached
+  reply_files: string[];      // what Claude sent back
+  files_removed_at: string | null;   // when the PC took this message's files out of the cloud (it keeps them)
   activity: string | null; reply: string | null; commit_sha: string | null; error: string | null;
   stop_requested_at: string | null; started_at: string | null; finished_at: string | null; live_at: string | null;
 };
 export type CodeStepKind = 'text' | 'tool' | 'note' | 'error';
 export type CodeStep = { id: number; run: string; kind: CodeStepKind; body: string };
 
-export const RUN_FIELDS = 'id,created_at,thread,kind,prompt,images,status,app_zip,activity,reply,commit_sha,error,stop_requested_at,started_at,finished_at,live_at';
+export const RUN_FIELDS = 'id,created_at,thread,kind,prompt,images,files,reply_files,status,app_zip,activity,reply,commit_sha,error,stop_requested_at,started_at,finished_at,live_at,files_removed_at';
 export const STEP_FIELDS = 'id,run,kind,body';
 
 export const PROMPT_MAX = 20_000;              // the same as code_runs.prompt
-export const MAX_IMAGES = 4;                   // the same as code_runs.images
-export const IMAGE_MAX_BYTES = 1_500_000;      // one picture, after the phone shrinks it
-export const IMAGES_MAX_BYTES = 3_500_000;     // all of a message's pictures (the server action takes 4 MB)
-export const IMAGE_EDGE = 1600;                // the phone shrinks a picture to this many pixels on its long side
+export const MAX_FILES = 10;                   // the same as code_runs.files
+export const FILE_MAX_BYTES = 52_428_800;      // the reels bucket's file_size_limit (50 MB, Supabase's free plan)
+export const FILES_MAX_BYTES = 100_000_000;    // all of a message's files: the free plan's cloud is 1 GB in all
+export const FILES_KEEP_DAYS = 3;              // the PC takes a message's files out of the cloud this long after it ends
 
 export const ACTIVE: CodeStatus[] = ['queued', 'running'];
 export const isActive = (run: Pick<CodeRun, 'status'>) => ACTIVE.includes(run.status);
@@ -40,23 +47,58 @@ export function parsePrompt(text: string): { prompt: string } | { error: string 
   return { prompt };
 }
 
-// A picture by its first bytes, whatever its name or the type the browser gave it says; null: not one the PC takes.
-export function imageKind(bytes: Uint8Array): 'jpg' | 'png' | 'webp' | null {
-  const at = (i: number, ...b: number[]) => b.every((x, j) => bytes[i + j] === x);
-  if (at(0, 0xff, 0xd8, 0xff)) return 'jpg';
-  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'png';
-  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'webp';
+// Why a message's files can't be sent, by their sizes; null: they can.
+export function filesProblem(sizes: number[]): string | null {
+  if (sizes.length > MAX_FILES) return `Hanggang ${MAX_FILES} file lang sa isang mensahe.`;
+  if (sizes.some(s => !(s > 0))) return 'Walang laman ang isang file.';
+  if (sizes.some(s => s > FILE_MAX_BYTES)) return 'Masyadong malaki ang isang file (lampas 50 MB). Hatiin o paliitin muna.';
+  if (sizes.reduce((a, b) => a + b, 0) > FILES_MAX_BYTES) return 'Masyadong malaki ang mga file kung pagsasamahin (lampas 100 MB). Magpadala ng mas kaunti.';
   return null;
 }
-export const IMAGE_TYPE = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
 
-// Why a message's pictures can't be sent, by their sizes; null: they can.
-export function imagesProblem(sizes: number[]): string | null {
-  if (sizes.length > MAX_IMAGES) return `Hanggang ${MAX_IMAGES} larawan lang sa isang mensahe.`;
-  if (sizes.some(s => s > IMAGE_MAX_BYTES)) return 'Masyadong malaki ang isang larawan (lampas 1.5 MB). Subukan ang screenshot o mas maliit na larawan.';
-  if (sizes.reduce((a, b) => a + b, 0) > IMAGES_MAX_BYTES) return 'Masyadong malaki ang mga larawan kung pagsasamahin. Magpadala ng mas kaunti.';
-  return null;
+// A file's name as the bucket takes it (plain letters, digits, . _ -), its extension kept: "Ñoño report (1).pdf" is
+// Nono-report-1.pdf. The same as worker/lib/code.mjs safeName.
+const NAME_MAX = 100;
+export function safeName(name: string): string {
+  const plain = String(name).split(/[\\/]/).pop()!.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-*\.-*/g, '.').replace(/-{2,}/g, '-').replace(/^[-._]+|[-.]+$/g, '');
+  // A name Windows keeps for a device (con, nul, com1.txt) can't be a file on the PC.
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(plain)) return safeName(`file-${plain}`);
+  if (plain.length <= NAME_MAX) return plain || 'file';
+  const dot = plain.lastIndexOf('.');
+  const ext = dot > 0 && plain.length - dot <= 12 ? plain.slice(dot) : '';
+  return plain.slice(0, NAME_MAX - ext.length).replace(/[-._]+$/, '') + ext;
 }
+
+const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const NAME_PART = `[A-Za-z0-9][A-Za-z0-9._-]{0,${NAME_MAX - 1}}`;
+const OWN_FILE = new RegExp(`^code/(${UUID_PART})/files/${UUID_PART}/${NAME_PART}$`);
+const CODE_FILE = new RegExp(`^code/${UUID_PART}/(?:${UUID_PART}\\.(?:jpg|png|webp)|(?:files|out)/${UUID_PART}/${NAME_PART})$`);
+// A file the owner attached, in their own folder, as the phone put it there.
+export const isOwnFile = (owner: string, path: string) => OWN_FILE.exec(String(path))?.[1] === owner;
+// Any of the Code page's files: one the owner attached, one Claude sent, or a screenshot from before. Row-level
+// security keeps each to its owner.
+export const isCodeFile = (path: string) => CODE_FILE.test(String(path));
+
+export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+
+// The types the page can show or play itself, by a file's extension; anything else (an SVG, a web page, a ZIP) goes up
+// and down as plain bytes, a download, so nothing the owner or Claude sends ever runs as a page.
+const TYPES: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+  mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4v: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav',
+  m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', pdf: 'application/pdf', zip: 'application/zip',
+  txt: 'text/plain', md: 'text/plain', csv: 'text/csv', json: 'application/json',
+};
+const ext = (name: string) => name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+export const typeOf = (name: string) => TYPES[ext(name)] ?? 'application/octet-stream';
+// What the page shows a file as: a picture, a video or a sound it can play, or a file to download.
+export function fileKind(name: string): 'image' | 'video' | 'audio' | 'file' {
+  const type = typeOf(name);
+  return type.startsWith('image/') ? 'image' : type.startsWith('video/') ? 'video' : type.startsWith('audio/') ? 'audio' : 'file';
+}
+// The page's own link to a file (app/(studio)/code/file): it never runs out, as a signed link to the bucket would.
+export const fileUrl = (path: string, download = false) => `/code/file/${path.replace(/^code\//, '')}${download ? '?dl=1' : ''}`;
 
 export const STATUS_LABEL: Record<CodeStatus, string> = {
   queued: 'Naghihintay sa PC',
