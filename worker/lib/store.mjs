@@ -148,6 +148,20 @@ export function supabaseStore(db, { owner } = {}) {
         'clearPushTest');
     },
 
+    // --- ElevenLabs (lib/eleven.mjs) ---
+
+    // The keys the owner saved on the Settings page and the PC hasn't taken yet, oldest first.
+    async elevenlabsInbox() {
+      return must(await db.from('elevenlabs_inbox').select('id,api_key').eq('owner', owner).order('id'), 'elevenlabsInbox');
+    },
+    async clearElevenlabsInbox(ids) {
+      if (ids.length) must(await db.from('elevenlabs_inbox').delete().eq('owner', owner).in('id', ids), 'clearElevenlabsInbox');
+    },
+    // On or off, the plan and the characters used, for the Settings card (never the key).
+    async publishElevenlabs(status) {
+      must(await db.from('worker_status').update({ elevenlabs: status }).eq('id', 1), 'publishElevenlabs');
+    },
+
     // The thumbnail's look the owner picked on the Settings page (lib/media.mjs lookArgs): null when they never saved
     // their settings (the default look).
     async thumbnailLook() {

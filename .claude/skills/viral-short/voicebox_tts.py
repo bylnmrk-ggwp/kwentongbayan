@@ -26,6 +26,13 @@ A line that starts with a voice tag, such as "[lola] Sino ’yan?", is read by t
 one of the Tagalog voices in voice/voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each).
 Tags work when the narrator is a voxcpm:* voice; with another narrator, the narrator reads those lines too.
 
+With an ElevenLabs key (ELEVENLABS_API_KEY: the owner saves it on the studio's Settings page and the worker puts it in
+worker/.env), a character's line is read by an ElevenLabs voice instead (eleven_multilingual_v2, which speaks Filipino).
+Each character's voice is designed once with ElevenLabs' Voice Design, from the description in ELEVEN_CAST below, saved
+to the owner's ElevenLabs account and kept in voice/elevenlabs.json (ELEVENLABS_VOICES), so every reel gets the same
+voice. The narrator stays the PC's voice. When ElevenLabs can't read a line (no characters left this month, a wrong key,
+no internet), the PC's own voice for that character reads it and the reel is still made. The key is never printed.
+
     python voicebox_tts.py <voice> [--speed 1.1] [--hinto kuwento|mabilis|drama] [--model tts-1] [--instructions "fast, punchy, curious"]
     python voicebox_tts.py --list            # every voice Voicebox accepts
 
@@ -45,11 +52,18 @@ import re
 import statistics
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import wave
 
 VOICEBOX = os.environ.get('VOICEBOX_URL', 'http://127.0.0.1:17493').rstrip('/')
 TAGALOG = os.environ.get('TAGALOG_VOICE_URL', 'http://127.0.0.1:17494').rstrip('/')
+ELEVEN = os.environ.get('ELEVENLABS_URL', 'https://api.elevenlabs.io').rstrip('/')
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
+ELEVEN_VOICES = os.environ.get('ELEVENLABS_VOICES') or os.path.join(ROOT, 'voice', 'elevenlabs.json')
+ELEVEN_MODEL = 'eleven_multilingual_v2'            # Filipino among its languages, and it takes a speed
+ELEVEN_DESIGN_MODEL = 'eleven_multilingual_ttv_v2'
+ELEVEN_RATE = 24000                                # PCM every plan gets; brought to the PC voices' rate
 
 
 def server_for(voice):
@@ -114,10 +128,139 @@ def split_tag(line):
     return (m.group(1).lower(), line[m.end():].strip()) if m else (None, line.strip())
 
 
-def voice_for(tag, narrator):
+def voice_for(tag, narrator, eleven=False):
     if tag is None or not narrator.startswith('voxcpm:'):
         return narrator
-    return f'voxcpm:{tag}'
+    return f'elevenlabs:{tag}' if eleven and tag in ELEVEN_CAST else f'voxcpm:{tag}'
+
+
+# --- ElevenLabs for the characters ---------------------------------------------------------------------------------
+
+# Each character's voice as ElevenLabs' Voice Design is asked for it: who they are (in English, as Voice Design reads
+# best), and the Tagalog words it speaks while it is designed (100 to 1000 letters). The same kinds as the PC's own
+# voices (voice/voices); a -2 is a second character of the kind, who must sound different.
+_WORDS = {
+    'lolo': 'Noong bata pa ako, wala pang kuryente rito sa amin. Gasera lang ang ilaw namin tuwing gabi, at ang lolo ko '
+            'ang nagkukuwento tungkol sa mga engkanto sa gubat. Makinig kayo, mga apo, at huwag kayong lalabas pagsapit ng dilim.',
+    'lola': 'Halika rito, apo. Kumain ka muna bago matulog. Huwag kang matakot sa kulog at kidlat, nandito lang si Lola. '
+            'Ikukuwento ko sa iyo kung paano kami namuhay noon sa probinsiya, noong bata pa ako at wala pang telebisyon.',
+    'batang-lalaki': 'Lola, lola! Totoo po ba na may nakatira sa puno ng balete? Nakita ko po kasi kagabi, may ilaw na '
+                     'gumagalaw sa may bakuran! Hindi po ako nagsisinungaling, pangako po, sumama po kayo sa akin para makita ninyo.',
+    'batang-babae': 'Nanay, tingnan mo po! Ang ganda ng buwan ngayong gabi, parang malaking bilog na keso. Puwede po ba '
+                    'akong lumabas sandali para makipaglaro kina Ana at Bea? Sandali lang po talaga, uuwi po ako bago maghapunan.',
+    'babae': 'Ano ka ba, ang kulit mo talaga! Sige na nga, pero ngayon lang, ha? Mamayang gabi, sabay tayong kakain, pangako. '
+             'Huwag ka nang magtampo, alam mo namang mahal na mahal kita. Tara na, baka maiwan pa tayo ng dyip.',
+    'ginoo': 'Ako na ang titingin sa labas. Dito lang kayo sa loob, at huwag ninyong bubuksan ang pinto kahit ano pa ang '
+             'marinig ninyo. Kung may kumatok, huwag kayong sasagot. Babalik ako agad, kaya huwag kayong mag-alala.',
+}
+ELEVEN_CAST = {
+    'lolo': ('An elderly Filipino man in his seventies, warm, deep and slightly raspy voice, slow and gentle, speaking '
+             'Tagalog like a grandfather telling stories to his grandchildren.', _WORDS['lolo']),
+    'lolo-2': ('An old Filipino man around eighty, thin, dry and a little stern voice, speaking Tagalog slowly and firmly.',
+               _WORDS['lolo']),
+    'lola': ('An elderly Filipino woman in her seventies, gentle, soft and slightly shaky voice, loving and calm, '
+             'speaking Tagalog like a grandmother.', _WORDS['lola']),
+    'lola-2': ('An old Filipino woman around seventy, brisk and lively, slightly nasal voice, speaking quick Tagalog.',
+               _WORDS['lola']),
+    'batang-lalaki': ('A Filipino boy about eight years old, bright, excited and curious voice, speaking Tagalog.',
+                      _WORDS['batang-lalaki']),
+    'batang-lalaki-2': ('A Filipino boy about eleven years old, shy and a little hoarse voice, speaking Tagalog softly.',
+                        _WORDS['batang-lalaki']),
+    'batang-babae': ('A Filipino girl about seven years old, sweet, high and cheerful voice, speaking Tagalog.',
+                     _WORDS['batang-babae']),
+    'batang-babae-2': ('A Filipino girl about ten years old, clear and confident voice, a little bossy, speaking Tagalog.',
+                       _WORDS['batang-babae']),
+    'babae': ('A Filipino woman in her twenties, relaxed natural speaking voice, not high-pitched, clear and expressive, '
+              'casual Tagalog.', _WORDS['babae']),
+    'babae-2': ('A Filipino woman in her forties, warm and firm mother\'s voice, medium-low, speaking Tagalog.', _WORDS['babae']),
+    'ginoo': ('A Filipino man in his thirties, calm, steady and protective voice, medium-low, speaking Tagalog.', _WORDS['ginoo']),
+    'ginoo-2': ('A Filipino man in his fifties, gruff, deep and serious voice, speaking Tagalog.', _WORDS['ginoo']),
+}
+
+
+class ElevenError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def eleven_call(key, path, body):
+    req = urllib.request.Request(ELEVEN + path, data=json.dumps(body).encode(), method='POST',
+                                 headers={'Content-Type': 'application/json', 'xi-api-key': key})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode(errors='replace')
+        try:
+            d = json.loads(raw)['detail']
+            msg = (d.get('message') or d.get('status')) if isinstance(d, dict) else str(d)
+        except (ValueError, KeyError, TypeError):
+            msg = raw[:300]
+        raise ElevenError(e.code, str(msg)[:300])
+    except (urllib.error.URLError, OSError) as e:
+        raise ElevenError(None, f'not reachable ({getattr(e, "reason", e)})')
+
+
+def eleven_cast():
+    try:
+        cast = json.load(open(ELEVEN_VOICES, encoding='utf-8'))
+        return cast if isinstance(cast, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def eleven_voice(key, tag):
+    """The ElevenLabs voice id of a character: kept in voice/elevenlabs.json, or designed now and kept."""
+    have = eleven_cast().get(tag)
+    if isinstance(have, str) and have:
+        return have
+    desc, words = ELEVEN_CAST[tag]
+    try:
+        made = json.loads(eleven_call(key, '/v1/text-to-voice/design',
+                                      {'voice_description': desc, 'text': words, 'model_id': ELEVEN_DESIGN_MODEL}))
+        generated = made['previews'][0]['generated_voice_id']
+        saved = json.loads(eleven_call(key, '/v1/text-to-voice', {'voice_name': f'Kwentong Bayan {tag}',
+                                                                   'voice_description': desc, 'generated_voice_id': generated}))
+        voice_id = saved['voice_id']
+    except (ValueError, KeyError, IndexError, TypeError) as e:
+        raise ElevenError(None, f'an answer it could not read ({e})')
+    cast = eleven_cast()
+    cast[tag] = voice_id
+    os.makedirs(os.path.dirname(ELEVEN_VOICES), exist_ok=True)
+    with open(ELEVEN_VOICES, 'w', encoding='utf-8') as f:
+        json.dump(cast, f, indent=1, sort_keys=True)
+    print(f'designed an ElevenLabs voice for [{tag}], kept in {ELEVEN_VOICES}', flush=True)
+    return voice_id
+
+
+def resample(samples, src, dst):
+    """16-bit samples at src Hz, at dst Hz instead (straight lines between samples: plenty for a voice)."""
+    if src == dst or not samples:
+        return samples
+    n, step, last = int(len(samples) * dst / src), src / dst, len(samples) - 1
+    out = array.array('h', bytes(2 * n))
+    for i in range(n):
+        x = i * step
+        j = int(x)
+        a0 = samples[j]
+        a1 = samples[j + 1] if j < last else a0
+        out[i] = int(a0 + (a1 - a0) * (x - j))
+    return out
+
+
+def speak_eleven(key, tag, text, a, rate):
+    voice_id = eleven_voice(key, tag)
+    body = {'text': text, 'model_id': ELEVEN_MODEL,
+            'voice_settings': {'stability': 0.5, 'similarity_boost': 0.75, 'speed': round(min(1.2, max(0.7, a.speed)), 2)}}
+    raw = eleven_call(key, f'/v1/text-to-speech/{urllib.parse.quote(voice_id, safe="")}?output_format=pcm_{ELEVEN_RATE}', body)
+    samples = array.array('h')
+    samples.frombytes(raw[:len(raw) // 2 * 2])
+    if sys.byteorder == 'big':
+        samples.byteswap()
+    if not samples:
+        raise ElevenError(None, 'no audio came back')
+    return (resample(samples, ELEVEN_RATE, rate), rate) if rate else (samples, ELEVEN_RATE)
 
 
 def takes(items):
@@ -387,38 +530,63 @@ def main():
     raw = [l.strip() for l in json.load(open('script.json', encoding='utf-8')) if l.strip()]
     if not raw:
         sys.exit('script.json has no sentences')
+    key = os.environ.get('ELEVENLABS_API_KEY', '').strip()
     items = []
     for line in raw:
         tag, text = split_tag(line)
-        items.append((voice_for(tag, a.voice), text))
+        items.append((voice_for(tag, a.voice, eleven=bool(key)), text))
     os.makedirs('audio', exist_ok=True)
 
-    # read every take; a take that can't be split back into its lines is read again line by line
-    parts, rate = [], None             # parts: (line numbers, samples, [(start, end)] seconds within samples)
-    for group in takes(items):
+    off = set()        # characters ElevenLabs couldn't read this run ('*': none of them): the PC's voice reads them
+
+    def say(voice, text, rate):
+        """One take: its samples, the voiceover's rate, and the voice that really read it."""
+        if not voice.startswith('elevenlabs:'):
+            samples, rate = speak(voice, text, a, rate)
+            return samples, rate, voice
+        tag = voice.split(':', 1)[1]
+        if tag not in off and '*' not in off:
+            try:
+                samples, rate = speak_eleven(key, tag, text, a, rate)
+                return samples, rate, voice
+            except ElevenError as e:
+                print(f"ElevenLabs could not read [{tag}] ({e.status or 'no answer'}: {e}); "
+                      f"the PC's voice voxcpm:{tag} reads it instead", file=sys.stderr, flush=True)
+                off.add('*' if e.status in (None, 401, 402, 403) else tag)
+        samples, r = speak(f'voxcpm:{tag}', text, a, None)
+        return (resample(samples, r, rate) if rate else samples), rate or r, f'voxcpm:{tag}'
+
+    # read every take; a take that can't be split back into its lines is read again line by line. The PC's voices go
+    # first, so ElevenLabs' lines are brought to their rate.
+    groups = takes(items)
+    order = sorted(range(len(groups)), key=lambda k: items[groups[k][0]][0].startswith('elevenlabs:'))
+    done, rate = {}, None              # done[k]: [(line numbers, samples, [(start, end)] seconds within samples, voice)]
+    for k in order:
+        group = groups[k]
         voice = items[group[0]][0]
         texts = [items[i][1] for i in group]
-        samples, rate = speak(voice, ' '.join(texts), a, rate)
+        samples, rate, used = say(voice, ' '.join(texts), rate)
         s, e = edges(samples, rate)
         samples = samples[s:e]
         spans = split_take(samples, rate, texts)
-        new = [(group, samples, spans)]
+        new = [(group, samples, spans, used)]
         if spans is None:
             new = []
             for i in group:
-                one, rate = speak(voice, items[i][1], a, rate)
+                one, rate, used = say(voice, items[i][1], rate)
                 s, e = edges(one, rate)
                 one = one[s:e]
-                new.append(([i], one, split_take(one, rate, [items[i][1]]) or [(0.0, len(one) / rate)]))
-        for g, _, sp in new:
+                new.append(([i], one, split_take(one, rate, [items[i][1]]) or [(0.0, len(one) / rate)], used))
+        for g, _, sp, used in new:
             for i, (st, en) in zip(g, sp):
-                print(f'{i:2d} {en - st:5.2f}s  {items[i][0].split(":")[-1]:<15} {items[i][1]}', flush=True)
-        parts += new
+                print(f'{i:2d} {en - st:5.2f}s  {used.split(":")[-1]:<15} {items[i][1]}', flush=True)
+        done[k] = new
+    parts = [p for k in range(len(groups)) for p in done[k]]
 
     target = statistics.median(level(p[1]) for p in parts)
     out, meta, t = array.array('h'), [], 0.0
     trail = 0.0                       # the quiet after the last word of the take before
-    for k, (group, samples, spans) in enumerate(parts):
+    for k, (group, samples, spans, used) in enumerate(parts):
         if k:
             prev = group[0] - 1
             gap = pause_before(items[prev][1], items[group[0]][1], group[0], items[prev][0] != items[group[0]][0],
@@ -433,7 +601,7 @@ def main():
         out.extend(finish(samples, rate, gain))
         for i, (st, en) in zip(group, spans):
             meta.append({'i': i, 'text': items[i][1], 'start': round(t + st, 3), 'dur': round(en - st, 3),
-                         'voice': items[i][0]})
+                         'voice': used})
         t += len(samples) / rate
 
     if sys.byteorder == 'big':

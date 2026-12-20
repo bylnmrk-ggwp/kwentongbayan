@@ -15,6 +15,7 @@ import { desktopVideo, hasPcCopy, localVideo, pcStats, runExports } from './pcfo
 import { budgetBytes, makeRoom, putVideo, removeVideo, serial } from './room.mjs';
 import { isVideoFile } from './pieces.mjs';
 import { removeOldFiles } from './code.mjs';
+import { runEleven } from './eleven.mjs';
 
 export { looksLikeMp4, localVideo } from './pcfolder.mjs';
 
@@ -153,7 +154,8 @@ export async function publishPcStats(deps, now = Date.now()) {
 // The small jobs that must not wait for a render (index.mjs runs this every 20 s on its own timer, like the
 // heartbeat): a test notification the owner asked for, videos to put back, copying finished reels into the PC's video
 // folder (all of them on the first pass, the backfill; then once an hour, for any that failed), and about once an hour
-// the cleanup, the Code page's old files (lib/code.mjs removeOldFiles), and the folder's numbers for the website. Each
+// the cleanup, the Code page's old files (lib/code.mjs removeOldFiles), and the folder's numbers for the website; and
+// an ElevenLabs key saved on the website, into worker/.env (lib/eleven.mjs), checked again hourly. Each
 // is on its own: one failing doesn't stop the others, and one that failed rests 5 minutes (the database down, or its
 // tables not made yet) instead of filling the log every 20 seconds.
 const REST_MS = 5 * 60_000;
@@ -182,5 +184,6 @@ export async function runChores(deps, now = Date.now()) {
   }
   if (cleanupDue(now, deps.cleanedAt)) await step('cleanup', () => runCleanup(deps, now));
   if (deps.owner && cleanupDue(now, deps.codeFilesAt)) await step('code files', () => removeOldFiles(deps, now));
+  if (deps.envFile) await step('elevenlabs', () => runEleven(deps, now));
   if (deps.videoDir && pcStatsDue(now, deps.pcStatsAt, deps.guard?.pcChanged)) await step('pc stats', () => publishPcStats(deps, now));
 }

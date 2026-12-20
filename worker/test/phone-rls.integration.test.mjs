@@ -65,6 +65,20 @@ test('the owner may ask for a test and delete a phone, but not change its addres
   assert.equal(del.data.length, 1);
 });
 
+test('an ElevenLabs key (20261221000000) can be sent but never read back, and only the PC sees it', { skip }, async () => {
+  const key = `sk_${randomBytes(24).toString('hex')}`;
+  assert.ifError((await A.client.from('elevenlabs_inbox').insert({ api_key: key })).error);
+  assert.ifError((await A.client.from('elevenlabs_inbox').insert({ api_key: '' })).error, 'an empty key is "Alisin"');
+  assert.ok((await A.client.from('elevenlabs_inbox').select('api_key')).error, 'the owner can never read a key back');
+  assert.ok((await B.client.from('elevenlabs_inbox').select('api_key')).error);
+  assert.ok((await A.client.from('elevenlabs_inbox').insert({ api_key: `${key}\nOWNER_ID=x` })).error, 'nothing that could break worker/.env');
+  assert.ok((await A.client.from('elevenlabs_inbox').insert({ api_key: key, owner: B.id })).error, 'not in someone else\'s name');
+  const rows = (await admin.from('elevenlabs_inbox').select('id,owner,api_key').eq('owner', A.id)).data;
+  assert.deepEqual(rows.map(r => r.api_key), [key, '']);
+  await admin.from('elevenlabs_inbox').delete().eq('owner', A.id);
+  assert.ok((await A.client.from('worker_status').select('elevenlabs').maybeSingle()).error === null, 'the card reads what the PC says');
+});
+
 test('the anonymous role sees no subscriptions or settings', { skip }, async () => {
   const anon = createClient(URL, publishable, opts);
   assert.equal(((await anon.from('push_subscriptions').select('*')).data ?? []).length, 0);

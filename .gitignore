@@ -22,6 +22,8 @@ worker/worker.log
 .superpowers/
 voice/.venv/
 voice/voice.log
+# the ElevenLabs voices designed for the owner's own account (voicebox_tts.py), made on this PC
+voice/elevenlabs.json
 
 # viral-shorts study material (frames are private study only; some SFX are CC BY): never commit
 /references/

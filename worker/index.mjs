@@ -80,7 +80,9 @@ setInterval(() => store.heartbeat().catch(e => log('heartbeat failed:', e.messag
 // asked for on the website, a video the owner asked to have back ("Kunin mula sa PC"), copying finished reels into the
 // PC's video folder (on the first pass, every one not there yet), the hourly cleanup of the cloud (the Code page's
 // files too, 3 days after their message), and the folder's numbers for the website.
-const choreDeps = { store, media, root, log, push, videoDir, budget, guard, owner: OWNER_ID };
+// An ElevenLabs key saved on the Settings page goes into this worker's .env and environment (lib/eleven.mjs).
+const envFile = fileURLToPath(new URL('.env', import.meta.url));
+const choreDeps = { store, media, root, log, push, videoDir, budget, guard, owner: OWNER_ID, envFile, env: process.env };
 let choring = false;
 setInterval(async () => {
   if (choring) return;

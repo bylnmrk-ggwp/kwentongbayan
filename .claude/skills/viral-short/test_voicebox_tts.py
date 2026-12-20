@@ -187,6 +187,136 @@ class Tags(unittest.TestCase):
         self.assertEqual(vt.voice_for('lola', 'kokoro:am_michael'), 'kokoro:am_michael')
 
 
+class FakeEleven(BaseHTTPRequestHandler):
+    """ElevenLabs as its API reference documents it: voice design, saving a designed voice, text to speech (PCM)."""
+    requests = []
+    refuse = None                 # an HTTP status every request gets, to test the PC's voices taking over
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body, ctype='application/json'):
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        FakeEleven.requests.append((self.path, {k.lower(): v for k, v in self.headers.items()}, body))
+        if FakeEleven.refuse:
+            return self.reply(FakeEleven.refuse, json.dumps({'detail': {'status': 'quota_exceeded', 'message': 'No characters left'}}).encode())
+        if self.path.startswith('/v1/text-to-voice/design'):
+            return self.reply(200, json.dumps({'previews': [{'generated_voice_id': 'gen-1', 'audio_base_64': '', 'media_type': 'audio/mpeg',
+                                                             'duration_secs': 3.0, 'language': 'fil'}], 'text': 'x'}).encode())
+        if self.path == '/v1/text-to-voice':
+            return self.reply(200, json.dumps({'voice_id': f"v-{body['voice_name'].split()[-1]}", 'name': body['voice_name']}).encode())
+        if self.path.startswith('/v1/text-to-speech/'):
+            wav = fake_line()
+            pcm = wav[44:]                        # the same tone as the fake Voicebox, without its header
+            return self.reply(200, pcm, 'audio/pcm')
+        self.reply(404, b'{}')
+
+
+class FakeTagalog(FakeVoicebox):
+    """The PC's Tagalog voice server: every voxcpm:* voice speaks."""
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        FakeVoicebox.requests.append((dict(self.headers), body))
+        self.reply(200, fake_line(), 'audio/wav')
+
+
+class ElevenLabsCharacters(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.servers = [ThreadingHTTPServer(('127.0.0.1', 0), h) for h in (FakeEleven, FakeTagalog)]
+        for srv in cls.servers:
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+        cls.eleven, cls.tagalog = (f'http://127.0.0.1:{srv.server_address[1]}' for srv in cls.servers)
+
+    @classmethod
+    def tearDownClass(cls):
+        for srv in cls.servers:
+            srv.shutdown()
+
+    def setUp(self):
+        FakeEleven.requests.clear()
+        FakeEleven.refuse = None
+        FakeVoicebox.requests.clear()
+        self.dir = tempfile.mkdtemp()
+        self.cast = os.path.join(tempfile.mkdtemp(), 'elevenlabs.json')
+        self.lines = ['Hatinggabi na nang may kumatok.', '[lola] Sino ’yan?', 'Walang sumagot.', '[lola] Sino ’yan, sabi ko!']
+        json.dump(self.lines, open(os.path.join(self.dir, 'script.json'), 'w', encoding='utf-8'))
+
+    def run_tool(self, *args, key='sk_test_key_0123456789abcdef', narrator='voxcpm:kuwentista'):
+        env = dict(os.environ, TAGALOG_VOICE_URL=self.tagalog, ELEVENLABS_URL=self.eleven, ELEVENLABS_VOICES=self.cast)
+        env.pop('ELEVENLABS_API_KEY', None)
+        if key:
+            env['ELEVENLABS_API_KEY'] = key
+        return subprocess.run([sys.executable, TOOL, narrator, *args], cwd=self.dir, env=env, capture_output=True, text=True, timeout=60)
+
+    def meta(self):
+        return json.load(open(os.path.join(self.dir, 'audio', 'lines.json'), encoding='utf-8'))
+
+    def test_with_a_key_a_character_reads_with_its_elevenlabs_voice_designed_once_and_kept(self):
+        r = self.run_tool('--speed', '1.15')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        paths = [p for p, _, _ in FakeEleven.requests]
+        self.assertEqual(paths[:2], ['/v1/text-to-voice/design', '/v1/text-to-voice'])
+        _, headers, design = FakeEleven.requests[0]
+        self.assertEqual(headers.get('xi-api-key'), 'sk_test_key_0123456789abcdef')
+        self.assertIn('elderly Filipino woman', design['voice_description'])
+        self.assertEqual(design['text'], vt.ELEVEN_CAST['lola'][1])
+        self.assertTrue(100 <= len(design['text']) <= 1000)
+        speech = [(p, b) for p, _, b in FakeEleven.requests if p.startswith('/v1/text-to-speech/')]
+        self.assertTrue(speech and all(p.startswith('/v1/text-to-speech/v-lola?output_format=pcm_') for p, _ in speech), speech)
+        self.assertEqual({b['model_id'] for _, b in speech}, {vt.ELEVEN_MODEL})
+        self.assertIn('Sino ’yan?', [b['text'] for _, b in speech])
+        self.assertTrue(all(0.7 <= b['voice_settings']['speed'] <= 1.2 for _, b in speech))
+        self.assertEqual(json.load(open(self.cast)), {'lola': 'v-lola'}, 'the voice is kept for the next reels')
+        self.assertEqual([m['voice'] for m in self.meta()], ['voxcpm:kuwentista', 'elevenlabs:lola', 'voxcpm:kuwentista', 'elevenlabs:lola'])
+        self.assertTrue(all(b['voice'] == 'voxcpm:kuwentista' for _, b in FakeVoicebox.requests), 'the narrator stays on the PC')
+        with wave.open(os.path.join(self.dir, 'audio', 'vo_voicebox.wav')) as w:
+            self.assertEqual(w.getframerate(), RATE, 'ElevenLabs is asked for the PC voice\'s own rate')
+
+        FakeEleven.requests.clear()
+        r = self.run_tool()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(any(p.startswith('/v1/text-to-voice') for p, _, _ in FakeEleven.requests), 'designed once, not every reel')
+
+    def test_without_a_key_nothing_goes_to_elevenlabs(self):
+        r = self.run_tool(key='')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(FakeEleven.requests, [])
+        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lola'})
+
+    def test_when_elevenlabs_says_no_the_pcs_own_voice_reads_the_line_and_the_reel_is_still_made(self):
+        json.dump({'lola': 'v-lola'}, open(self.cast, 'w'))
+        FakeEleven.refuse = 401
+        r = self.run_tool()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('ElevenLabs', r.stderr)
+        self.assertNotIn('sk_test_key', r.stderr + r.stdout, 'the key is never printed')
+        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lola'})
+        self.assertEqual(len([p for p, _, _ in FakeEleven.requests if p.startswith('/v1/text-to-speech/')]), 1, 'asked once, then left alone')
+
+    def test_an_english_narrator_keeps_reading_the_character_lines(self):
+        self.assertEqual(vt.voice_for('lola', 'kokoro:am_michael', eleven=True), 'kokoro:am_michael')
+        self.assertEqual(vt.voice_for('lola', 'voxcpm:kuwentista', eleven=True), 'elevenlabs:lola')
+        self.assertEqual(vt.voice_for('lola-2', 'voxcpm:kuwentista', eleven=True), 'elevenlabs:lola-2')
+        self.assertEqual(vt.voice_for('multo', 'voxcpm:kuwentista', eleven=True), 'voxcpm:multo', 'a tag with no description stays on the PC')
+        self.assertEqual(vt.voice_for(None, 'voxcpm:kuwentista', eleven=True), 'voxcpm:kuwentista')
+
+    def test_every_character_has_a_description_and_design_words_elevenlabs_takes(self):
+        for tag in ('lolo', 'lola', 'batang-lalaki', 'batang-babae', 'babae', 'ginoo'):
+            for t in (tag, f'{tag}-2'):
+                desc, words = vt.ELEVEN_CAST[t]
+                self.assertTrue(20 <= len(desc) <= 1000, t)
+                self.assertTrue(100 <= len(words) <= 1000, (t, len(words)))
+        self.assertNotEqual(vt.ELEVEN_CAST['lola'][0], vt.ELEVEN_CAST['lola-2'][0], 'a second lola sounds different')
+
+
 class Takes(unittest.TestCase):
     def test_lines_in_one_voice_share_a_take_and_the_hook_stands_alone(self):
         n, lola = 'voxcpm:lalaki', 'voxcpm:lola'
