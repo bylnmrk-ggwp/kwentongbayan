@@ -9,6 +9,7 @@ import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderNa
 import { parseOwnScript, scriptTopic } from '@/lib/script';
 import { parseKanta } from '@/lib/kanta';
 import { parseIcon, parseKulay } from '@/lib/folderStyle';
+import { parseThumbLook } from '@/lib/thumbnail';
 import { reelFiles } from '@/lib/pieces';
 
 // `values` hands a rejected form's fields back, because React clears a form after its action runs.
@@ -327,6 +328,17 @@ export async function styleFolder(id: string, _: FormState, form: FormData): Pro
   if (!data.length) return { error: 'This folder no longer exists. Reload the page.' };
   refresh();
   return { ok: 'Saved.' };
+}
+
+// The thumbnail's look, from the lists in lib/thumbnail.ts: the PC draws every new reel's thumbnail with it.
+export async function saveThumbLook(_: FormState, form: FormData): Promise<FormState> {
+  const row = parseThumbLook({ logo: form.get('logo'), kulay: text(form, 'kulay'), font: text(form, 'font'), puwesto: text(form, 'puwesto') });
+  if (!row) return { error: 'Pumili mula sa mga pagpipilian.' };
+  const supabase = await createClient();
+  const { error } = await supabase.from('studio_settings').upsert(row, { onConflict: 'owner' });
+  if (error) return { error: 'Hindi na-save. Subukan ulit.' };
+  refresh();
+  return { ok: 'Na-save. Ganito na ang thumbnail ng mga susunod na video.' };
 }
 
 // What is inside moves up to the folder it was in (supabase/migrations/20261211040000_nested_folders.sql).

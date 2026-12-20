@@ -5,11 +5,14 @@ import { createClient } from '@/lib/supabase/server';
 import { pcState } from '@/lib/reel';
 import { PushToggle } from '@/components/PushToggle';
 import { StorageCard } from '@/components/Storage';
+import { ThumbnailForm } from '@/components/ThumbnailForm';
+import { THUMB_COLUMNS, thumbLook } from '@/lib/thumbnail';
 import { PasswordForm } from './PasswordForm';
 
 export const metadata: Metadata = { title: 'Settings' };
 
-// Settings: the account (email, password), phone notifications, and where the videos are kept (the PC and the cloud).
+// Settings: the account (email, password), phone notifications, the thumbnail's look, and where the videos are kept
+// (the PC and the cloud).
 export default function AccountPage() {
   return (
     <div className="max-w-md space-y-6">
@@ -20,6 +23,7 @@ export default function AccountPage() {
         <PasswordForm />
       </section>
       <Suspense fallback={null}><PhoneNotifications /></Suspense>
+      <Suspense fallback={null}><Thumbnail /></Suspense>
       <Suspense fallback={null}><StorageCard /></Suspense>
     </div>
   );
@@ -33,6 +37,12 @@ const clock = () => Date.now();
 async function PhoneNotifications() {
   const { data } = await (await createClient()).from('worker_status').select('seen_at,push_key').maybeSingle();
   return <PushToggle pushKey={data?.push_key ?? null} pcOnline={pcState(data?.seen_at, clock()).online} />;
+}
+
+// The thumbnail's look as saved: the default (the logo on) until the owner saves one.
+async function Thumbnail() {
+  const { data, error } = await (await createClient()).from('studio_settings').select(THUMB_COLUMNS).maybeSingle();
+  return <ThumbnailForm saved={thumbLook(error ? null : data)} />;
 }
 
 async function SignedInAs() {

@@ -69,7 +69,7 @@ To see what it's doing, open `worker\worker.log`. Only one worker runs at a time
 | `web/` | The website (Next.js on Vercel, project `kwentongbayan`, Root Directory `web`) |
 | `worker/` | Runs on this PC: takes queued reels, runs Claude Code, uploads the video, thumbnail and post kit; makes the Code page's changes and pushes them to main (`worker/lib/code.mjs`) |
 | `supabase/` | Database table `reels`, storage bucket `reels` (private), auth settings. Only your account can sign in |
-| `brand/thumbnail.html` | The thumbnail: the reel's best frame, the title in gold and the logo |
+| `brand/thumbnail.html` | The thumbnail: the reel's best frame, the title in gold and the logo. **Settings → Thumbnail** turns the logo off and picks the title's colour, font and place for the next reels (`web/lib/thumbnail.ts`); untouched, it is this look |
 
 ## What's here
 

@@ -148,6 +148,14 @@ export function supabaseStore(db, { owner } = {}) {
         'clearPushTest');
     },
 
+    // The thumbnail's look the owner picked on the Settings page (lib/media.mjs lookArgs): null when they never saved
+    // their settings (the default look).
+    async thumbnailLook() {
+      const rows = must(await db.from('studio_settings').select('thumb_logo,thumb_kulay,thumb_font,thumb_puwesto').eq('owner', owner).limit(1),
+        'thumbnailLook');
+      return rows[0] ?? null;
+    },
+
     // --- Storage cleanup (lib/cleanup.mjs) and the cloud's budget (lib/room.mjs) ---
 
     // How many days after a download the video leaves the bucket: undefined when the owner never picked (the default).

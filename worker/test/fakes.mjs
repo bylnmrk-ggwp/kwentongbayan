@@ -15,6 +15,8 @@ export function memoryStore(rows = []) {
       return { ...r };
     },
     async update(id, fields) { Object.assign(rows.find(r => r.id === id), fields); },
+    thumb: null,                            // the owner's thumbnail look (studio_settings), null until they pick
+    async thumbnailLook() { return s.thumb; },
     async recover() {
       const back = { scripting: 'queued', rendering: 'approved' };
       const stuck = rows.filter(r => back[r.status]);
@@ -86,7 +88,7 @@ export function fakeMedia({ seconds = 35.5 } = {}) {
     calls: [],
     async compress(src, dst, ...more) { m.calls.push(['compress', src, dst, ...more]); copyFileSync(src, dst); },
     async still(src, sec, dst) { m.calls.push(['still', src, sec, dst]); writeFileSync(dst, 'jpg'); },
-    async thumbnail(frame, text, dst) { m.calls.push(['thumbnail', frame, text, dst]); writeFileSync(dst, 'jpg'); },
+    async thumbnail(frame, text, dst, look) { m.calls.push(['thumbnail', frame, text, dst, look]); writeFileSync(dst, 'jpg'); },
     async duration(file) { m.calls.push(['duration', file]); return seconds; },
   };
   return m;

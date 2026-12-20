@@ -197,7 +197,7 @@ export async function runRenderStage(reel, deps) {
     const upload = join(dir, 'upload.mp4'), cover = join(dir, 'cover.jpg'), thumb = join(dir, 'thumbnail.jpg');
     await media.compress(video, upload);
     await media.still(video, Math.min(cover_time, Math.max(0, seconds - 0.1)), cover);
-    await media.thumbnail(cover, post.thumbnail_text, thumb);
+    await media.thumbnail(cover, post.thumbnail_text, thumb, await thumbnailLook(deps));
     // A dropped connection is tried again rather than failing hours of work; a long video goes up in pieces. The video
     // goes up within the cloud's budget (lib/room.mjs): when it can't fit, the reel is still done, its video on the PC
     // only, and its page says why.
@@ -219,6 +219,17 @@ export async function runRenderStage(reel, deps) {
     // step is cleared with the failure (and the database clears its times), so the step it stopped on is kept in
     // failed_step for the reel page (web/lib/reel.ts failedStep).
     await save(deps, reel.id, { status: 'failed', step: null, failed_step: stoppedAt(), error: failure(e, output) });
+  }
+}
+
+// The owner's thumbnail look, from the Settings page (null: the default). One that can't be read (the network, or a
+// database without the columns yet) gives the default look: it never fails hours of work.
+async function thumbnailLook(deps) {
+  try {
+    return (await retrying(deps, () => deps.store.thumbnailLook())) ?? null;
+  } catch (e) {
+    deps.log?.(`thumbnail look: ${e.message}; the default look is used`);
+    return null;
   }
 }
 

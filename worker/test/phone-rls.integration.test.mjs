@@ -1,5 +1,6 @@
-// Row-level security for phone notifications and the storage cleanup, against the real Supabase project, once
-// supabase/migrations/20261216100000_push_notifications.sql and 20261216110000_video_cleanup.sql are applied.
+// Row-level security for phone notifications, the storage cleanup and the thumbnail look, against the real Supabase
+// project, once supabase/migrations/20261216100000_push_notifications.sql, 20261216110000_video_cleanup.sql and
+// 20261220010000_thumbnail_look.sql are applied.
 //   node --env-file=.env --test test/phone-rls.integration.test.mjs
 // Creates two throwaway users (A and B) and deletes them afterwards.
 import { test, before, after } from 'node:test';
@@ -83,6 +84,24 @@ test("settings are the owner's own: one row, upserted, 1 to 7 days; another user
   }
   // "Huwag burahin" is gone (migration 20261216120000): the PC is where the videos live.
   assert.equal((await A.client.from('studio_settings').upsert({ keep_video_days: null }, { onConflict: 'owner' })).error?.code, '23502');
+});
+
+test("the thumbnail look (20261220010000) is the owner's own: logo on by default, plain words only, and kept apart from the days", { skip }, async () => {
+  const fresh = await B.client.from('studio_settings').upsert({ thumb_kulay: 'puti' }, { onConflict: 'owner' }).select().single();
+  assert.ifError(fresh.error);
+  assert.equal(fresh.data.thumb_logo, true, 'the logo is on until the owner turns it off');
+  assert.equal(fresh.data.keep_video_days, 1, 'a look saved first leaves the days at their default');
+  const look = { thumb_logo: false, thumb_kulay: 'pula', thumb_font: 'makapal', thumb_puwesto: 'gitna' };
+  assert.ifError((await A.client.from('studio_settings').upsert({ keep_video_days: 3 }, { onConflict: 'owner' })).error);
+  assert.ifError((await A.client.from('studio_settings').upsert(look, { onConflict: 'owner' })).error);
+  const row = (await admin.from('studio_settings').select('*').eq('owner', A.id).single()).data;
+  assert.deepEqual([row.thumb_logo, row.thumb_kulay, row.thumb_font, row.thumb_puwesto, row.keep_video_days], [false, 'pula', 'makapal', 'gitna', 3]);
+  await B.client.from('studio_settings').update({ thumb_logo: true }).eq('owner', A.id);
+  assert.equal((await admin.from('studio_settings').select('thumb_logo').eq('owner', A.id).single()).data.thumb_logo, false, "B can't change A's");
+  for (const bad of [{ thumb_kulay: 'Pula' }, { thumb_font: 'a b' }, { thumb_puwesto: 'x'.repeat(21) }]) {
+    assert.equal((await A.client.from('studio_settings').upsert(bad, { onConflict: 'owner' })).error?.code, '23514', JSON.stringify(bad));
+  }
+  assert.equal((await A.client.from('studio_settings').upsert({ thumb_logo: null }, { onConflict: 'owner' })).error?.code, '23502');
 });
 
 test('cloud_videos (the budget) is for the worker only; the meter can read the PC folder numbers', { skip }, async () => {

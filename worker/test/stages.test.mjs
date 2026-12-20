@@ -81,6 +81,26 @@ test('render stage: uploads the reel, thumbnail and post kit, then marks it done
   const thumb = media.calls.find(c => c[0] === 'thumbnail');
   assert.equal(thumb[1], still[3]);
   assert.equal(thumb[2], 'Alamat ng Pinya');
+  assert.equal(thumb[4], null, 'no look picked: the default thumbnail');
+});
+
+test("render stage: the thumbnail takes the owner's look from the Settings page", async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  store.thumb = { thumb_logo: false, thumb_kulay: 'puti', thumb_font: null, thumb_puwesto: 'gitna' };
+  const media = fakeMedia();
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media, root });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.deepEqual(media.calls.find(c => c[0] === 'thumbnail')[4], store.thumb);
+});
+
+test("render stage: a look that can't be read gives the default thumbnail, never a failed reel", async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES })]);
+  store.thumbnailLook = async () => { throw new Error('thumbnailLook: column studio_settings.thumb_logo does not exist'); };
+  const media = fakeMedia(), lines = [];
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media, root, log: l => lines.push(l) });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  assert.equal(media.calls.find(c => c[0] === 'thumbnail')[4], null);
+  assert.match(lines.join('\n'), /thumbnail look: .*does not exist; the default look is used/);
 });
 
 test('render stage: a broken post kit fails the reel', async () => {

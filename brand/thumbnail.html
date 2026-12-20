@@ -1,21 +1,37 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
 <!-- A Kwentong Bayan reel thumbnail: the reel's best frame, the title in gold, the logo. thumbnail.js renders it:
-     thumbnail.html?frame=<file URL of a 1080x1920 frame>&text=<2 to 6 words> -->
+     thumbnail.html?frame=<file URL of a 1080x1920 frame>&text=<2 to 6 words>[&logo=0][&kulay=…][&font=…][&puwesto=…]
+     The owner picks the look on the website's Settings page (web/lib/thumbnail.ts, whose test checks every choice
+     there is drawn here). A choice left out, or one not listed here, is the default: the look every thumbnail had
+     before (the logo on, the title in gold Lora at the bottom). -->
 <style>
 @font-face { font-family: Lora; src: url(fonts/Lora-Variable.ttf); font-weight: 400 700; }
+@font-face { font-family: Jakarta; src: url(fonts/PlusJakartaSans-Variable-latin.woff2); font-weight: 200 800; }
 html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #090c29; }
 #frame { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; }
 #shade { position: absolute; inset: 0;
   background: linear-gradient(to top, rgba(9,12,41,.97) 0%, rgba(9,12,41,.94) 30%, rgba(9,12,41,.7) 50%, rgba(9,12,41,0) 64%),
               linear-gradient(to bottom, rgba(9,12,41,.6) 0%, rgba(9,12,41,0) 24%); }
+/* A title in the middle: the dark reaches higher, behind it. The bottom stays dark, over the reel's captions. */
+body[data-puwesto=gitna] #shade {
+  background: linear-gradient(to top, rgba(9,12,41,.97) 0%, rgba(9,12,41,.9) 30%, rgba(9,12,41,.8) 50%, rgba(9,12,41,.6) 62%, rgba(9,12,41,0) 76%),
+              linear-gradient(to bottom, rgba(9,12,41,.6) 0%, rgba(9,12,41,0) 24%); }
+/* The channel's name: the round logo that reads KWENTONG BAYAN. logo=0 leaves it off. */
 #logo { position: absolute; top: 230px; left: 410px; width: 260px; height: 260px; filter: drop-shadow(0 6px 14px rgba(0,0,0,.7)); }
-/* Instagram and TikTok cover the top ~220 px and the bottom ~420 px: the title stays in x 100-980, y 1000-1500.
+body[data-logo="0"] #logo { display: none; }
+/* Instagram and TikTok cover the top ~220 px and the bottom ~420 px: the title stays in x 100-980, y 1000-1500 (BAND).
    The dark band behind it also hides the reel's own burned-in captions, which sit in the same place. */
 #title { position: absolute; left: 100px; width: 880px; bottom: 440px; text-align: center;
   font-family: Lora; font-weight: 700; line-height: 1.08; letter-spacing: .02em; text-transform: uppercase; text-wrap: balance;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,.85)); }
-#title span { background: linear-gradient(#fff2c4, #f3c65c 50%, #c7892d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-puwesto=gitna] #title { bottom: auto; top: 960px; translate: 0 -50%; }
+body[data-font=makapal] #title { font-family: Jakarta; font-weight: 800; line-height: 1.04; letter-spacing: 0; }
+#title span { background: var(--fill); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-kulay=ginto] { --fill: linear-gradient(#fff2c4, #f3c65c 50%, #c7892d); }
+body[data-kulay=puti]  { --fill: linear-gradient(#ffffff, #f4f4f4 50%, #d2d2d2); }
+body[data-kulay=dilaw] { --fill: linear-gradient(#fffbd0, #ffe14d 50%, #f5b800); }
+body[data-kulay=pula]  { --fill: linear-gradient(#ffc9c0, #ff5a4a 50%, #d4231c); }
 </style></head>
 <body>
 <img id="frame" alt=""><div id="shade"></div>
@@ -23,31 +39,42 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; backgro
 <div id="title"><span></span></div>
 <script>
 const q = new URLSearchParams(location.search);
+// Each choice: the default first. Anything else asked for is the default.
+const pick = (name, choices) => (choices.includes(q.get(name)) ? q.get(name) : choices[0]);
+const look = document.body.dataset;
+look.kulay = pick('kulay', ['ginto', 'puti', 'dilaw', 'pula']);
+look.font = pick('font', ['klasiko', 'makapal']);
+look.puwesto = pick('puwesto', ['ibaba', 'gitna']);
+look.logo = q.get('logo') === '0' ? '0' : '1';
+
 const box = document.getElementById('title'), span = box.querySelector('span');
 span.textContent = q.get('text') || '';
-const MAX = 150, MIN = 48, WIDTH = 880, TOP = 1000, BOTTOM = 1500, LINES = 3;
+// Where the title may be: the bottom band, or the middle (under the logo, clear of the platforms' buttons).
+const BAND = { ibaba: [1000, 1500], gitna: [700, 1220] }[look.puwesto];
+const MAX = 150, MIN = 48, WIDTH = 880, [TOP, BOTTOM] = BAND, LINES = 3;
+const LINE = look.font === 'makapal' ? 1.04 : 1.08;      // the line-height of #title above
 
-function lines() { return Math.round(span.getBoundingClientRect().height / (parseFloat(box.style.fontSize) * 1.08)); }
+function lines() { return Math.round(span.getBoundingClientRect().height / (parseFloat(box.style.fontSize) * LINE)); }
 function fits() {                       // judged on the glyphs themselves, which reach past the line box
   const r = span.getBoundingClientRect();
   return box.scrollWidth <= WIDTH && r.top >= TOP && r.bottom <= BOTTOM && lines() <= LINES;
 }
 
-function fit() {                          // largest size from 150 px down that keeps 3 lines inside x 100-980, y 1000-1500
+function fit() {                          // largest size from 150 px down that keeps 3 lines inside x 100-980 and the band
   let size = MAX;
   for (; size > MIN; size -= 2) { box.style.fontSize = size + 'px'; if (fits()) break; }
   box.style.fontSize = size + 'px';
   if (!fits()) box.style.overflowWrap = 'anywhere';   // one enormous word: break it rather than overflow
   const r = span.getBoundingClientRect();
   window.__measure = { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
-                       lines: lines(), fontSize: size };
+                       lines: lines(), fontSize: size, band: BAND, logo: look.logo === '1', kulay: look.kulay, font: look.font };
 }
 
 const frame = document.getElementById('frame'), logo = document.getElementById('logo');
 const loaded = img => img.complete && img.naturalWidth ? Promise.resolve() :
   new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('could not load ' + img.src)); });
 frame.src = q.get('frame');
-Promise.all([document.fonts.load('700 100px Lora'), loaded(frame), loaded(logo)])
+Promise.all([document.fonts.load('700 100px Lora'), document.fonts.load('800 100px Jakarta'), loaded(frame), loaded(logo)])
   .then(() => { fit(); document.body.dataset.ready = '1'; })
   .catch(e => { window.__error = e.message; document.body.dataset.ready = '1'; });
 </script>

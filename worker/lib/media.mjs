@@ -45,10 +45,21 @@ function brand(args) {
   });
 }
 
-export async function thumbnail(frame, text, dst) {
-  await brand([frame, text, dst]);
+// The owner's thumbnail look (studio_settings, picked on the website's Settings page: web/lib/thumbnail.ts) as
+// thumbnail.js takes it. Only what differs from the default is passed: nothing saved, or a choice the database holds
+// that isn't a short plain word, draws the default look, the logo on and the title in gold Lora at the bottom.
+const WORD = /^[a-z]{1,20}$/;
+export function lookArgs(look) {
+  if (!look) return [];
+  const args = look.thumb_logo === false ? ['logo=0'] : [];
+  for (const k of ['kulay', 'font', 'puwesto']) if (WORD.test(look[`thumb_${k}`] ?? '')) args.push(`${k}=${look[`thumb_${k}`]}`);
+  return args;
 }
 
-export async function measureThumbnail(frame, text) {
-  return JSON.parse((await brand([frame, text, '--measure'])).stdout);
+export async function thumbnail(frame, text, dst, look = null) {
+  await brand([frame, text, dst, ...lookArgs(look)]);
+}
+
+export async function measureThumbnail(frame, text, look = null) {
+  return JSON.parse((await brand([frame, text, '--measure', ...lookArgs(look)])).stdout);
 }
