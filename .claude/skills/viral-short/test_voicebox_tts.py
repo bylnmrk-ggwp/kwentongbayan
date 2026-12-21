@@ -304,6 +304,15 @@ class ElevenLabsVoices(unittest.TestCase):
         with wave.open(os.path.join(self.dir, 'audio', 'vo_voicebox.wav')) as w:
             self.assertEqual(w.getframerate(), RATE, 'ElevenLabs is brought to the PC voice\'s own rate')
 
+    def test_elevenlabs_is_sent_tay_spelled_tai_so_it_never_says_tey_and_the_captions_keep_tay(self):
+        lines = ['Umuwi na si Tatay.', '[babae] Tay, nasa bahay na po kayo?', '[lolo] Okay lang, anak. May birthday ka bukas.']
+        json.dump(lines, open(os.path.join(self.dir, 'script.json'), 'w', encoding='utf-8'))
+        r = self.run_tool()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(b['text'] for _, b in self.speech()),
+                         ['Okay lang, anak. Mai birthday ka bukas.', 'Tai, nasa bahai na po kayo?'])
+        self.assertEqual([m['text'] for m in self.meta()], [vt.split_tag(t)[1] for t in lines], 'the captions keep the real spelling')
+
     def test_an_acting_note_goes_to_the_pc_voice_and_is_never_read_or_sent_to_elevenlabs(self):
         self.lines = ['Hatinggabi na.', '[batang-babae|scared, whispering] Sino ’yan?', '[lolo|angry, shouting] Buksan mo!',
                       '[batang-babae] Ikaw ba ’yan?']
@@ -376,6 +385,24 @@ class ElevenLabsVoices(unittest.TestCase):
                 self.assertTrue(os.path.exists(os.path.join(here, f'{name}.wav')), f'{name} is a PC voice')
         self.assertEqual(len(set(vt.ELEVEN_CAST.values())), len(vt.ELEVEN_CAST), 'no two voices share one')
         self.assertTrue(all(len(v) == 20 and v.isalnum() for v in vt.ELEVEN_CAST.values()))
+
+
+class Spoken(unittest.TestCase):
+    """ElevenLabs' voices learned English, where "Tay" is "tey": a Tagalog word ending in -ay is sent spelled -ai."""
+    def test_a_tagalog_ay_ending_is_spelled_ai_in_any_case(self):
+        self.assertEqual(vt.spoken('Tay, Nay! TATAY, nasa bahay si Inday; may buhay pa.'),
+                         'Tai, Nai! TATAI, nasa bahai si Indai; mai buhai pa.')
+
+    def test_before_trailing_dots_its_a_is_long_or_elevenlabs_cuts_it_to_tey(self):
+        self.assertEqual(vt.spoken('Tay… para sa akin po ba ’to?'), 'Taai… para sa akin po ba ’to?')
+        self.assertEqual(vt.spoken('Nay... gutom na po ako.'), 'Naai... gutom na po ako.')
+        self.assertEqual(vt.spoken('Okay… sige.'), 'Okay… sige.')
+
+    def test_english_words_ay_alone_and_ay_inside_a_word_stay(self):
+        for text in ('Okay lang.', 'Happy birthday, Ray!', 'Sa Friday, mag-play tayo.', 'X-ray', 'Ay, naku!',
+                     'Kayo at tayo.'):
+            self.assertEqual(vt.spoken(text), text)
+        self.assertEqual(vt.spoken('sumakay'), 'sumakai')
 
 
 class Takes(unittest.TestCase):

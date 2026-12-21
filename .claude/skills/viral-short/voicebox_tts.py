@@ -230,8 +230,33 @@ def resample(samples, src, dst):
     return out
 
 
+# ElevenLabs' voices learned English, where "Tay" is "tey" (the owner heard it, 2026-12-22). Measured on ElevenLabs'
+# Sarah ([babae]), the most open frames of the word: "Tay," before a comma was mostly right, but before trailing dots
+# "Tay…" was cut to about 0.12 s and came out "tey" (F1 570-680 Hz, F2 2000-2490) in 6 takes of 6. Sent "Tai…" it was
+# open (F1 >= 740) in 4 of 8, "Tai,…" in 5 of 7, "Taai…" in 8 of 8 ("Naai…" 6 of 7, once drawn out "na-a"), about
+# 0.3 s long like a "Tay," before a comma. So a Tagalog word ending in -ay is sent spelled -ai ("Tai,", "bahai",
+# 6 of 7 open), and -aai before trailing dots ("Taai…"); the dots and their pause stay. The PC's voices say -ay
+# right as written ("Tay," heard as "tie") and a respelled "Nai, mai bahai" came out "Na i-mai…", so they get the
+# script's own spelling; "-aw" (ikaw, araw) ElevenLabs already says right. English words and the particle "ay" stay.
+ENGLISH_AY = frozenset('''okay day today yesterday birthday holiday everyday someday payday weekday midday monday tuesday
+    wednesday thursday friday saturday sunday play display replay gameplay cosplay roleplay screenplay overlay way anyway
+    highway subway hallway doorway runway railway gateway getaway pay stay delay relay essay spray tray gray ray jay pray
+    array hooray slay clay sway decay stray say gay'''.split())
+
+
+def spoken(text):
+    """A line as ElevenLabs is sent it: 'Tay… nasa bahay ka?' -> 'Taai… nasa bahai ka?' (see ENGLISH_AY)."""
+    def ai(m):
+        word, dots = m.group(1), m.group(2) or ''
+        if word.lower() in ENGLISH_AY:
+            return m.group(0)
+        a, i = word[-2], ('I' if word[-1] == 'Y' else 'i')
+        return word[:-1] + (a + i if dots else i) + dots
+    return re.sub(r'\b(\w+ay)\b(…|\.\.\.)?', ai, text, flags=re.IGNORECASE)
+
+
 def speak_eleven(key, name, text, a, rate):
-    body = {'text': text, 'model_id': ELEVEN_MODEL,
+    body = {'text': spoken(text), 'model_id': ELEVEN_MODEL,
             'voice_settings': {'stability': 0.5, 'similarity_boost': 0.75, 'speed': round(min(1.2, max(0.7, a.speed * ELEVEN_PACE)), 2)}}
     raw = eleven_call(key, f'/v1/text-to-speech/{ELEVEN_CAST[name]}?output_format=pcm_{ELEVEN_RATE}', body)
     samples = array.array('h')
