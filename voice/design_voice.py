@@ -9,7 +9,7 @@ with no account and no monthly limit. The voice server (tagalog_voice_server.py,
 2. Whisper (turbo, Tagalog) writes down what each one said. A design that drops or garbles a word can't be a voice:
    its words become the voice's clip text, and every line the voice ever reads is cloned from them.
 3. The --keep clearest are cloned, the way a reel uses a voice, on the test lines (--line, or a hook, a question and a
-   quiet line of the channel's narrator), and heard by Whisper again.
+   quiet line and more of the channel's narrator: six), and heard by Whisper again.
 4. The one heard best over all of them wins; of those heard about as well, the one whose pitch moves the most (the
    most expressive). With --like, its pace is set so it reads as quickly as that voice does on the same lines.
 5. It is saved as voices/<name>.wav + .txt (+ .json with its pace), which the server serves at once as voxcpm:<name>.
@@ -43,9 +43,14 @@ FFMPEG = shutil.which('ffmpeg') or os.path.expandvars(
 
 WORDS = ('Alam mo ba kung ano ang nangyari sa akin kahapon? Akala ko simpleng araw lang. Pero pagdating ko sa bahay, '
          'may naghihintay na sorpresa. Grabe, hindi ko talaga inasahan!')
+# Six, not three: on 2026-12-21 a design heard word for word on 3 lines ran words together on 3 more ("pala ang" as
+# "palang", "kaysa" as "kesa"), and its pace, matched on 3 lines, read 12% quicker than the voice it was matched to.
 LINES = ['Bigla akong sinigawan ng asawa ko, dahil lang sa isang basang tuwalya.',
          'Naranasan mo na bang mapagod kahit wala ka namang ginagawa?',
-         'Tahimik lang siya noon. Pero sa loob, unti-unti na pala siyang bumibitaw.']
+         'Tahimik lang siya noon. Pero sa loob, unti-unti na pala siyang bumibitaw.',
+         'Grabe, hindi ko talaga inakala na siya pala ang nagpadala ng sulat!',
+         'Kaya tuwing Pasko, may bakanteng upuan sa hapag namin.',
+         'At doon ko naintindihan, hindi pala pera ang hinihintay ni Nanay.']
 CLEAR = 0.15        # the most of a design's words Whisper may miss before it is set aside
 SAME = 0.02         # designs heard within this of the best count as heard as well
 
@@ -147,7 +152,7 @@ def main():
     ap.add_argument('--tries', type=int, default=8, help='designs to make (default 8)')
     ap.add_argument('--keep', type=int, default=3, help='clearest designs cloned on the test lines (default 3)')
     ap.add_argument('--words', default=WORDS, help="what each design reads: the voice's clip and its words")
-    ap.add_argument('--line', action='append', help='a test line (again for more); default: 3 narrator lines')
+    ap.add_argument('--line', action='append', help='a test line (again for more); default: 6 narrator lines')
     ap.add_argument('--like', help='an existing voice whose speed the new one takes on the same lines')
     ap.add_argument('--replace', action='store_true', help='replace a voice of that name, keeping the old as <name>-dati')
     a = ap.parse_args()

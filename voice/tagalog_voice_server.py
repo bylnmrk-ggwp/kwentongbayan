@@ -9,12 +9,14 @@ voice's own speed, multiplied into every request's speed. cfg is how steady or f
 1.0 to 3.5, default 2.0): higher keeps closer to its clip and the words, steadier; lower lets it vary more, freer and
 more expressive, with more chance of a slurred word. Ask for it as "voxcpm:<name>".
 Every line is cloned from its voice's clip, so a voice sounds like the same person in every reel. kuwentista is the
-narrator (since 2026-12-18: a lively young storyteller, made with Voice Design from "A cheerful young Filipino man, about
-twenty two, medium-high voice, playful and emotional storytelling, lots of expression, casual Tagalog"); lalaki, the
-calm one before it, and lalaki-dati stay for anyone who asks for them. kuwentista-bago (2026-12-21) is a new narrator
-made with design_voice.py from "A confident young Filipino man in his mid twenties, clear and warm medium voice,
-energetic and expressive storyteller, crisp pronunciation, natural casual Tagalog": the 5th of 8 designs, heard word for
-word by Whisper on its clip and three story lines, about 120 Hz, at pace 0.82 to read as quickly as kuwentista.
+narrator. Since 2026-12-21 (the owner's pick) it is a deeper young storyteller made with design_voice.py from "A
+confident young Filipino man in his mid twenties, clear and warm medium voice, energetic and expressive storyteller,
+crisp pronunciation, natural casual Tagalog": the 5th of 8 designs, about 110-120 Hz, at pace 0.72 to read as quickly
+as the one before (timed on 6 lines). It talks casually, as asked: Whisper hears about 1 word in 10 run together
+("pala ang" as "palang", "doon" as "dun"), against 1 in 50 for the one before; a steadier cfg (2.5, 3.0) didn't change
+that. The one before (2026-12-18, a lively medium-high voice from "A cheerful young Filipino man, about twenty two,
+medium-high voice, playful and emotional storytelling, lots of expression, casual Tagalog") is kuwentista-dati;
+lalaki, the calm one before that, and lalaki-dati stay for anyone who asks for them.
 The character voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each) were made once with
 VoxCPM2's Voice Design, from a description alone such as "An elderly Filipino woman in her seventies, gentle, soft and
 slightly shaky voice", and kept as clips; voicebox_tts.py gives a script line tagged [lola] the voice voxcpm:lola.
