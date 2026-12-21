@@ -1,12 +1,13 @@
-// ElevenLabs for the characters' voices. The owner pastes their ElevenLabs API key on the website (Settings →
+// ElevenLabs for the reels' voices. The owner pastes their ElevenLabs API key on the website (Settings →
 // ElevenLabs); it waits in elevenlabs_inbox, which the website can add to but never read back, and this chore (in the
 // worker's chores, every 20 s) takes it: it asks ElevenLabs whether the key works, writes it into worker/.env as
 // ELEVENLABS_API_KEY and into the worker's own environment (so every render after it has the key, without a restart),
 // and takes it out of the database. "Alisin" sends an empty key, which takes it out of worker/.env. The plan and the
 // characters used this month go to worker_status.elevenlabs for the Settings card, checked again every hour. A key
 // written into worker/.env by hand (or taken out there) is used from the next pass too, without a restart.
-// With the key set, voicebox_tts.py reads a Tagalog reel's character lines ([lola], [ginoo], …) with ElevenLabs voices
-// it designs once per character (voice/elevenlabs.json), and the PC's own voices whenever ElevenLabs can't.
+// With the key set, voicebox_tts.py reads a Tagalog reel, the narrator and the characters ([lola], [ginoo], …), with
+// ElevenLabs' default voices (the children stay on the PC), and the whole reel with the PC's own voices whenever
+// ElevenLabs can't.
 // A key is never logged or shown again.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { setEnv } from './env.mjs';
@@ -63,7 +64,7 @@ export async function runEleven(deps, now = Date.now()) {
       await store.clearElevenlabsInbox(ids);
       await publish(off);
       deps.elevenAt = now;
-      log?.('elevenlabs: the key was taken out; the characters use the PC\'s voices again');
+      log?.('elevenlabs: the key was taken out; the reels use the PC\'s voices again');
       return;
     }
     if (!KEY_FORMAT.test(key)) {
@@ -84,7 +85,7 @@ export async function runEleven(deps, now = Date.now()) {
     await store.clearElevenlabsInbox(ids);
     await publish({ on: true, tier: r.tier, used: r.used, limit: r.limit });
     deps.elevenAt = now;
-    log?.(`elevenlabs: a new key is in use${r.tier ? ` (plan ${r.tier})` : ''}; the characters read with ElevenLabs`);
+    log?.(`elevenlabs: a new key is in use${r.tier ? ` (plan ${r.tier})` : ''}; the reels read with ElevenLabs' default voices`);
     return;
   }
   // worker/.env changed by hand since the worker started: its key is used (or none) and checked at once.
@@ -93,7 +94,7 @@ export async function runEleven(deps, now = Date.now()) {
     if (inFile) env[KEY] = inFile;
     else delete env[KEY];
     deps.elevenAt = null;
-    log?.(inFile ? 'elevenlabs: worker/.env has a new key; the characters read with ElevenLabs' : 'elevenlabs: worker/.env has no key now');
+    log?.(inFile ? 'elevenlabs: worker/.env has a new key; the reels read with ElevenLabs\' default voices' : 'elevenlabs: worker/.env has no key now');
   }
   if (deps.elevenAt != null && now - deps.elevenAt < HOUR) return;
   deps.elevenAt = now;

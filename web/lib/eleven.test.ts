@@ -21,11 +21,12 @@ test('the PC\'s word on ElevenLabs is read safely, whatever the database holds',
     { on: false, tier: null, used: null, limit: null, error: null, checkedAt: null });
 });
 
-test('the card says whether the characters use ElevenLabs, and how much of the month is used', () => {
+test('the card says whether the reels use ElevenLabs, and how much of the month is used', () => {
   assert.match(elevenLine(null), /Hindi pa/);
   assert.match(elevenLine(elevenStatus({ on: false })), /Naka-off/);
   const on = elevenLine(elevenStatus({ on: true, tier: 'starter', used: 1200, limit: 30000 }));
   assert.match(on, /Naka-on/);
+  assert.match(on, /kuwentista at ang mga tauhan/, 'the narrator reads with ElevenLabs too');
   assert.match(on, /starter/);
   assert.match(on, /1,200 sa 30,000/);
   assert.doesNotMatch(elevenLine(elevenStatus({ on: true })), /titik/, 'a key that can\'t read its plan shows no numbers');

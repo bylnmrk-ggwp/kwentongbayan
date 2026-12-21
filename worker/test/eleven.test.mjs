@@ -89,7 +89,7 @@ test('no internet: the key waits in the database and is checked on a later pass'
   assert.deepEqual(deps.store.cleared, ['a']);
 });
 
-test('"Alisin": the key leaves worker/.env and the environment, and the characters go back to the PC\'s voices', async () => {
+test('"Alisin": the key leaves worker/.env and the environment, and the reels go back to the PC\'s voices', async () => {
   const { deps, envFile, checked } = setup([{ id: 'a', api_key: '' }], { envText: `OWNER_ID=me\n${KEY}=${GOOD}\n`, env: { [KEY]: GOOD } });
   await runEleven(deps, NOW);
   assert.equal(readFileSync(envFile, 'utf8'), `OWNER_ID=me\n${KEY}=\n`);

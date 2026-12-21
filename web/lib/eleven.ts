@@ -1,4 +1,4 @@
-// ElevenLabs for the characters' voices (worker/lib/eleven.mjs). The owner pastes their API key on Settings; the
+// ElevenLabs for the reels' voices (worker/lib/eleven.mjs). The owner pastes their API key on Settings; the
 // website puts it in elevenlabs_inbox, which it can never read back, and the PC moves it into worker/.env within a
 // few seconds. The PC says what became of it in worker_status.elevenlabs: on or off, the plan, the characters used
 // this month, and why a key was refused. Never the key.
@@ -22,11 +22,11 @@ export function elevenStatus(raw: unknown): ElevenStatus | null {
   return { on: r.on === true, tier: words(r.tier), used: count(r.used), limit: count(r.limit), error: words(r.error), checkedAt: words(r.checked_at) };
 }
 
-// The card's first line: whether the characters read with ElevenLabs, and how much of the month is used.
+// The card's first line: whether the reels read with ElevenLabs, and how much of the month is used.
 export function elevenLine(s: ElevenStatus | null): string {
-  if (!s) return 'Hindi pa naka-set. Ang mga boses ng PC ang bumabasa sa mga tauhan.';
-  if (!s.on) return 'Naka-off: ang mga boses ng PC ang bumabasa sa mga tauhan.';
+  if (!s) return 'Hindi pa naka-set. Ang mga boses ng PC ang bumabasa sa mga reel.';
+  if (!s.on) return 'Naka-off: ang mga boses ng PC ang bumabasa sa mga reel.';
   const plan = s.tier ? ` (plan: ${s.tier})` : '';
   const used = s.used !== null && s.limit !== null ? ` Nagamit ngayong buwan: ${s.used.toLocaleString('en')} sa ${s.limit.toLocaleString('en')} titik.` : '';
-  return `Naka-on${plan}: ElevenLabs ang bumabasa sa mga tauhan ([lola], [ginoo], …); ang kuwentista ay boses pa rin ng PC.${used}`;
+  return `Naka-on${plan}: ang mga default na boses ng ElevenLabs ang bumabasa sa Tagalog na reel, ang kuwentista at ang mga tauhan ([lola], [ginoo], …); ang mga bata ay boses pa rin ng PC.${used}`;
 }

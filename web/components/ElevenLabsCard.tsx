@@ -8,7 +8,7 @@ import { ActionButton } from '@/components/ActionButton';
 // Where ElevenLabs makes API keys (its docs: "API Keys", or "MCP and API" in the sidebar, on the API Keys tab).
 const KEYS_PAGE = 'https://elevenlabs.io/app/developers/api-keys';
 
-// Settings → ElevenLabs: the owner's API key for the characters' voices (lib/eleven.ts). The key goes to the PC and is
+// Settings → ElevenLabs: the owner's API key for the reels' voices (lib/eleven.ts). The key goes to the PC and is
 // never shown again; the card shows what the PC says about it.
 export function ElevenLabsCard({ status }: { status: ElevenStatus | null }) {
   const [state, save, pending] = useActionState(saveElevenKey, null);
@@ -26,15 +26,15 @@ export function ElevenLabsCard({ status }: { status: ElevenStatus | null }) {
         {state?.ok && <p role="status" className="text-sm text-emerald-300">{state.ok}</p>}
       </form>
       {status?.on && (
-        <ActionButton action={removeElevenKey} confirm="Alisin ang key? Babalik sa mga boses ng PC ang mga tauhan.">Alisin ang key</ActionButton>
+        <ActionButton action={removeElevenKey} confirm="Alisin ang key? Babalik sa mga boses ng PC ang mga reel.">Alisin ang key</ActionButton>
       )}
       <p className="text-xs text-cream/50">
         Kunin ang key sa{' '}
         <a href={KEYS_PAGE} target="_blank" rel="noreferrer" className="underline hover:text-gold">pahina ng API Keys ng ElevenLabs</a>{' '}
         (o sa menu sa kaliwa: MCP and API → API Keys). Gumawa ng bago, iwang bukas ang lahat ng permission at Never ang
         expire, at kopyahin agad. Diretso ito sa PC (worker/.env) at hindi na ipapakita ulit.
-        May bayad ang ElevenLabs pagkaubos ng libreng titik bawat buwan; kapag naubos o may problema, ang mga boses ng PC
-        ang babasa, kaya hindi pumapalya ang reel.
+        May bayad ang ElevenLabs pagkaubos ng libreng titik bawat buwan; kapag kulang na o may problema, ang mga boses ng PC
+        ang babasa sa buong reel, kaya hindi pumapalya ang reel.
       </p>
     </section>
   );

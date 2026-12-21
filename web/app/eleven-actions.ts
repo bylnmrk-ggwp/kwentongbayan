@@ -16,7 +16,7 @@ export async function saveElevenKey(_: FormState, form: FormData): Promise<FormS
   return { ok: 'Na-save. Kukunin ito ng PC sa loob ng ilang segundo (kapag bukas ito) at susuriin.' };
 }
 
-// "Alisin": the PC takes the key out of worker/.env; the characters go back to the PC's voices.
+// "Alisin": the PC takes the key out of worker/.env; the reels go back to the PC's voices.
 export async function removeElevenKey(): Promise<FormState> {
   const supabase = await createClient();
   const { error } = await supabase.from('elevenlabs_inbox').insert({ api_key: '' });
