@@ -24,5 +24,17 @@ class Hearing(unittest.TestCase):
         self.assertEqual(dv.syllables('Naranasan mo na bang mapagod?'), 10)
 
 
+class Pitch(unittest.TestCase):
+    def test_a_design_near_the_asked_pitch_is_kept_and_one_far_from_it_is_not(self):
+        self.assertTrue(dv.near(159, 140))         # 14% over
+        self.assertTrue(dv.near(121, 140))         # 14% under
+        self.assertFalse(dv.near(211, 140))        # a man's voice asked for, a high one designed
+        self.assertFalse(dv.near(0, 140))          # no pitch heard at all
+
+    def test_with_no_pitch_asked_any_design_is_kept(self):
+        self.assertTrue(dv.near(241, None))
+        self.assertTrue(dv.near(0, None))
+
+
 if __name__ == '__main__':
     unittest.main()

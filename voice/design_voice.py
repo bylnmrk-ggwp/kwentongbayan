@@ -2,12 +2,14 @@
 with no account and no monthly limit. The voice server (tagalog_voice_server.py, VoxCPM2) must be running.
 
     .venv\\Scripts\\python.exe design_voice.py <name> "<description>" [--tries 8] [--keep 3]
-                                              [--words "..."] [--line "..."] [--replace]
+                                              [--words "..."] [--line "..."] [--hz 140] [--replace]
 
 1. The server designs --tries voices from the description, each reading --words (a few Tagalog sentences: a question,
    a turn, an exclamation, as a story has them).
 2. Whisper (turbo, Tagalog) writes down what each one said. A design that drops or garbles a word can't be a voice:
-   its words become the voice's clip text, and every line the voice ever reads is cloned from them.
+   its words become the voice's clip text, and every line the voice ever reads is cloned from them. With --hz, a
+   design whose middle pitch is not within HZ_NEAR of it can't be one either: a description alone doesn't hold the
+   pitch (on 2026-12-21 "a young man, soft medium-high voice" came out from 142 to 241 Hz in eight designs).
 3. The --keep clearest are cloned, the way a reel uses a voice, on the test lines (--line, or a hook, a question and a
    quiet line and more of the channel's narrator: six), and heard by Whisper again.
 4. The one heard best over all of them wins; of those heard about as well, the one whose pitch moves the most (the
@@ -79,6 +81,7 @@ PACE_LINES = ['Ilang buwan matapos ang hatol, nagbitiw siya bilang hukom.',
               'Sabi ng hukuman, wala kang sala. Wala kang sala.']
 CLEAR = 0.15        # the most of a design's words Whisper may miss before it is set aside
 SAME = 0.02         # designs heard within this of the best count as heard as well
+HZ_NEAR = 0.15      # with --hz, how far (a share of it, about 2.5 semitones) a design's middle pitch may be from it
 
 
 def post(path, body):
@@ -170,6 +173,11 @@ def syllables(text):
     return len(re.findall(r'[aeiou]', text.lower()))       # a Tagalog syllable has one vowel
 
 
+def near(hz, target):
+    """whether a middle pitch is within HZ_NEAR of the target (any pitch is, when there is no target)"""
+    return not target or abs(hz / target - 1) <= HZ_NEAR
+
+
 def pitch(y, sr):
     """The voice's middle pitch in Hz and how far it moves, in semitones (the spread of the voiced frames)."""
     import librosa
@@ -231,6 +239,7 @@ def main():
     ap.add_argument('--keep', type=int, default=3, help='clearest designs cloned on the test lines (default 3)')
     ap.add_argument('--words', default=WORDS, help="what each design reads: the voice's clip and its words")
     ap.add_argument('--line', action='append', help='a test line (again for more); default: 6 narrator lines')
+    ap.add_argument('--hz', type=float, help="the voice's middle pitch: only designs within HZ_NEAR of it are kept")
     ap.add_argument('--replace', action='store_true', help='replace a voice of that name, keeping the old as <name>-dati')
     a = ap.parse_args()
 
@@ -253,12 +262,15 @@ def main():
         open(path, 'wb').write(post('/v1/voices/design', {'description': a.description, 'input': a.words}))
         said = heard(path)
         miss = missed(said, a.words)
-        print(f'design {k}: missed {miss:.0%}  heard: {said}', flush=True)
-        designs.append((miss, k, path))
-    clear = sorted(d for d in designs if d[0] <= CLEAR)[:a.keep]
+        y, sr, _ = speech(path)
+        hz, _ = pitch(y, sr)
+        print(f'design {k}: missed {miss:.0%}, {hz:.0f} Hz  heard: {said}', flush=True)
+        designs.append((miss, k, path, hz))
+    clear = sorted((m, k, p) for m, k, p, hz in designs if m <= CLEAR and near(hz, a.hz))[:a.keep]
     if not clear:
-        sys.exit(f'no design was heard clearly enough (each missed more than {CLEAR:.0%} of its words): try again, '
-                 'or say the description differently')
+        pitched = f' near {a.hz:.0f} Hz (within {HZ_NEAR:.0%})' if a.hz else ''
+        sys.exit(f'no design{pitched} was heard clearly enough (each missed more than {CLEAR:.0%} of its words): '
+                 'try again, or say the description differently')
 
     # 3. the clearest, cloned on the test lines. Each is a voice of its own for a moment (_try-<k>), then taken away.
     results = []
