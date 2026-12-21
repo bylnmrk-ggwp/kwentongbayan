@@ -9,7 +9,7 @@ topic ─▶ hook-first script ─▶ your cloned voice ─▶ word-timed captio
           (Claude, fact-checked)   (Voicebox)        (Parakeet, local)    (stick-figure 2D / 3D cartoon)
 ```
 
-Everything runs on this computer: no API keys and no paid services. The music and sound effects are made in code, so nothing is copyrighted.
+Everything runs on this computer: no API keys and no paid services. The sound effects are made in code, so nothing is copyrighted, and no reel has background music.
 
 ## Online studio: https://kwentongbayan.vercel.app
 
@@ -104,14 +104,9 @@ Pick **Pinta (gumagalaw na painting)** as the style on **Bagong reel** (or leave
 - **The movement is free and runs on this PC too**: [Wan 2.2 TI2V 5B](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers) (Apache-2.0) turns each painting into a short clip that starts from it (`buhay.py`). It is slow on this card: about 6 minutes a clip, so a painted reel takes about an hour longer than the other styles (the worker gives it three times as long). It needs about 20 GB of the PC's memory while it runs, so avoid games on the PC then.
 - **Installed once** (about 41 GB, done already on 2026-12-17): `powershell -ExecutionPolicy Bypass -File .claude\skills\pinta\install.ps1`. It keeps its own Python in `%LOCALAPPDATA%\KwentongBayan\pinta` (apart from the voice's) and the models in the Hugging Face cache. A painted reel runs it by itself if it is missing.
 
-## Drama music
+## No background music
 
-A **Drama** with no song picked in its **Kanta** field has its music inside the video, as follows. With a song picked it has none: a real song can't go inside it because of copyright, so you add that song in the Facebook or TikTok app when posting, where it is licensed, and the reel page and post kit name it.
-
-A Drama reel's music is made on this PC by [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (MIT: what it makes may be used commercially): a new instrumental each time, piano, guitar, strings and soft drums in the story's mood, with no singing and nobody's song in it (`.claude/skills/viral-short/musika.py`). It is made before the voice, because the voice holds the graphics card while it reads; a three-minute piece takes about a minute. `music.py --drama --track` then lays it 6 dB under the voice, hardly dipping under the words, with the song's quiet and loud parts evened out so it is heard from the first second to the end.
-
-- **Installed once** (about 16 GB, done already on 2026-12-19): `powershell -ExecutionPolicy Bypass -File .claude\skills\viral-short\install-musika.ps1`. It keeps its own Python and models in `%LOCALAPPDATA%\KwentongBayan\musika`. Safe to run again.
-- Without it a Drama still has music: `music.py`'s own, made in code, at the same level.
+Since 2026-12-21 no reel has background music, a Drama too: only the voice and its sound effects. A Drama's song, picked in its **Kanta** field (or, with none picked, the one its post kit suggests), is added by you in the Facebook or TikTok app when posting, where it is licensed; a real song can't go inside the video because of copyright. The music makers stay in the folder unused: `music.py`, and `musika.py` with [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5), whose install in `%LOCALAPPDATA%\KwentongBayan\musika` (about 16 GB) can be deleted to free the space.
 
 ## Retell a story from a link
 

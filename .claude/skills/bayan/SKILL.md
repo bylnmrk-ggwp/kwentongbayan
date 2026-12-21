@@ -70,7 +70,7 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
    ```bash
    ffmpeg -i silent.mp4 -i audio/mix.wav -map 0:v -map 1:a -vf scale=1080:1920:flags=lanczos -c:v libx264 -crf 17 -pix_fmt yuv420p -af "apad,loudnorm=I=-14:TP=-1.5" -c:a aac -b:a 192k -shortest <name>.mp4
    ```
-   `audio/mix.wav` is the voice with any sound effects and, when the render prompt says Background music: ON, the music from `/viral-short` step 5 (`music.py`); with neither, it is a copy of `audio/vo.wav`.
+   `audio/mix.wav` is the voice with any sound effects (no background music: the owner wants none); with no effects, it is a copy of `audio/vo.wav`.
 
 ## The world: `src/bayan.js` (metres, +Y up)
 - `bayanStage({ oras, sentro, laki, langit })`: scene with sky, fog, sky light and the sun or moon casting shadows over `laki` m around `sentro`. `oras`: `'araw'` day, `'hapon'` dusk, `'gabi'` night (stars, moon, lamps on, warm windows), `'madaling'` dawn, `'bagyo'` storm, `'tuyo'` a hot drought day. `langit: { ... }` overrides any value of the sky preset (`SKIES` is exported; `moonDir: [x, y, z]` moves the moon).

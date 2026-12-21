@@ -139,7 +139,7 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
       )}
       <p id={`${id}-hint`} className="mt-1.5 text-xs text-cream/60">
         Hindi ilalagay sa loob ng video ang kanta (para hindi ma-copyright): nasa page ng reel ito, may Copy, at idadagdag mo sa
-        Facebook o TikTok app pagpo-post; walang ibang musika ang video. Kung blangko: may sariling background music ang video.
+        Facebook o TikTok app pagpo-post; walang ibang musika ang video. Kung blangko: boses at sound effects lang ang video.
       </p>
     </div>
   );

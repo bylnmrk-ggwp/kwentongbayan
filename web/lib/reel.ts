@@ -35,7 +35,7 @@ export type Reel = {
   series: string | null;                               // a story told in episodes: the first episode's id
   episode: number | null;                              // this reel's episode number in that story
   folder: string | null;                               // the folder the owner put it in, or none
-  music: boolean;                                      // background music under the voice: only a Drama with no song has it (newReel)
+  music: boolean;                                      // background music under the voice: none since 2026-12-21 (newReel); older rows may say true
   own_script: boolean;                                 // the owner wrote the script (the form's Script box), not Claude
   uri: Uri | null;                                     // the story's kind picked on the form; reels from before have none
   kanta: string | null;                                // a Drama's song, picked on the form: named in the post kit, never in the video
@@ -158,21 +158,17 @@ export const durationText = (minutes: number) => {
 };
 
 // Every new reel is made with no background music, only the voice and its sound effects: the owner chose that for all
-// reels (2026-12-16), and adds a song when posting if they want one. A Drama is the exception (2026-12-19): with a song
-// picked in its Kanta search bar it has no music, since a real song can't go inside the video (copyright): the owner
-// adds that song in the Facebook or TikTok app, where it is licensed, and the post kit names it (worker songLine);
-// with none picked it has the channel's own music, made on the PC (worker dramaMusicLine). Each insert into reels goes
-// through here, so none can forget it; the column stays, so reels made before keep what they had.
-export const newReel = <T extends object>(fields: T): T & { music: boolean } => {
-  const { uri, kanta } = fields as { uri?: Uri | null; kanta?: string | null };
-  return { ...fields, music: uri === 'drama' && !kanta };
-};
+// reels (2026-12-16), and on 2026-12-21 took out the music the PC still made for a Drama with no song picked. A Drama's
+// song, picked in its Kanta search bar, can't go inside the video (copyright): the owner adds it in the Facebook or
+// TikTok app, where it is licensed, and the post kit names it (worker songLine). Each insert into reels goes through
+// here, so none can forget it; the column stays for the reels made before (the worker no longer reads it).
+export const newReel = <T extends object>(fields: T): T & { music: boolean } => ({ ...fields, music: false });
 
 // The story's kind (Uri), picked on the form and sent to the PC with the reel (worker/lib/reel.mjs writes the script and
 // picks the narrator's pace from it). The hint is the helper line under "Gusto mo". A reel from before has none.
 export const URI: { value: Uri; label: string; hint: string }[] = [
   { value: 'araw-araw', label: 'Araw-araw', hint: 'Kwentong madalas mangyari sa atin: tawa muna, tapos damdamin o isang twist.' },
-  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa. Hanapin sa Kanta sa ibaba ang kantang idadagdag mo sa app; kung wala, may sariling background music ang video.' },
+  { value: 'drama', label: 'Drama', hint: 'Malungkot na kwento ng “ako”, parang liham na binabasa; mabagal ang basa. Hanapin sa Kanta sa ibaba ang kantang idadagdag mo sa app; walang background music ang video.' },
   { value: 'misteryo', label: 'Misteryo', hint: 'May tanong na hindi masasagot hanggang sa dulo.' },
   { value: 'nakakatakot', label: 'Nakakatakot', hint: 'Takot na paunti-unting lumalakas; mabagal ang basa.' },
   { value: 'paliwanag', label: 'Paliwanag (totoo)', hint: 'Totoong paliwanag kung bakit o paano: mga totoong datos lang, may pinagmulan.' },
@@ -189,7 +185,7 @@ export type Kind = (typeof KINDS)[number]['value'];
 export const parseKind = (value: string): Kind | null => KINDS.find(k => k.value === value)?.value ?? null;
 
 // The row a new reel is inserted as (app/actions.ts queueReel), checked before: in line for the PC, with no background
-// music unless it is a Drama with no song picked (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's
+// music (newReel). Episode 1 of a story told in episodes is named by its own id. With the owner's
 // own script (lib/script.ts parseOwnScript) its lines go in already, marked as the owner's, and its length comes from
 // the script (scriptLength, at a Drama's slower pace for a Drama), not from the Haba picker: the PC makes the video
 // from those lines without writing a new script.
