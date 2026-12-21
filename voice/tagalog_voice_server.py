@@ -4,17 +4,26 @@ behind the same POST /v1/audio/speech API as Voicebox. voicebox_tts.py sends eve
     .venv\\Scripts\\python.exe tagalog_voice_server.py [port]        (default 17494; Voicebox keeps 17493)
 
 A voice is a reference clip in voices/: <name>.wav plus <name>.txt, the clip's exact words, and optionally <name>.json
-with {"pace": 0.78}: the voice's own speed, multiplied into every request's speed. Ask for it as "voxcpm:<name>".
+with its own settings, as ElevenLabs keeps speed and stability for a voice: {"pace": 0.78, "cfg": 2.5}. pace is the
+voice's own speed, multiplied into every request's speed. cfg is how steady or free it reads (VoxCPM2's guidance,
+1.0 to 3.5, default 2.0): higher keeps closer to its clip and the words, steadier; lower lets it vary more, freer and
+more expressive, with more chance of a slurred word. Ask for it as "voxcpm:<name>".
 Every line is cloned from its voice's clip, so a voice sounds like the same person in every reel. kuwentista is the
 narrator (since 2026-12-18: a lively young storyteller, made with Voice Design from "A cheerful young Filipino man, about
 twenty two, medium-high voice, playful and emotional storytelling, lots of expression, casual Tagalog"); lalaki, the
-calm one before it, and lalaki-dati stay for anyone who asks for them.
+calm one before it, and lalaki-dati stay for anyone who asks for them. kuwentista-bago (2026-12-21) is a new narrator
+made with design_voice.py from "A confident young Filipino man in his mid twenties, clear and warm medium voice,
+energetic and expressive storyteller, crisp pronunciation, natural casual Tagalog": the 5th of 8 designs, heard word for
+word by Whisper on its clip and three story lines, about 120 Hz, at pace 0.82 to read as quickly as kuwentista.
 The character voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each) were made once with
 VoxCPM2's Voice Design, from a description alone such as "An elderly Filipino woman in her seventies, gentle, soft and
 slightly shaky voice", and kept as clips; voicebox_tts.py gives a script line tagged [lola] the voice voxcpm:lola.
 babae was made again on 2026-12-20, when the owner asked for a new one (Whisper misheard 2 of 3 lines read with the
 old clip), from "A Filipino woman in her twenties, relaxed natural speaking voice, not high-pitched, clear and
 expressive, casual Tagalog": Whisper heard every word of its drama test lines, at 260-330 Hz.
+POST /v1/voices/design {"description": "...", "input": "..."} is Voice Design itself: a new voice, made up from the
+description alone (nobody's voice cloned), reading the input once, as WAV. design_voice.py uses it to make a voice for
+voices/ and keep the clearest of several.
 The model loads on the first request and leaves the graphics card after VOICE_IDLE_SECONDS (default 600) of quiet.
 """
 import gc, io, json, os, shutil, subprocess, sys, tempfile, threading, time, warnings
@@ -72,34 +81,50 @@ def voices():
     return sorted(f[:-4] for f in os.listdir(VOICES) if f.endswith('.wav') and os.path.exists(os.path.join(VOICES, f[:-4] + '.txt')))
 
 
-def pace(name):
-    # VoxCPM2 speaks quickly (lalaki: 6.3 syllables a second, and voicebox_tts.py asks for 1.1 on top); a storyteller
-    # is nearer 5 to 5.5. The pace slows a voice whatever speed the caller asks for.
+def settings(name):
+    """A voice's pace and cfg (<name>.json), each 1.0 and 2.0 when it doesn't say.
+    VoxCPM2 speaks quickly (lalaki: 6.3 syllables a second, and voicebox_tts.py asks for 1.1 on top); a storyteller
+    is nearer 5 to 5.5. The pace slows a voice whatever speed the caller asks for."""
     try:
-        return float(json.load(open(os.path.join(VOICES, name + '.json'), encoding='utf-8')).get('pace', 1.0))
+        own = json.load(open(os.path.join(VOICES, name + '.json'), encoding='utf-8'))
     except FileNotFoundError:
-        return 1.0
+        own = {}
+    return float(own.get('pace', 1.0)), min(3.5, max(1.0, float(own.get('cfg', 2.0))))
 
 
-def speak(text, name, speed):
+def generate(text, cfg=2.0, **clip):
+    """VoxCPM2 reading the text, as 16-bit WAV: cloned from a clip, or with no clip, designed from a "(description)"
+    in front of the text."""
     global last_used
-    clip = os.path.join(VOICES, name + '.wav')
-    words = open(os.path.join(VOICES, name + '.txt'), encoding='utf-8').read().strip()
-    speed = min(4.0, max(0.5, speed * pace(name)))
     with lock:
         m = load()
-        wav = m.generate(text=text, prompt_wav_path=clip, prompt_text=words, reference_wav_path=clip,
-                         cfg_value=2.0, inference_timesteps=10)
+        wav = m.generate(text=text, cfg_value=cfg, inference_timesteps=10, **clip)
         rate = m.tts_model.sample_rate
         last_used = time.time()
     pcm = io.BytesIO()
     sf.write(pcm, np.asarray(wav), rate, format='WAV', subtype='PCM_16')
+    return pcm.getvalue()
+
+
+def design(description, text):
+    # VoxCPM2 reads a control instruction in brackets before the words (its CLI's `design --control`); a bracket inside
+    # the description would end it early.
+    description = ' '.join(description.replace('(', ' ').replace(')', ' ').split())
+    return generate(f'({description}){text}')
+
+
+def speak(text, name, speed):
+    clip = os.path.join(VOICES, name + '.wav')
+    words = open(os.path.join(VOICES, name + '.txt'), encoding='utf-8').read().strip()
+    pace, cfg = settings(name)
+    speed = min(4.0, max(0.5, speed * pace))
+    audio = generate(text, cfg, prompt_wav_path=clip, prompt_text=words, reference_wav_path=clip)
     if abs(speed - 1.0) < 0.01:
-        return pcm.getvalue()
+        return audio
     # pitch-preserving speed change, as Voicebox does for the speed field
     with tempfile.TemporaryDirectory() as d:
         src, dst = os.path.join(d, 'in.wav'), os.path.join(d, 'out.wav')
-        open(src, 'wb').write(pcm.getvalue())
+        open(src, 'wb').write(audio)
         subprocess.run([FFMPEG, '-v', 'error', '-y', '-i', src, '-filter:a', f'atempo={speed}', '-c:a', 'pcm_s16le', dst],
                        check=True)
         return open(dst, 'rb').read()
@@ -127,12 +152,15 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, json.dumps({'data': data}).encode())
 
     def do_POST(self):
-        if self.path.rstrip('/') != '/v1/audio/speech':
+        path = self.path.rstrip('/')
+        if path not in ('/v1/audio/speech', '/v1/voices/design'):
             return self.fail(404, 'not found')
         try:
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         except (ValueError, TypeError):
             return self.fail(400, 'the request body is not JSON')
+        if path == '/v1/voices/design':
+            return self.design(body)
         name = str(body.get('voice', '')).split(':', 1)[-1]
         if name not in voices():
             return self.fail(400, f'unknown voice "{body.get("voice")}"; this server has: '
@@ -147,6 +175,20 @@ class Handler(BaseHTTPRequestHandler):
             log(f'voxcpm:{name} {len(text)} characters in {time.time() - t:.1f} s')
             self.reply(200, audio, 'audio/wav')
         except Exception as e:      # report it to the caller instead of dropping the connection
+            self.fail(500, f'{type(e).__name__}: {e}')
+
+    def design(self, body):
+        description, text = (str(body.get(k, '')).strip() for k in ('description', 'input'))
+        if not description or not text:
+            return self.fail(400, 'give a description and an input')
+        if len(description) > 500:
+            return self.fail(400, 'the description is longer than 500 letters')
+        try:
+            t = time.time()
+            audio = design(description, text)
+            log(f'designed a voice ({len(description)} letters of description) reading {len(text)} characters in {time.time() - t:.1f} s')
+            self.reply(200, audio, 'audio/wav')
+        except Exception as e:
             self.fail(500, f'{type(e).__name__}: {e}')
 
 
