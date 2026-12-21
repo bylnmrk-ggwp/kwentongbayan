@@ -27,10 +27,11 @@ one of the Tagalog voices in voice/voices (lolo, lola, batang-lalaki, batang-bab
 Tags work when the narrator is a voxcpm:* voice; with another narrator, the narrator reads those lines too.
 
 With an ElevenLabs key (ELEVENLABS_API_KEY: the owner saves it on the studio's Settings page and the worker puts it in
-worker/.env), a Tagalog reel is read by ElevenLabs' own default voices (eleven_multilingual_v2, which speaks Filipino):
-the narrator and each character, by the voice ELEVEN_CAST below gives the PC voice of that name. The children
-([batang-lalaki], [batang-babae]) keep the PC's voices: every ElevenLabs default voice is a grown-up's. A reel is read
-wholly by ElevenLabs or wholly by the PC, never half and half: when this month's ElevenLabs characters can't cover it,
+worker/.env), a Tagalog reel's grown-up characters are read by ElevenLabs' own default voices (eleven_multilingual_v2,
+which speaks Filipino): each by the voice ELEVEN_CAST below gives the PC voice of that name. The narrator always reads
+with the PC's voice, and so do [lola] and [babae] (the owner picked the PC's new voices for them on 2026-12-21) and the
+children ([batang-lalaki], [batang-babae]: every ElevenLabs default voice is a grown-up's). A character is read wholly
+by ElevenLabs or wholly by the PC, never half and half: when this month's ElevenLabs characters can't cover the reel,
 or ElevenLabs refuses a line (a wrong key, no internet), the PC's own voices read the whole reel and it is still made.
 The key is never printed.
 
@@ -126,13 +127,12 @@ def split_tag(line):
 
 
 def voice_for(tag, narrator, eleven=False):
-    """The voice that reads a line: the narrator's own for an untagged line, the character's for a tagged one (both on
-    the PC's Tagalog voice server), or with an ElevenLabs key, the ElevenLabs default voice ELEVEN_CAST gives that PC
-    voice. A narrator that is not a voxcpm:* voice reads every line itself."""
-    if not narrator.startswith('voxcpm:'):
+    """The voice that reads a line: the narrator's own for an untagged line (always the PC's), the character's for a
+    tagged one (on the PC's Tagalog voice server), or with an ElevenLabs key, the ElevenLabs default voice ELEVEN_CAST
+    gives that character. A narrator that is not a voxcpm:* voice reads every line itself."""
+    if tag is None or not narrator.startswith('voxcpm:'):
         return narrator
-    name = tag or narrator.split(':', 1)[1]
-    return f'elevenlabs:{name}' if eleven and name in ELEVEN_CAST else f'voxcpm:{name}'
+    return f'elevenlabs:{tag}' if eleven and tag in ELEVEN_CAST else f'voxcpm:{tag}'
 
 
 def on_pc(items):
@@ -142,18 +142,15 @@ def on_pc(items):
 
 # --- ElevenLabs' default voices -------------------------------------------------------------------------------------
 
-# The ElevenLabs default ("premade") voice that reads in place of each of the PC's Tagalog voices (voice/voices). Every
-# account has them, the free plan too, without using a custom-voice slot. Their ids are fixed (GET /v1/voices,
-# category premade); each is picked for who the PC voice is, and a -2 differs from its first. ElevenLabs has no
-# child's voice, so batang-lalaki and batang-babae (and their -2) stay on the PC.
+# The ElevenLabs default ("premade") voice that reads in place of a character's PC voice (voice/voices). Every account
+# has them, the free plan too (the free plan can't use library voices or design one through the API). Their ids are
+# fixed (GET /v1/voices, category premade); each is picked for who the character is, and a -2 differs from its first.
+# Left out, and so read by the PC: the narrator, lola and babae (the owner's pick of the PC's new voices, 2026-12-21)
+# and the children (ElevenLabs has no child's voice).
 ELEVEN_CAST = {
-    'kuwentista': 'TX3LPaxmHKxFdv7VOQHJ',   # Liam: young, energetic, a creator talking to a friend (the narrator)
-    'lalaki': 'iP95p4xoKVk53GoZ742B',       # Chris: charming, down-to-earth (the older narrator)
     'lolo': 'pqHfZKP75CvOlQylNhV4',         # Bill: old, wise, mature
     'lolo-2': 'JBFqnCBsd6RMkjVDRZzb',       # George: warm, captivating storyteller
-    'lola': 'pFZP5JQG7iQjIQuC4Bku',         # Lily: velvety, warm
     'lola-2': 'XrExE9yKIg1WjnnlVkGX',       # Matilda: upbeat, brisk
-    'babae': 'EXAVITQu4vr4xnSDxMaL',        # Sarah: young woman, reassuring
     'babae-2': 'hpp4J3VqNfWAUOO0d1Us',      # Bella: warm, a mother's age
     'ginoo': 'nPczCjzI2devNBz1zQrb',        # Brian: deep, resonant, comforting
     'ginoo-2': 'pNInz6obpgDQGcFmaJgB',      # Adam: dominant, firm

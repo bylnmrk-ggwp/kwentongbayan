@@ -258,8 +258,8 @@ class ElevenLabsVoices(unittest.TestCase):
         FakeEleven.left = 10000
         FakeVoicebox.requests.clear()
         self.dir = tempfile.mkdtemp()
-        self.lines = ['Hatinggabi na nang may kumatok.', '[lola] Sino ’yan?', '[batang-lalaki] Ako po, Lola!',
-                      'Walang sumagot.', '[lola] Sino ’yan, sabi ko!']
+        self.lines = ['Hatinggabi na nang may kumatok.', '[lolo] Sino ’yan?', '[lola] Ako ito, ang Lola mo!',
+                      'Walang sumagot.', '[lolo] Sino ’yan, sabi ko!']
         json.dump(self.lines, open(os.path.join(self.dir, 'script.json'), 'w', encoding='utf-8'))
 
     def run_tool(self, *args, key='sk_test_key_0123456789abcdef', narrator='voxcpm:kuwentista'):
@@ -275,7 +275,7 @@ class ElevenLabsVoices(unittest.TestCase):
     def speech(self):
         return [(p, b) for p, _, b in FakeEleven.requests if p.startswith('/v1/text-to-speech/')]
 
-    def test_with_a_key_the_narrator_and_the_characters_read_with_elevenlabs_default_voices(self):
+    def test_with_a_key_the_grown_up_characters_read_with_elevenlabs_and_the_narrator_lola_and_babae_with_the_pc(self):
         r = self.run_tool('--speed', '1.15')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse(any(p.startswith('/v1/text-to-voice') or p.startswith('/v1/voices/add') for p, _, _ in FakeEleven.requests),
@@ -287,12 +287,11 @@ class ElevenLabsVoices(unittest.TestCase):
             by_voice.setdefault(p.split('/')[3].split('?')[0], []).append(b['text'])
             self.assertEqual(b['model_id'], vt.ELEVEN_MODEL)
             self.assertEqual(b['voice_settings']['speed'], 1.15)
-        self.assertEqual(set(by_voice), {vt.ELEVEN_CAST['kuwentista'], vt.ELEVEN_CAST['lola']})
-        self.assertIn('Hatinggabi na nang may kumatok.', by_voice[vt.ELEVEN_CAST['kuwentista']], 'the narrator too')
-        self.assertIn('Sino ’yan?', by_voice[vt.ELEVEN_CAST['lola']])
+        self.assertEqual(set(by_voice), {vt.ELEVEN_CAST['lolo']})
+        self.assertIn('Sino ’yan?', by_voice[vt.ELEVEN_CAST['lolo']])
         self.assertEqual([m['voice'] for m in self.meta()],
-                         ['elevenlabs:kuwentista', 'elevenlabs:lola', 'voxcpm:batang-lalaki', 'elevenlabs:kuwentista', 'elevenlabs:lola'])
-        self.assertEqual([b['voice'] for _, b in FakeVoicebox.requests], ['voxcpm:batang-lalaki'], 'only the child is on the PC')
+                         ['voxcpm:kuwentista', 'elevenlabs:lolo', 'voxcpm:lola', 'voxcpm:kuwentista', 'elevenlabs:lolo'])
+        self.assertEqual(sorted({b['voice'] for _, b in FakeVoicebox.requests}), ['voxcpm:kuwentista', 'voxcpm:lola'])
         with wave.open(os.path.join(self.dir, 'audio', 'vo_voicebox.wav')) as w:
             self.assertEqual(w.getframerate(), RATE, 'ElevenLabs is brought to the PC voice\'s own rate')
 
@@ -300,7 +299,7 @@ class ElevenLabsVoices(unittest.TestCase):
         r = self.run_tool(key='')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(FakeEleven.requests, [])
-        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lola', 'voxcpm:batang-lalaki'})
+        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lolo', 'voxcpm:lola'})
 
     def test_a_reel_the_months_characters_cannot_cover_is_read_by_the_pc_without_spending_any(self):
         FakeEleven.left = 20
@@ -308,7 +307,7 @@ class ElevenLabsVoices(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('characters left', r.stderr)
         self.assertEqual(self.speech(), [])
-        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lola', 'voxcpm:batang-lalaki'})
+        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lolo', 'voxcpm:lola'})
 
     def test_when_elevenlabs_says_no_the_pcs_own_voices_read_the_reel_and_it_is_still_made(self):
         FakeEleven.refuse = 401
@@ -316,33 +315,32 @@ class ElevenLabsVoices(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('ElevenLabs', r.stderr)
         self.assertNotIn('sk_test_key', r.stderr + r.stdout, 'the key is never printed')
-        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lola', 'voxcpm:batang-lalaki'})
+        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lolo', 'voxcpm:lola'})
         self.assertEqual(len(self.speech()), 1, 'asked once, then left alone')
 
     def test_when_elevenlabs_stops_partway_the_whole_reel_is_read_again_by_the_pc_so_no_voice_changes_midway(self):
-        FakeEleven.refuse_after = 2
+        FakeEleven.refuse_after = 1               # the first [lolo] line is read, the second refused
         r = self.run_tool()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lola', 'voxcpm:batang-lalaki'})
+        self.assertEqual({m['voice'] for m in self.meta()}, {'voxcpm:kuwentista', 'voxcpm:lolo', 'voxcpm:lola'})
         self.assertEqual(len(self.meta()), len(self.lines))
 
     def test_which_voice_reads_a_line(self):
-        self.assertEqual(vt.voice_for('lola', 'kokoro:am_michael', eleven=True), 'kokoro:am_michael', 'an English narrator reads it all')
-        self.assertEqual(vt.voice_for(None, 'voxcpm:kuwentista', eleven=True), 'elevenlabs:kuwentista')
-        self.assertEqual(vt.voice_for('lola', 'voxcpm:kuwentista', eleven=True), 'elevenlabs:lola')
-        self.assertEqual(vt.voice_for('lola-2', 'voxcpm:kuwentista', eleven=True), 'elevenlabs:lola-2')
-        self.assertEqual(vt.voice_for('batang-babae', 'voxcpm:kuwentista', eleven=True), 'voxcpm:batang-babae', 'no child in ElevenLabs\' defaults')
-        self.assertEqual(vt.voice_for('multo', 'voxcpm:kuwentista', eleven=True), 'voxcpm:multo')
-        self.assertEqual(vt.voice_for(None, 'voxcpm:lalaki-dati', eleven=True), 'voxcpm:lalaki-dati')
-        self.assertEqual(vt.voice_for(None, 'voxcpm:kuwentista'), 'voxcpm:kuwentista')
+        self.assertEqual(vt.voice_for('lolo', 'kokoro:am_michael', eleven=True), 'kokoro:am_michael', 'an English narrator reads it all')
+        self.assertEqual(vt.voice_for(None, 'voxcpm:kuwentista', eleven=True), 'voxcpm:kuwentista', 'the narrator is the PC\'s')
+        self.assertEqual(vt.voice_for(None, 'voxcpm:lolo', eleven=True), 'voxcpm:lolo', 'whichever PC voice narrates')
+        self.assertEqual(vt.voice_for('lolo', 'voxcpm:kuwentista', eleven=True), 'elevenlabs:lolo')
+        self.assertEqual(vt.voice_for('ginoo-2', 'voxcpm:kuwentista', eleven=True), 'elevenlabs:ginoo-2')
+        for pc in ('lola', 'babae', 'batang-babae', 'multo'):
+            self.assertEqual(vt.voice_for(pc, 'voxcpm:kuwentista', eleven=True), f'voxcpm:{pc}')
+        self.assertEqual(vt.voice_for('lolo', 'voxcpm:kuwentista'), 'voxcpm:lolo')
 
-    def test_every_grown_up_pc_voice_has_its_own_elevenlabs_default_voice(self):
+    def test_every_elevenlabs_character_is_a_pc_voice_with_its_own_default_voice(self):
         here = os.path.join(os.path.dirname(TOOL), '..', '..', '..', 'voice', 'voices')
-        for kind in ('kuwentista', 'lolo', 'lola', 'babae', 'ginoo'):
-            for name in (kind, f'{kind}-2') if kind != 'kuwentista' else (kind,):
-                self.assertIn(name, vt.ELEVEN_CAST)
-                if os.path.isdir(here):
-                    self.assertTrue(os.path.exists(os.path.join(here, f'{name}.wav')), f'{name} is a PC voice')
+        self.assertEqual(set(vt.ELEVEN_CAST), {'lolo', 'lolo-2', 'lola-2', 'babae-2', 'ginoo', 'ginoo-2'})
+        if os.path.isdir(here):
+            for name in vt.ELEVEN_CAST:
+                self.assertTrue(os.path.exists(os.path.join(here, f'{name}.wav')), f'{name} is a PC voice')
         self.assertEqual(len(set(vt.ELEVEN_CAST.values())), len(vt.ELEVEN_CAST), 'no two voices share one')
         self.assertTrue(all(len(v) == 20 and v.isalnum() for v in vt.ELEVEN_CAST.values()))
 

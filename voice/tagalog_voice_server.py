@@ -9,20 +9,20 @@ voice's own speed, multiplied into every request's speed. cfg is how steady or f
 1.0 to 3.5, default 2.0): higher keeps closer to its clip and the words, steadier; lower lets it vary more, freer and
 more expressive, with more chance of a slurred word. Ask for it as "voxcpm:<name>".
 Every line is cloned from its voice's clip, so a voice sounds like the same person in every reel. kuwentista is the
-narrator. Since 2026-12-21 (the owner's pick) it is a deeper young storyteller made with design_voice.py from "A
-confident young Filipino man in his mid twenties, clear and warm medium voice, energetic and expressive storyteller,
-crisp pronunciation, natural casual Tagalog": the 5th of 8 designs, about 110-120 Hz, at pace 0.72 to read as quickly
-as the one before (timed on 6 lines). It talks casually, as asked: Whisper hears about 1 word in 10 run together
-("pala ang" as "palang", "doon" as "dun"), against 1 in 50 for the one before; a steadier cfg (2.5, 3.0) didn't change
-that. The one before (2026-12-18, a lively medium-high voice from "A cheerful young Filipino man, about twenty two,
-medium-high voice, playful and emotional storytelling, lots of expression, casual Tagalog") is kuwentista-dati;
-lalaki, the calm one before that, and lalaki-dati stay for anyone who asks for them.
-The character voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each) were made once with
-VoxCPM2's Voice Design, from a description alone such as "An elderly Filipino woman in her seventies, gentle, soft and
-slightly shaky voice", and kept as clips; voicebox_tts.py gives a script line tagged [lola] the voice voxcpm:lola.
-babae was made again on 2026-12-20, when the owner asked for a new one (Whisper misheard 2 of 3 lines read with the
-old clip), from "A Filipino woman in her twenties, relaxed natural speaking voice, not high-pitched, clear and
-expressive, casual Tagalog": Whisper heard every word of its drama test lines, at 260-330 Hz.
+narrator. Since 2026-12-21 (the owner's pick, after one that ran words together) it is a young storyteller who says
+every word fully, made with design_voice.py from "A confident young Filipino man in his mid twenties, clear and warm
+medium voice, energetic and expressive storyteller, careful pronunciation that says every word fully, clear standard
+Tagalog": about 123 Hz, pace 0.94. kuwentista-kaswal is the one that ran words together ("pala ang" as "palang");
+kuwentista-dati is the lively medium-high voice from 2026-12-18; lalaki, the calm one before that, and lalaki-dati stay
+for anyone who asks for them.
+The character voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each) were made with VoxCPM2's
+Voice Design, from a description alone, and kept as clips; voicebox_tts.py gives a script line tagged [lola] the voice
+voxcpm:lola. On 2026-12-21 the owner picked new lola and babae made with design_voice.py, each heard word for word on 6
+of its lines: lola "An elderly Filipina grandmother in her seventies, warm, gentle and slightly raspy voice, slow and
+loving, careful pronunciation that says every word fully, clear Tagalog" (about 198 Hz, pace 0.79) and babae "A
+Filipina woman in her twenties, warm, clear and natural medium-pitched voice, expressive and sincere, careful
+pronunciation that says every word fully, clear Tagalog" (about 294 Hz, pace 0.96). The ones before are lola-dati and
+babae-dati.
 POST /v1/voices/design {"description": "...", "input": "..."} is Voice Design itself: a new voice, made up from the
 description alone (nobody's voice cloned), reading the input once, as WAV. design_voice.py uses it to make a voice for
 voices/ and keep the clearest of several.

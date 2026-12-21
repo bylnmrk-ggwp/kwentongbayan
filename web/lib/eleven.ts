@@ -28,5 +28,5 @@ export function elevenLine(s: ElevenStatus | null): string {
   if (!s.on) return 'Naka-off: ang mga boses ng PC ang bumabasa sa mga reel.';
   const plan = s.tier ? ` (plan: ${s.tier})` : '';
   const used = s.used !== null && s.limit !== null ? ` Nagamit ngayong buwan: ${s.used.toLocaleString('en')} sa ${s.limit.toLocaleString('en')} titik.` : '';
-  return `Naka-on${plan}: ang mga default na boses ng ElevenLabs ang bumabasa sa Tagalog na reel, ang kuwentista at ang mga tauhan ([lola], [ginoo], …); ang mga bata ay boses pa rin ng PC.${used}`;
+  return `Naka-on${plan}: ang mga default na boses ng ElevenLabs ang bumabasa sa mga tauhan ([lolo], [ginoo], …); ang kuwentista, si [lola], si [babae] at ang mga bata ay boses ng PC.${used}`;
 }

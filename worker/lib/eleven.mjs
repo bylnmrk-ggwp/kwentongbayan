@@ -5,9 +5,9 @@
 // and takes it out of the database. "Alisin" sends an empty key, which takes it out of worker/.env. The plan and the
 // characters used this month go to worker_status.elevenlabs for the Settings card, checked again every hour. A key
 // written into worker/.env by hand (or taken out there) is used from the next pass too, without a restart.
-// With the key set, voicebox_tts.py reads a Tagalog reel, the narrator and the characters ([lola], [ginoo], …), with
-// ElevenLabs' default voices (the children stay on the PC), and the whole reel with the PC's own voices whenever
-// ElevenLabs can't.
+// With the key set, voicebox_tts.py reads a Tagalog reel's grown-up characters ([lolo], [ginoo], …) with ElevenLabs'
+// default voices (the narrator, [lola], [babae] and the children stay on the PC), and the whole reel with the PC's own
+// voices whenever ElevenLabs can't.
 // A key is never logged or shown again.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { setEnv } from './env.mjs';
