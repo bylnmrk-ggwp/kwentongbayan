@@ -27,7 +27,8 @@ test('the card says whether the reels use ElevenLabs, and how much of the month 
   const on = elevenLine(elevenStatus({ on: true, tier: 'starter', used: 1200, limit: 30000 }));
   assert.match(on, /Naka-on/);
   assert.match(on, /\[lolo\], \[ginoo\]/, 'the characters ElevenLabs reads');
-  assert.match(on, /kuwentista, si \[lola\], si \[babae\] at ang mga bata ay boses ng PC/, 'and the ones the PC reads');
+  assert.match(on, /\[lola\], \[babae\], \[lolo\]/, 'lola and babae with ElevenLabs since 2026-12-22');
+  assert.match(on, /ang kuwentista at ang mga bata ay boses ng PC/, 'and the ones the PC reads');
   assert.match(on, /starter/);
   assert.match(on, /1,200 sa 30,000/);
   assert.doesNotMatch(elevenLine(elevenStatus({ on: true })), /titik/, 'a key that can\'t read its plan shows no numbers');

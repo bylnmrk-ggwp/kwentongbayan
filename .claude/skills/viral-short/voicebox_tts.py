@@ -41,11 +41,12 @@ A line ElevenLabs reads goes without its note (its eleven_multilingual_v2 takes 
 
 With an ElevenLabs key (ELEVENLABS_API_KEY: the owner saves it on the studio's Settings page and the worker puts it in
 worker/.env), a Tagalog reel's grown-up characters are read by ElevenLabs' own default voices (eleven_multilingual_v2,
-which speaks Filipino): each by the voice ELEVEN_CAST below gives the PC voice of that name. The narrator always reads
-with the PC's voice, and so do [lola] and [babae] (the owner picked the PC's new voices for them on 2026-12-21) and the
-children ([batang-lalaki], [batang-babae]: every ElevenLabs default voice is a grown-up's). A character is read wholly
-by ElevenLabs or wholly by the PC, never half and half: when this month's ElevenLabs characters can't cover the reel,
-or ElevenLabs refuses a line (a wrong key, no internet), the PC's own voices read the whole reel and it is still made.
+which speaks Filipino): each by the voice ELEVEN_CAST below gives the PC voice of that name, [lola] and [babae] too
+since 2026-12-22 (the owner liked the PC's narrator but not its character voices, and asked for ElevenLabs'). The
+narrator always reads with the PC's voice, and so do the children ([batang-lalaki], [batang-babae]: every ElevenLabs
+default voice is a grown-up's). A character is read wholly by ElevenLabs or wholly by the PC, never half and half:
+when this month's ElevenLabs characters can't cover the reel, or ElevenLabs refuses a line (a wrong key, no internet),
+the PC's own voices read the whole reel and it is still made.
 The key is never printed.
 
     python voicebox_tts.py <voice> [--speed 1] [--hinto natural|kuwento|mabilis|drama] [--model tts-1] [--instructions "fast, punchy, curious"]
@@ -166,12 +167,14 @@ def on_pc(items):
 # The ElevenLabs default ("premade") voice that reads in place of a character's PC voice (voice/voices). Every account
 # has them, the free plan too (the free plan can't use library voices or design one through the API). Their ids are
 # fixed (GET /v1/voices, category premade); each is picked for who the character is, and a -2 differs from its first.
-# Left out, and so read by the PC: the narrator, lola and babae (the owner's pick of the PC's new voices, 2026-12-21)
-# and the children (ElevenLabs has no child's voice).
+# Left out, and so read by the PC: the narrator (the owner's pick) and the children (ElevenLabs has no child's voice).
+# lola and babae were on the PC from 2026-12-21 to 2026-12-22, when the owner asked for ElevenLabs' character voices.
 ELEVEN_CAST = {
     'lolo': 'pqHfZKP75CvOlQylNhV4',         # Bill: old, wise, mature
     'lolo-2': 'JBFqnCBsd6RMkjVDRZzb',       # George: warm, captivating storyteller
+    'lola': 'pFZP5JQG7iQjIQuC4Bku',         # Lily: velvety, warm
     'lola-2': 'XrExE9yKIg1WjnnlVkGX',       # Matilda: upbeat, brisk
+    'babae': 'EXAVITQu4vr4xnSDxMaL',        # Sarah: young woman, reassuring
     'babae-2': 'hpp4J3VqNfWAUOO0d1Us',      # Bella: warm, a mother's age
     'ginoo': 'nPczCjzI2devNBz1zQrb',        # Brian: deep, resonant, comforting
     'ginoo-2': 'pNInz6obpgDQGcFmaJgB',      # Adam: dominant, firm
