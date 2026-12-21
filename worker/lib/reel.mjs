@@ -186,11 +186,13 @@ export function validatePost(obj) {
 const SKILL = '.claude/skills/viral-short/SKILL.md';
 
 // The narration language the owner picked on the website. It replaces the Taglish the skill was written for.
-// Reels from before the choice existed have none and are pure Tagalog. With the voice field left blank, a Tagalog
+// Reels from before the choice existed have none and are Tagalog. Since 2026-12-21 the Tagalog is the plain everyday
+// kind (the owner: "wag mong gawin na sobrang lalim ng tagalog, gawin mong tama lang"): "pure Tagalog, no English
+// words" had the scripts reach for deep words, even for everyday things. With the voice field left blank, a Tagalog
 // reel is read by the channel's Tagalog voice (voice/tagalog_voice_server.py, which voicebox_tts.py reaches for any
 // voxcpm:* voice) and an English one by the owner's Voicebox voice.
 const LANGUAGES = {
-  tagalog: { name: 'Tagalog', rule: 'pure Tagalog. Every word of every line is Tagalog: no English words and no Taglish.',
+  tagalog: { name: 'Tagalog', rule: 'plain everyday Tagalog, the way a Filipino tells a story to a friend today: never deep, old-fashioned or formal, and not slang either. Use the common word: "pero", not "ngunit" or "subalit"; "kasi", not "sapagkat"; "para", not "upang"; "alam", not "batid"; "parang", not "tila"; "lang", not "lamang"; "noon", not "nang mga panahong iyon". A thing everyone calls by a borrowed word keeps it, in its usual Tagalog spelling (kolehiyo, selpon, dyip, trabaho, eskwela), never a deep Tagalog name for it. Every line is Tagalog: no English sentences and no Taglish mixing.',
     voice: "voxcpm:kuwentista (the channel's Tagalog narrator: a young man telling his own story to a friend, lively, quick and expressive; served on this PC by voice/tagalog_voice_server.py; voicebox_tts.py reaches it by itself)" },
   english: { name: 'English', rule: 'English. Every line is in English.',
     voice: "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael" },
@@ -411,7 +413,7 @@ const URI_RULES = {
 // A story told in episodes ends as the episode instructions say (a cliffhanger), so it gets no "ties back" ending.
 const inEpisodes = reel => !!(reel.series || reel.episode);
 const SPOKEN = reel => `\nSpoken Tagalog: ${uriOf(reel) === 'drama'
-  ? 'storytelling Tagalog read like a letter on the radio, talking to the viewer as "Kabayan": a little formal ("lamang", "noon", "nang mga panahong iyon", "sa kabilang banda", "makalipas ang isang taon", "gumuho ang mundo ko"), contractions still fine; sentences of 5 to 12 words, and a short beat of 2 to 4 words only where the story turns ("Gumuho ang mundo ko.")'
+  ? 'storytelling Tagalog read like a letter on the radio, talking to the viewer as "Kabayan", in the same plain everyday words, never deep or formal (time words like "noon", "kinaumagahan", "makalipas ang isang taon"), contractions fine; sentences of 5 to 12 words, and a short beat of 2 to 4 words only where the story turns ("Gumuho ang mundo ko.")'
   : 'everyday spoken Tagalog with contractions, talking to the viewer; sentences of 4 to 10 words; the hook is a surprising claim and then a question within the first 2 lines'}${
   inEpisodes(reel) ? '; the ending is the one the episode instructions above give.' : '; an ending that ties back to the hook.'}${
   uriOf(reel) === 'paliwanag' ? ' Use "daw" only where a fact is reported, never to hide a made-up one.' : ''}`;

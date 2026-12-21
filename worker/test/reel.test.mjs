@@ -87,11 +87,15 @@ test("renderPrompt passes the owner's notes on to the render, and says when ther
   assert.ok(renderPrompt({ ...base, notes: '  ' }, 'reels/s').includes("Owner's notes: none"));
 });
 
-test('both prompts name the narration language: pure Tagalog by default, or English', () => {
+test('both prompts name the narration language: plain everyday Tagalog by default, or English', () => {
   const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '', voice: '', script: ['Line one.'] };
   for (const make of [r => scriptPrompt(r, 'reels/_drafts/s.json'), r => renderPrompt(r, 'reels/s')]) {
-    assert.match(make({ ...base, language: 'tagalog' }), /Language: pure Tagalog/);
-    assert.match(make(base), /Language: pure Tagalog/, 'a reel from before the choice existed');
+    assert.match(make({ ...base, language: 'tagalog' }), /Language: plain everyday Tagalog, the way a Filipino tells a story to a friend today: never deep, old-fashioned or formal, and not slang either/);
+    assert.match(make(base), /Language: plain everyday Tagalog/, 'a reel from before the choice existed');
+    // the owner (2026-12-21): "wag mong gawin na sobrang lalim ng tagalog": the common word, and borrowed words as people say them
+    for (const part of [/"pero", not "ngunit" or "subalit"/, /"kasi", not "sapagkat"/, /"lang", not "lamang"/, /\(kolehiyo, selpon, dyip, trabaho, eskwela\), never a deep Tagalog name for it/,
+      /no English sentences and no Taglish mixing/]) assert.match(make(base), part);
+    assert.doesNotMatch(make(base), /pure Tagalog|no English words/, 'the old rule made the scripts reach for deep words');
     const en = make({ ...base, language: 'english' });
     assert.match(en, /Language: English/);
     assert.ok(!en.includes('Tagalog'), 'an English reel never asks for Tagalog');
@@ -594,7 +598,8 @@ test("the own-script prompt gives Claude the owner's lines as data and asks only
   assert.match(p, /Owner's notes: Madilim na bahay/);
   assert.match(p, /reels\/_drafts\/s\.json/);
   assert.match(p, /Do not ask questions/);
-  assert.doesNotMatch(p, /Check the facts|hooks|sentences and/, 'nothing to write, so no script rules');
+  assert.doesNotMatch(p, /Check the facts|hooks|\d+ to \d+ sentences and/, 'nothing to write, so no script rules');
+  assert.match(p, /it is final: do not write, rewrite/, 'the plain-Tagalog rule names only the title\'s language here: the lines stay as written');
   assert.match(p, /only asks for a story to be written.*"Sumulat ng isang kwento tungkol sa …".*write \{"request": true\} to reels\/_drafts\/s\.json/s,
     'a request with nothing to read aloud is handed back, to be written like a topic');
 });
@@ -726,9 +731,10 @@ test('a Drama is told like a letter by "ako", speaking to the listener as Kabaya
     /a time jump that starts its own line/, /never revenge or shouting/, /the line before the ending ends with "…"/, /No lesson said aloud/,
     /like a letter/, /in the order it happened/, /"Pero Kabayan, …"/, /2 or 3 times/, /never on the hook/,
     /an exact year/, /a real place in the Philippines/, /Kumusta na kayo\? tanong ko pa sa kanya/,
-    /sentences of 5 to 12 words/, /nang mga panahong iyon/, /makalipas ang isang taon/]) {
+    /sentences of 5 to 12 words/, /in the same plain everyday words, never deep or formal/, /makalipas ang isang taon/]) {
     assert.match(p, part);
   }
+  assert.doesNotMatch(p, /a little formal|"sa kabilang banda"/, 'a Drama no longer asks for formal words');
   assert.doesNotMatch(p, /fragments of 2 to 8 words/);
   assert.match(p, /told plainly, with one short beat where it breaks \("Gumuho ang mundo ko\."\)/);
   assert.doesNotMatch(p, /short fragments|Basa ang sapatos ko/, 'the old three fragments contradict the 5 to 12 word rule');
@@ -755,7 +761,7 @@ test('an English Drama has the letter shape and Kabayan but not the Tagalog radi
   const p = scriptPrompt({ ...URI_BASE, language: 'english', uri: 'drama' }, 'd.json');
   assert.match(p, /like a letter/);
   assert.match(p, /Kabayan/);
-  assert.doesNotMatch(p, /nang mga panahong iyon/);
+  assert.doesNotMatch(p, /makalipas ang isang taon|plain everyday Tagalog/);
 });
 
 test('a Drama left to Claude is made in stick-figure unless the notes ask for another style', () => {
