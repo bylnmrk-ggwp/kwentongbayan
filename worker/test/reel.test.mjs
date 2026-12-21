@@ -93,8 +93,11 @@ test('both prompts name the narration language: plain everyday Tagalog by defaul
     assert.match(make({ ...base, language: 'tagalog' }), /Language: plain everyday Tagalog, the way a Filipino tells a story to a friend today: never deep, old-fashioned or formal, and not slang either/);
     assert.match(make(base), /Language: plain everyday Tagalog/, 'a reel from before the choice existed');
     // the owner (2026-12-21): "wag mong gawin na sobrang lalim ng tagalog": the common word, and borrowed words as people say them
-    for (const part of [/"pero", not "ngunit" or "subalit"/, /"kasi", not "sapagkat"/, /"lang", not "lamang"/, /\(kolehiyo, selpon, dyip, trabaho, eskwela\), never a deep Tagalog name for it/,
-      /no English sentences and no Taglish mixing/]) assert.match(make(base), part);
+    // and write them ("bakit nars ang tawag mo sa nurse": an English word people say keeps its English spelling)
+    for (const part of [/"pero", not "ngunit" or "subalit"/, /"kasi", not "sapagkat"/, /"lang", not "lamang"/, /never a deep Tagalog name for it/,
+      /its Tagalog spelling \(kolehiyo, trabaho, eskwela, kuwarto\)/, /"nurse", not "nars"/, /"tuition", not "matrikula"/, /"dorm", not "dormitoryo"/,
+      /"cellphone", not "selpon"/, /"jeep", not "dyip"/, /no English sentences and no Taglish phrases/]) assert.match(make(base), part);
+    assert.doesNotMatch(make(base), /usual Tagalog spelling|kolehiyo, selpon/, 'the old rule respelled English words ("nars")');
     assert.doesNotMatch(make(base), /pure Tagalog|no English words/, 'the old rule made the scripts reach for deep words');
     const en = make({ ...base, language: 'english' });
     assert.match(en, /Language: English/);

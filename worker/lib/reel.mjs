@@ -188,11 +188,12 @@ const SKILL = '.claude/skills/viral-short/SKILL.md';
 // The narration language the owner picked on the website. It replaces the Taglish the skill was written for.
 // Reels from before the choice existed have none and are Tagalog. Since 2026-12-21 the Tagalog is the plain everyday
 // kind (the owner: "wag mong gawin na sobrang lalim ng tagalog, gawin mong tama lang"): "pure Tagalog, no English
-// words" had the scripts reach for deep words, even for everyday things. With the voice field left blank, a Tagalog
+// words" had the scripts reach for deep words, even for everyday things. A borrowed English word keeps its English
+// spelling ("bakit nars ang tawag mo sa nurse": a script wrote nars, matrikula, dormitoryo). With the voice field left blank, a Tagalog
 // reel is read by the channel's Tagalog voice (voice/tagalog_voice_server.py, which voicebox_tts.py reaches for any
 // voxcpm:* voice) and an English one by the owner's Voicebox voice.
 const LANGUAGES = {
-  tagalog: { name: 'Tagalog', rule: 'plain everyday Tagalog, the way a Filipino tells a story to a friend today: never deep, old-fashioned or formal, and not slang either. Use the common word: "pero", not "ngunit" or "subalit"; "kasi", not "sapagkat"; "para", not "upang"; "alam", not "batid"; "parang", not "tila"; "lang", not "lamang"; "noon", not "nang mga panahong iyon". A thing everyone calls by a borrowed word keeps it, in its usual Tagalog spelling (kolehiyo, selpon, dyip, trabaho, eskwela), never a deep Tagalog name for it. Every line is Tagalog: no English sentences and no Taglish mixing.',
+  tagalog: { name: 'Tagalog', rule: 'plain everyday Tagalog, the way a Filipino tells a story to a friend today: never deep, old-fashioned or formal, and not slang either. Use the common word: "pero", not "ngunit" or "subalit"; "kasi", not "sapagkat"; "para", not "upang"; "alam", not "batid"; "parang", not "tila"; "lang", not "lamang"; "noon", not "nang mga panahong iyon". A thing everyone calls by a borrowed word keeps that word, never a deep Tagalog name for it, written the way people write it: a word Tagalog made its own long ago in its Tagalog spelling (kolehiyo, trabaho, eskwela, kuwarto), and a word people say in English in its English spelling: "nurse", not "nars"; "tuition", not "matrikula"; "dorm", not "dormitoryo"; "graduation", not "pagtatapos"; "cellphone", not "selpon"; "jeep", not "dyip". Every line is Tagalog: no English sentences and no Taglish phrases, only such single everyday words.',
     voice: "voxcpm:kuwentista (the channel's Tagalog narrator: a young man telling his own story to a friend, lively, quick and expressive; served on this PC by voice/tagalog_voice_server.py; voicebox_tts.py reaches it by itself)" },
   english: { name: 'English', rule: 'English. Every line is in English.',
     voice: "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael" },
