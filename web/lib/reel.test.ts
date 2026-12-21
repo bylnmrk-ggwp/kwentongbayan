@@ -16,6 +16,7 @@ test('estimateSeconds reads at 2.75 words a second in English and 3.3 in Tagalog
   assert.equal(estimateSlowSeconds(w(250), 'tagalog'), 86, 'a scary 90s script is not short either');
   assert.equal(estimateSlowSeconds(w(275), 'english'), 100);
   assert.equal(estimateSeconds(['[lola] Sino ’yan?'], 'tagalog'), 1, 'a voice tag is not a word');
+  assert.equal(wordCount(['[lola|scared, trembling, whispering] Sino ’yan?']), 2, 'nor is how the line is acted');
 });
 
 test('a Tagalog Drama is read slower, with longer rests: the form, the approval screen and the length all say so', () => {

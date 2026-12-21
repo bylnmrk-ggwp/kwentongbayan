@@ -384,6 +384,42 @@ test('a Tagalog script gives each speaking character a voice tag, and never inve
   assert.match(p, /real person.*only words a source shows they said/s);
 });
 
+test('a Tagalog script gives each character line an acting note in English, inside its tag', () => {
+  const p = scriptPrompt({ id: ID, topic: 'Ang kumakatok', engine: 'bayan', notes: '', language: 'tagalog' }, 'd.json');
+  assert.match(p, /acting note.*in English, after a bar inside the tag: "\[lola\|scared, trembling, whispering\] Sino/s);
+  assert.match(p, /never says the note/);
+});
+
+test("an owner's tagged lines get acting notes too, the owner's own ones in English", () => {
+  const p = ownScriptPrompt({ id: ID, slug: 's', topic: 'T', engine: 'bayan', notes: '', own_script: true, language: 'tagalog',
+    script: ['Isa.', '[lola|takot, pabulong] Sino?'] }, 'd.json');
+  assert.match(p, /"script": \["the owner's lines"/);
+  assert.match(p, /Keep every tag the owner wrote/);
+  assert.match(p, /owner wrote a note \("\[lola\|takot, pabulong\]"\), keep its meaning and write it in English/);
+});
+
+test("an owner's script keeps acting notes: the draft's English for the same voice, else the owner's own", () => {
+  const own = ['Kumatok.', '[lola|takot, pabulong] "Sino ’yan?"', '"Ako po."', '[lolo] Sino?', '[babae|galit] Umuwi ka!'];
+  const draft = ['Kumatok.', '[lola|scared, whispering] Sino ’yan?', '[batang-lalaki|nervous] "Ako po."',
+    '[lolo|angry (a lot) | loud] Sino?', '[lola|crying] Umuwi ka!'];
+  assert.deepEqual(validateOwnDraft({ script: draft }, own).script, ['Kumatok.', '[lola|scared, whispering] Sino ’yan?',
+    '[batang-lalaki|nervous] Ako po.', '[lolo|angry a lot loud] Sino?', '[babae|galit] Umuwi ka!'],
+    "brackets and bars inside a note go; a note for another voice than the owner's ([lola] on [babae]'s line) is not taken");
+  const broken = draft.map((l, i) => (i === 3 ? '[lolo|angry [very]] Sino?' : l));
+  assert.equal(validateOwnDraft({ script: broken }, own).changed, true, 'a bracket inside is no tag: other words, so the owner\'s lines stay');
+  const plain = validateOwnDraft({ script: ['Kumatok.', '[lola|scared] Sino ’yan?', '"Ako po."', '[lolo|angry,  shouting ] Sino?',
+    '[babae|' + 'x'.repeat(150) + '] Umuwi ka!'] }, own).script;
+  assert.equal(plain[3], '[lolo|angry, shouting] Sino?');
+  assert.equal(plain[4], `[babae|${'x'.repeat(100)}] Umuwi ka!`, 'a note is cut to 100 characters');
+  assert.deepEqual(validateOwnDraft({ script: draft.map(l => l.replace('Kumatok', 'Tumawag')) }, own).script,
+    ['Kumatok.', '[lola|takot, pabulong] Sino ’yan?', 'Ako po.', '[lolo] Sino?', '[babae|galit] Umuwi ka!'],
+    "other words: the owner's lines and notes as they are");
+  assert.deepEqual(validateOwnDraft({ script: draft }, own, { voices: false }).script,
+    ['Kumatok.', '[lola|takot, pabulong] Sino ’yan?', 'Ako po.', '[lolo] Sino?', '[babae|galit] Umuwi ka!'],
+    'an English reel takes no tags or notes from the draft');
+  assert.equal(spokenWords('[lola|scared, whispering] “Sino ’yan?”'), spokenWords('Sino ’yan?'), 'a note is not a word');
+});
+
 test('an English script has no voice tags: the character voices speak Tagalog only', () => {
   const p = scriptPrompt({ id: ID, topic: 'The knock', engine: 'bayan', notes: '', language: 'english' }, 'd.json');
   assert.doesNotMatch(p, /\[lola\]/);
@@ -582,9 +618,9 @@ test('a request in the Script box is written like a topic: the whole request, th
   assert.equal(fromRequest({ ...reel, notes: null, feedback: '  ' }).notes, '');
 });
 
-test("the own-script prompt doesn't ask for tags in English, with no quoted lines, or for the owner's own style", () => {
+test("the own-script prompt doesn't ask for tags in English, with no character lines, or for the owner's own style", () => {
   const base = { id: ID, slug: 's', topic: 'T', engine: 'bayan', notes: '', own_script: true };
-  for (const reel of [{ ...base, language: 'english', script: OWN }, { ...base, language: 'tagalog', script: ['Isa.', '[lola] "Dalawa."'] }]) {
+  for (const reel of [{ ...base, language: 'english', script: OWN }, { ...base, language: 'tagalog', script: ['Isa.', 'Dalawa.'] }]) {
     const p = ownScriptPrompt(reel, 'd.json');
     assert.doesNotMatch(p, /"script"/);
     assert.match(p, /Style \(engine\): bayan/);

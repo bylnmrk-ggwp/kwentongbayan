@@ -227,6 +227,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
               <p id="script-rules" className="mt-1.5 text-xs text-cream/60">
                 Hindi binabasa ang mga marka gaya ng [0:00–0:08 | HOOK], (0:25–0:50) at HOOK:, at ang iba pang nasa [ ]. Ang [lola],
                 [lolo], [batang-babae], [batang-lalaki], [babae] o [ginoo] (o may -2) sa simula ng linya ang pipili ng boses ng tauhan.
+                Para umarte ang tauhan, isulat pagkatapos ng | kung paano niya ito sinasabi, hal. [lola|takot, pabulong]: hindi ito binabasa.
               </p>
               <div id="script-read" aria-live="polite">
                 {read?.error && <p role="alert" className="mt-2 text-sm text-[#f0a49b]">{read.error}</p>}

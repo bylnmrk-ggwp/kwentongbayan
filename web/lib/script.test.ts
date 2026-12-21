@@ -83,6 +83,9 @@ test("a character's voice tag stays at the start of its line, in lowercase, and 
 
 test('a voice tag alone on its line goes with the next line that is said; anything else in square brackets is not read', () => {
   assert.deepEqual(parseOwnScript('[lola]\n[0:30 | TWIST]\n"Sino ka?"\nTumahimik ang lahat.'), ['[lola] "Sino ka?"', 'Tumahimik ang lahat.']);
+  assert.deepEqual(parseOwnScript('[lola|takot,  pabulong] "Sino ’yan?"\n[LOLO | galit (sobra)]: Buksan mo!\n[lolo|]\nTama na.\n[0:00 | HOOK] Kumatok.'),
+    ['[lola|takot, pabulong] "Sino ’yan?"', '[lolo|galit sobra] Buksan mo!', '[lolo] Tama na.', 'Kumatok.'],
+    'how a line is acted stays in its tag; a section marker with a bar is still a marker');
   assert.deepEqual(parseOwnScript('[bulong] Nandito ako.\n[lola-3] Ako rin.\n[narrator] Natapos ang gabi.'),
     ['Nandito ako.', 'Ako rin.', 'Natapos ang gabi.'], 'not a voice on the PC: the narrator reads the line');
 });

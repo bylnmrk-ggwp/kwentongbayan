@@ -171,12 +171,17 @@ def join(*parts):
 
 class Tags(unittest.TestCase):
     def test_a_tag_names_the_voice_and_leaves_the_words(self):
-        self.assertEqual(vt.split_tag('[lola] Sino ’yan?'), ('lola', 'Sino ’yan?'))
-        self.assertEqual(vt.split_tag('[Batang-Lalaki]  Lola!'), ('batang-lalaki', 'Lola!'))
+        self.assertEqual(vt.split_tag('[lola] Sino ’yan?'), ('lola', 'Sino ’yan?', ''))
+        self.assertEqual(vt.split_tag('[Batang-Lalaki]  Lola!'), ('batang-lalaki', 'Lola!', ''))
+
+    def test_a_tag_may_carry_how_the_line_is_acted(self):
+        self.assertEqual(vt.split_tag('[lola|scared,  whispering] Sino ’yan?'), ('lola', 'Sino ’yan?', 'scared, whispering'))
+        self.assertEqual(vt.split_tag('[ginoo-2 | furious, shouting ]  Sino?'), ('ginoo-2', 'Sino?', 'furious, shouting'))
+        self.assertEqual(vt.split_tag('[lola|] Sino?'), ('lola', 'Sino?', ''))
 
     def test_a_line_without_a_tag_is_the_narrator(self):
-        self.assertEqual(vt.split_tag('Walang tauhan dito.'), (None, 'Walang tauhan dito.'))
-        self.assertEqual(vt.split_tag('Sabi niya [raw] ay totoo.'), (None, 'Sabi niya [raw] ay totoo.'))
+        self.assertEqual(vt.split_tag('Walang tauhan dito.'), (None, 'Walang tauhan dito.', ''))
+        self.assertEqual(vt.split_tag('Sabi niya [raw] ay totoo.'), (None, 'Sabi niya [raw] ay totoo.', ''))
 
     def test_a_character_speaks_in_the_tagalog_voice_of_that_name(self):
         self.assertEqual(vt.voice_for('lola', 'voxcpm:lalaki'), 'voxcpm:lola')
@@ -295,6 +300,28 @@ class ElevenLabsVoices(unittest.TestCase):
         with wave.open(os.path.join(self.dir, 'audio', 'vo_voicebox.wav')) as w:
             self.assertEqual(w.getframerate(), RATE, 'ElevenLabs is brought to the PC voice\'s own rate')
 
+    def test_an_acting_note_goes_to_the_pc_voice_and_is_never_read_or_sent_to_elevenlabs(self):
+        self.lines = ['Hatinggabi na.', '[lola|scared, whispering] Sino ’yan?', '[lolo|angry, shouting] Buksan mo!',
+                      '[lola] Ikaw ba ’yan?']
+        json.dump(self.lines, open(os.path.join(self.dir, 'script.json'), 'w', encoding='utf-8'))
+        r = self.run_tool()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        pc = [(b['voice'], b['input'], b.get('instructions')) for _, b in FakeVoicebox.requests]
+        self.assertIn(('voxcpm:lola', 'Sino ’yan?', 'scared, whispering'), pc)
+        self.assertIn(('voxcpm:lola', 'Ikaw ba ’yan?', None), pc, 'a line without a note is read as before')
+        self.assertEqual([b['text'] for _, b in self.speech()], ['Buksan mo!'])
+        self.assertNotIn('instructions', self.speech()[0][1])
+        self.assertEqual([m['text'] for m in self.meta()], ['Hatinggabi na.', 'Sino ’yan?', 'Buksan mo!', 'Ikaw ba ’yan?'])
+
+    def test_when_the_pc_reads_the_reel_instead_of_elevenlabs_its_lines_keep_their_notes(self):
+        json.dump(['Hatinggabi na.', '[lolo|angry, shouting] Buksan mo!'], open(os.path.join(self.dir, 'script.json'), 'w', encoding='utf-8'))
+        FakeEleven.left = 3
+        r = self.run_tool()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.speech(), [])
+        self.assertIn(('voxcpm:lolo', 'Buksan mo!', 'angry, shouting'),
+                      [(b['voice'], b['input'], b.get('instructions')) for _, b in FakeVoicebox.requests])
+
     def test_without_a_key_nothing_goes_to_elevenlabs(self):
         r = self.run_tool(key='')
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -348,13 +375,20 @@ class ElevenLabsVoices(unittest.TestCase):
 class Takes(unittest.TestCase):
     def test_lines_in_one_voice_share_a_take_and_the_hook_stands_alone(self):
         n, lola = 'voxcpm:lalaki', 'voxcpm:lola'
-        items = [(n, 'Hook.'), (n, 'Isa.'), (n, 'Dalawa.'), (n, 'Tatlo.'), (n, 'Apat.'), (lola, 'Sino ’yan?'), (n, 'Lima.')]
+        items = [(n, 'Hook.', ''), (n, 'Isa.', ''), (n, 'Dalawa.', ''), (n, 'Tatlo.', ''), (n, 'Apat.', ''),
+                 (lola, 'Sino ’yan?', ''), (n, 'Lima.', '')]
         self.assertEqual(vt.takes(items), [[0], [1, 2, 3], [4], [5], [6]])
+
+    def test_an_acted_line_is_a_take_of_its_own(self):
+        lola = 'voxcpm:lola'
+        items = [('n', 'Hook.', ''), (lola, 'Sino ’yan?', ''), (lola, 'Anong oras na?', 'angry'), (lola, 'Ah!', ''),
+                 (lola, 'Ah!', 'scared'), (lola, 'Ha?', 'scared')]
+        self.assertEqual(vt.takes(items), [[0], [1], [2], [3], [4], [5]])
 
     def test_a_take_stops_before_it_runs_too_long(self):
         n = 'voxcpm:lalaki'
         long = ' '.join(['salita'] * 25)
-        self.assertEqual(vt.takes([(n, 'Hook.'), (n, long), (n, long), (n, 'Maikli.')]), [[0], [1], [2, 3]])
+        self.assertEqual(vt.takes([(n, 'Hook.', ''), (n, long, ''), (n, long, ''), (n, 'Maikli.', '')]), [[0], [1], [2, 3]])
 
 
 class Pauses(unittest.TestCase):

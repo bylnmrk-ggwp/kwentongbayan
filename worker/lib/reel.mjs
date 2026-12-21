@@ -89,14 +89,19 @@ export function validateDraft(obj, { auto = false, length } = {}) {
 }
 
 // The owner's own script (the website's Script box, web/lib/script.ts parseOwnScript): its lines as the owner wrote
-// them, already without the section and time markers; a character's line may start with a voice tag ("[lola] …").
-const TAG = /^\s*\[([A-Za-z0-9-]+)\]\s*/;
+// them, already without the section and time markers; a character's line may start with a voice tag ("[lola] …"),
+// which may carry how the line is acted after a bar ("[lola|scared, whispering] …": the PC's voice acts it so,
+// voicebox_tts.py; never said or shown).
+const TAG = /^\s*\[([A-Za-z0-9-]+)(?:\s*\|([^[\]]*))?\]\s*/;
 // The character voices on this PC (voice/voices), each with a -2 (web/lib/reel.ts VOICES has the same).
 const VOICES = new Set(['lolo', 'lola', 'batang-lalaki', 'batang-babae', 'babae', 'ginoo'].flatMap(v => [v, `${v}-2`]));
 // Quote marks around what a character says; an apostrophe ('yan, ’di) is part of a word.
 const QUOTE_MARKS = /["“”„‟«»]/g;
 const tagOf = line => TAG.exec(line)?.[1].toLowerCase() ?? null;
+// A line's acting note, one line of at most 100 characters without brackets or bars, or ''.
+const noteOf = line => (TAG.exec(line)?.[2] ?? '').replace(/[[\]|()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100).trim();
 const untagged = line => String(line).replace(TAG, '');
+const tagged = ({ tag, note, text }) => (tag ? `[${tag}${note ? `|${note}` : ''}] ${text}` : text);
 // A line as the voice and the captions get it: without quote marks, which captions of 1 to 3 words would show as
 // stray marks (and which would hide the end of a sentence from captions.py).
 const unquoted = text => text.replace(QUOTE_MARKS, '').replace(/\s+/g, ' ').trim();
@@ -123,7 +128,9 @@ export function ownLines(script) {
 // must say the same words as the owner's lines, line for line, ignoring voice tags, case, spacing and quote marks; on
 // any difference the owner's lines are kept as they are (`changed`). A tag is taken only for a known voice, on a line
 // that is wholly quoted and that the owner didn't tag, and only for a Tagalog reel (`voices`): the character voices
-// speak Tagalog. Every line goes on without its quote marks.
+// speak Tagalog. A tagged line takes the draft's acting note when the draft gives that line the same voice (Claude's
+// English for the owner's note, or a note of its own), else keeps the owner's. Every line goes on without its quote
+// marks.
 export function validateOwnDraft(obj, own, { auto = false, voices = true, feedback = false } = {}) {
   if (obj && typeof obj.error === 'string') throw new Error(`draft: ${obj.error}`);
   const { script, engine, title } = obj ?? {};
@@ -135,17 +142,19 @@ export function validateOwnDraft(obj, own, { auto = false, voices = true, feedba
     // The owner's feedback asked for other words: the draft's lines are the script now.
     lines = draft.map((l, i) => {
       if (!nonEmpty(l)) throw new Error(`draft: script line ${i + 1} is empty`);
-      const tag = tagOf(l);
-      return { tag: tag && VOICES.has(tag) ? tag : null, text: unquoted(untagged(l)) };
+      const tag = tagOf(l), known = tag && VOICES.has(tag);
+      return { tag: known ? tag : null, note: known ? noteOf(l) : '', text: unquoted(untagged(l)) };
     });
   } else {
     lines = own.map((line, i) => {
       const mine = tagOf(line), text = untagged(line);
       const added = same && voices && !mine ? tagOf(draft[i]) : null;
-      return { tag: mine ?? (added && VOICES.has(added) && quotedWhole(text) ? added : null), text: unquoted(text) };
+      const tag = mine ?? (added && VOICES.has(added) && quotedWhole(text) ? added : null);
+      const theirs = tag && same && voices && tagOf(draft[i]) === tag ? noteOf(draft[i]) : '';
+      return { tag, note: tag ? theirs || noteOf(line) : '', text: unquoted(text) };
     });
   }
-  const out = lines.filter(l => l.text).map(l => (l.tag ? `[${l.tag}] ${l.text}` : l.text));
+  const out = lines.filter(l => l.text).map(tagged);
   if (!out.length) throw new Error('draft: the script has no lines left to read');
   const long = out.findIndex(l => l.length > 500);
   if (long >= 0) throw new Error(`draft: script line ${long + 1} is over 500 characters`);
@@ -191,7 +200,7 @@ const languageOf = reel => LANGUAGES[reel.language] ?? LANGUAGES.tagalog;
 // a tag that voicebox_tts.py reads and leaves out of the speech and the captions; the narrator reads the rest.
 const CAST = '[lolo] an old man, [lola] an old woman, [batang-lalaki] a boy, [batang-babae] a girl, [babae] a woman, [ginoo] a man';
 const voicesLine = reel => (languageOf(reel) === LANGUAGES.tagalog
-  ? `\nVoices: when a character speaks, put their words on a line of their own that starts with their voice tag: ${CAST}; add -2 for a second character of the same kind ([lola-2]). Example: "[lola] Sino ’yan? Anong oras na, ah!". The narrator's lines have no tag. Give the characters real lines to say where the story has people talking, short ones, without "sabi niya" after them. For a real person, use only words a source shows they said (translated is fine); never invent their lines.`
+  ? `\nVoices: when a character speaks, put their words on a line of their own that starts with their voice tag: ${CAST}; add -2 for a second character of the same kind ([lola-2]). Example: "[lola] Sino ’yan? Anong oras na, ah!". Give each character line an acting note too, how they say it, in English, after a bar inside the tag: "[lola|scared, trembling, whispering] Sino ’yan? Anong oras na, ah!", "[ginoo|furious, shouting] Sino ang nag-iwan ng pinto na bukas?", "[babae|crying softly, voice breaking] Mahal na mahal kita, anak." The voice acts the line that way and never says the note; keep it to a few words that fit the moment. The narrator's lines have no tag. Give the characters real lines to say where the story has people talking, short ones, without "sabi niya" after them. For a real person, use only words a source shows they said (translated is fine); never invent their lines.`
   : '');
 // A Nakakatakot story in Tagalog is read slowly, so it has the scary word counts outright (slowLine below), and a Drama
 // slower still, so it has the drama ones.
@@ -332,7 +341,8 @@ ${UNATTENDED} If this topic can't become a Kwentong Bayan script, write {"error"
 export function ownScriptPrompt(reel, draftPath) {
   const auto = reel.engine === 'auto';
   const lines = ownLines(reel.script);
-  const voices = languageOf(reel) === LANGUAGES.tagalog && lines.some(l => !tagOf(l) && quotedWhole(untagged(l)));
+  // A Tagalog reel's character lines, the owner's tagged ones and the quoted ones Claude may tag, get acting notes.
+  const voices = languageOf(reel) === LANGUAGES.tagalog && lines.some(l => tagOf(l) || quotedWhole(untagged(l)));
   const fields = [
     '"title": "<the title of the story this script tells, in the narration language, at most 80 characters>"',
     ...(auto ? [ENGINE_FIELD] : []),
@@ -343,7 +353,7 @@ export function ownScriptPrompt(reel, draftPath) {
     ? '\nEpisodes: this is Episode 1 of a story told in episodes (the owner picked "May episodes"): "title" is the name of the whole story, not of this episode.'
     : reel.episode > 1 ? `\nEpisodes: this is Episode ${reel.episode} of "${reel.title ?? reel.topic}": "title" stays "${reel.title ?? reel.topic}".` : '';
   const tagging = voices
-    ? `\n"script": the owner's lines above, the same number in the same order, each word and mark exactly as it is. The one change you may make: a line that is wholly a character's quoted words (it starts and ends with a quote mark) may start with that character's voice tag: ${CAST}; add -2 for a second character of the same kind ([lola-2]). The narrator's lines have no tag. Leave every line that already has a tag, and every line you are unsure about, as it is. If no line is clearly a character speaking, leave "script" out.`
+    ? `\n"script": the owner's lines above, the same number in the same order, each word and mark exactly as it is. The one change you may make: a line that is wholly a character's quoted words (it starts and ends with a quote mark) may start with that character's voice tag: ${CAST}; add -2 for a second character of the same kind ([lola-2]). The narrator's lines have no tag. Keep every tag the owner wrote, and leave every line you are unsure about untagged. Each tagged line also gets an acting note, how the character says it, in English, after a bar inside the tag: "[lola|scared, trembling, whispering] Sino ’yan?". Where the owner wrote a note ("[lola|takot, pabulong]"), keep its meaning and write it in English ("[lola|scared, whispering]"). The voice acts the line that way and never says the note. If no line is clearly a character speaking, leave "script" out.`
     : '';
   const feedback = reel.feedback
     ? `\nThe owner sent feedback on this reel:\n${reel.feedback}\nIt may change the title and the style (the video step gets it too, for the pictures). Change the script's words only if the feedback asks for different words, and then only those words: write all the lines in "script", with the changes. Otherwise leave the words as they are.`

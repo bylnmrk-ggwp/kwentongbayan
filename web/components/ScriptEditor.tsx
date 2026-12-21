@@ -58,6 +58,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
         <p className="text-xs text-cream/50">
           Boses ng tauhan: a line that starts with [lolo], [lola], [batang-lalaki], [batang-babae], [babae] or [ginoo] is
           said in that character&rsquo;s own voice (add -2 for a second one, like [lola-2]). Lines without one are the narrator.
+          How they say it goes after a bar, in English: [lola|scared, whispering] is acted that way and never read aloud.
         </p>
         <div>
           <label htmlFor="style" className="label">Style of the video</label>

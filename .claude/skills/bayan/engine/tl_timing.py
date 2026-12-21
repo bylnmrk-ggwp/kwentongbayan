@@ -12,7 +12,8 @@ import numpy as np, soundfile as sf
 vo = sys.argv[1] if len(sys.argv) > 1 else 'audio/vo.wav'
 lines = json.load(open('audio/lines.json', encoding='utf-8'))
 script = json.load(open('script.json', encoding='utf-8'))
-untag = lambda s: re.sub(r'^\s*\[[A-Za-z0-9-]+\]\s*', '', s).strip()     # "[lola] Sino?" is read by Lola's voice
+# "[lola] Sino?" is read by Lola's voice, "[lola|scared] Sino?" acted scared: neither tag is said
+untag = lambda s: re.sub(r'^\s*\[[A-Za-z0-9-]+(?:\s*\|[^\[\]]*)?\]\s*', '', s).strip()
 assert [l['text'] for l in lines] == [untag(s) for s in script if s.strip()], 'audio/lines.json is from another script: make the voice again'
 a, sr = sf.read(vo, dtype='float32')
 if a.ndim > 1: a = a.mean(1)

@@ -23,6 +23,11 @@ loving, careful pronunciation that says every word fully, clear Tagalog" (about 
 Filipina woman in her twenties, warm, clear and natural medium-pitched voice, expressive and sincere, careful
 pronunciation that says every word fully, clear Tagalog" (about 294 Hz, pace 0.96). The ones before are lola-dati and
 babae-dati.
+A speech request may carry "instructions", an acting note for the line such as "angry and hurt, raising her voice"
+(the field OpenAI's speech API uses for delivery). VoxCPM2 then clones the voice from its clip alone, as a reference
+for the timbre, and acts the line as the note says (its Controllable Cloning, "(note)words"); without a note it clones
+from the clip and its words, keeping the clip's own calm delivery (Ultimate Cloning), as before. The note works only
+the first way: with the clip's words the model reads the note aloud (tried 2026-12-21).
 POST /v1/voices/design {"description": "...", "input": "..."} is Voice Design itself: a new voice, made up from the
 description alone (nobody's voice cloned), reading the input once, as WAV. design_voice.py uses it to make a voice for
 voices/ and keep the clearest of several.
@@ -108,19 +113,27 @@ def generate(text, cfg=2.0, **clip):
     return pcm.getvalue()
 
 
-def design(description, text):
+def control(note):
     # VoxCPM2 reads a control instruction in brackets before the words (its CLI's `design --control`); a bracket inside
-    # the description would end it early.
-    description = ' '.join(description.replace('(', ' ').replace(')', ' ').split())
-    return generate(f'({description}){text}')
+    # the note would end it early.
+    return ' '.join(note.replace('(', ' ').replace(')', ' ').split())
 
 
-def speak(text, name, speed):
+def design(description, text):
+    return generate(f'({control(description)}){text}')
+
+
+def speak(text, name, speed, note=''):
+    """The voice reading the text, acting it as the note says when there is one."""
     clip = os.path.join(VOICES, name + '.wav')
     words = open(os.path.join(VOICES, name + '.txt'), encoding='utf-8').read().strip()
     pace, cfg = settings(name)
     speed = min(4.0, max(0.5, speed * pace))
-    audio = generate(text, cfg, prompt_wav_path=clip, prompt_text=words, reference_wav_path=clip)
+    note = control(note)
+    if note:
+        audio = generate(f'({note}){text}', cfg, reference_wav_path=clip)
+    else:
+        audio = generate(text, cfg, prompt_wav_path=clip, prompt_text=words, reference_wav_path=clip)
     if abs(speed - 1.0) < 0.01:
         return audio
     # pitch-preserving speed change, as Voicebox does for the speed field
@@ -171,10 +184,13 @@ class Handler(BaseHTTPRequestHandler):
         if not text:
             return self.fail(400, 'input is empty')
         speed = min(4.0, max(0.25, float(body.get('speed', 1.0))))
+        note = str(body.get('instructions') or '').strip()
+        if len(note) > 200:
+            return self.fail(400, 'instructions are longer than 200 letters')
         try:
             t = time.time()
-            audio = speak(text, name, speed)
-            log(f'voxcpm:{name} {len(text)} characters in {time.time() - t:.1f} s')
+            audio = speak(text, name, speed, note)
+            log(f'voxcpm:{name} {len(text)} characters in {time.time() - t:.1f} s' + (f' acting "{control(note)}"' if note else ''))
             self.reply(200, audio, 'audio/wav')
         except Exception as e:      # report it to the caller instead of dropping the connection
             self.fail(500, f'{type(e).__name__}: {e}')

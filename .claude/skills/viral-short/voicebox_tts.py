@@ -25,6 +25,10 @@ It reads like a person telling a story, not lines pasted end to end:
 A line that starts with a voice tag, such as "[lola] Sino ’yan?", is read by that character's voice: voxcpm:lola,
 one of the Tagalog voices in voice/voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and a -2 of each).
 Tags work when the narrator is a voxcpm:* voice; with another narrator, the narrator reads those lines too.
+A tag may carry an acting note after a bar, "[lola|scared, trembling, whispering] Sino ’yan?", as ElevenLabs' characters
+act their lines: the PC's voice then acts the line that way (the voice server's "instructions", VoxCPM2's Controllable
+Cloning) and is read in a take of its own. The note is never read aloud or shown; a note in English is followed best.
+A line ElevenLabs reads goes without its note (its eleven_multilingual_v2 takes none).
 
 With an ElevenLabs key (ELEVENLABS_API_KEY: the owner saves it on the studio's Settings page and the worker puts it in
 worker/.env), a Tagalog reel's grown-up characters are read by ElevenLabs' own default voices (eleven_multilingual_v2,
@@ -73,7 +77,7 @@ THRESHOLD = 0.01        # speech: above this fraction of full scale
 BREATH = 0.0015         # a breath: quieter than speech, louder than silence
 MAX_BREATH = 0.4        # seconds of breath kept before a take's first word
 TAKE_LINES, TAKE_WORDS = 3, 40
-TAG = re.compile(r'^\s*\[([A-Za-z0-9-]+)\]\s*')
+TAG = re.compile(r'^\s*\[([A-Za-z0-9-]+)(?:\s*\|([^\[\]]*))?\]\s*')
 TURN = re.compile(r'^\W*(pero|kasi|hanggang|biglang|bigla|kinabukasan|isang araw|isang gabi|noong|ngayon|makalipas|'
                   r'subalit|ngunit|but|then|suddenly|until|one day|one night)\b', re.I)
 
@@ -121,9 +125,12 @@ def read_wav(blob):
 # --- what each line is and who reads it ---------------------------------------------------------------------------
 
 def split_tag(line):
-    """'[lola] Sino ’yan?' -> ('lola', 'Sino ’yan?'); a line without a tag -> (None, line)"""
+    """'[lola] Sino ’yan?' -> ('lola', 'Sino ’yan?', ''); '[lola|scared, whispering] Sino ’yan?' -> ('lola', 'Sino ’yan?',
+    'scared, whispering'), the note being how the line is acted; a line without a tag -> (None, line, '')"""
     m = TAG.match(line)
-    return (m.group(1).lower(), line[m.end():].strip()) if m else (None, line.strip())
+    if not m:
+        return None, line.strip(), ''
+    return m.group(1).lower(), line[m.end():].strip(), ' '.join((m.group(2) or '').split())
 
 
 def voice_for(tag, narrator, eleven=False):
@@ -137,7 +144,7 @@ def voice_for(tag, narrator, eleven=False):
 
 def on_pc(items):
     """The same lines, each read by the PC's own voice of that name instead of ElevenLabs."""
-    return [('voxcpm:' + v.split(':', 1)[1] if v.startswith('elevenlabs:') else v, t) for v, t in items]
+    return [('voxcpm:' + v.split(':', 1)[1] if v.startswith('elevenlabs:') else v, t, n) for v, t, n in items]
 
 
 # --- ElevenLabs' default voices -------------------------------------------------------------------------------------
@@ -220,12 +227,13 @@ def speak_eleven(key, name, text, a, rate):
 
 
 def takes(items):
-    """items: [(voice, text)]. Groups of line numbers read in one take: lines in a row in one voice, up to
-    TAKE_LINES lines and TAKE_WORDS words; the hook (line 0) alone."""
+    """items: [(voice, text, note)]. Groups of line numbers read in one take: lines in a row in one voice, up to
+    TAKE_LINES lines and TAKE_WORDS words; the hook (line 0) and an acted line (one with a note) alone."""
     out = []
-    for i, (voice, text) in enumerate(items):
+    for i, (voice, text, note) in enumerate(items):
         last = out[-1] if out else None
-        if (last and last[0] != 0 and items[last[-1]][0] == voice and len(last) < TAKE_LINES
+        if (last and last[0] != 0 and not note and not items[last[-1]][2] and items[last[-1]][0] == voice
+                and len(last) < TAKE_LINES
                 and sum(len(items[j][1].split()) for j in last) + len(text.split()) <= TAKE_WORDS):
             last.append(i)
         else:
@@ -455,10 +463,10 @@ def finish(samples, rate, gain):
 
 # --- the take ----------------------------------------------------------------------------------------------------
 
-def speak(voice, text, a, rate):
+def speak(voice, text, a, rate, note=''):
     body = {'model': a.model, 'voice': voice, 'input': text, 'response_format': 'wav', 'speed': a.speed}
-    if a.instructions:
-        body['instructions'] = a.instructions
+    if note or a.instructions:
+        body['instructions'] = note or a.instructions
     samples, r = read_wav(call(server_for(voice), '/v1/audio/speech', body))
     if rate is not None and r != rate:
         sys.exit(f'"{voice}" came back at {r} Hz, the other voices at {rate} Hz')
@@ -469,10 +477,10 @@ def read_takes(items, a, key):
     """Every take of the voiceover in line order, [(line numbers, samples, [(start, end)] seconds within samples,
     voice)], and their rate. A take that can't be split back into its lines is read again line by line. The PC's
     voices go first, so ElevenLabs' lines are brought to their rate. ElevenLabs refusing a line raises ElevenError."""
-    def say(voice, text, rate):
+    def say(voice, text, rate, note):
         if voice.startswith('elevenlabs:'):
             return speak_eleven(key, voice.split(':', 1)[1], text, a, rate)
-        return speak(voice, text, a, rate)
+        return speak(voice, text, a, rate, note)
 
     groups = takes(items)
     order = sorted(range(len(groups)), key=lambda k: items[groups[k][0]][0].startswith('elevenlabs:'))
@@ -481,7 +489,7 @@ def read_takes(items, a, key):
         group = groups[k]
         voice = items[group[0]][0]
         texts = [items[i][1] for i in group]
-        samples, rate = say(voice, ' '.join(texts), rate)
+        samples, rate = say(voice, ' '.join(texts), rate, items[group[0]][2])
         s, e = edges(samples, rate)
         samples = samples[s:e]
         spans = split_take(samples, rate, texts)
@@ -489,13 +497,14 @@ def read_takes(items, a, key):
         if spans is None:
             new = []
             for i in group:
-                one, rate = say(voice, items[i][1], rate)
+                one, rate = say(voice, items[i][1], rate, items[i][2])
                 s, e = edges(one, rate)
                 one = one[s:e]
                 new.append(([i], one, split_take(one, rate, [items[i][1]]) or [(0.0, len(one) / rate)], voice))
         for g, _, sp, _ in new:
             for i, (st, en) in zip(g, sp):
-                print(f'{i:2d} {en - st:5.2f}s  {voice:<26} {items[i][1]}', flush=True)
+                acted = f'  ({items[i][2]})' if items[i][2] and not voice.startswith('elevenlabs:') else ''
+                print(f'{i:2d} {en - st:5.2f}s  {voice:<26} {items[i][1]}{acted}', flush=True)
         done[k] = new
     return [p for k in range(len(groups)) for p in done[k]], rate
 
@@ -522,10 +531,10 @@ def main():
     if not raw:
         sys.exit('script.json has no sentences')
     key = os.environ.get('ELEVENLABS_API_KEY', '').strip()
-    items = [(voice_for(tag, a.voice, eleven=bool(key)), text) for tag, text in map(split_tag, raw)]
+    items = [(voice_for(tag, a.voice, eleven=bool(key)), text, note) for tag, text, note in map(split_tag, raw)]
     os.makedirs('audio', exist_ok=True)
 
-    need = sum(len(t) for v, t in items if v.startswith('elevenlabs:'))
+    need = sum(len(t) for v, t, _ in items if v.startswith('elevenlabs:'))
     left = eleven_left(key) if need else None
     if left is not None and left < need:
         print(f"ElevenLabs has {max(0, left):,} characters left this month and this reel needs about {need:,}: "

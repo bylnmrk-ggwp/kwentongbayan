@@ -4,7 +4,8 @@
 // - section and time markers: [0:00–0:08 | HOOK], [SIMULA], (0:25-0:50), HOOK:, Scene 1, alone on a line or glued to
 //   the start or the end of one;
 // - anything else in square brackets, except a character's voice tag at the start of a line ([lola] …), which stays:
-//   it picks the voice and is never read aloud (a tag alone on a line goes with the next line);
+//   it picks the voice and is never read aloud (a tag alone on a line goes with the next line), with how the line is
+//   acted if the owner wrote it after a bar ([lola|takot, pabulong] …: the PC puts it in English and acts it so);
 // - a first line that only says "Script", and markdown bold, headings and bullets.
 // Quote marks stay, so the PC can see which lines a character says; it takes them out itself before the voice and the
 // captions, where they would show as stray marks (worker/lib/reel.mjs validateOwnDraft). A line over 500 characters is
@@ -91,8 +92,10 @@ function readLine(raw: string): { tag: string; text: string } {
   let tag = '';
   for (let m: RegExpExecArray | null; ;) {
     if ((m = SQUARE_START.exec(s))) {
-      const name = m[1].trim().toLowerCase();
-      if (!tag && isVoice(name)) tag = `[${name}] `;
+      const [voice, ...acted] = m[1].split('|');
+      const name = voice.trim().toLowerCase();
+      const note = acted.join(' ').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100).trim();
+      if (!tag && isVoice(name)) tag = note ? `[${name}|${note}] ` : `[${name}] `;
       s = s.slice(m[0].length);
     } else if ((m = ROUND_START.exec(s)) && (marks(m[1]) || !s.slice(m[0].length))) {
       s = s.slice(m[0].length);

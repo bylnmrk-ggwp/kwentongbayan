@@ -39,5 +39,15 @@ class TlTiming(unittest.TestCase):
         self.assertIn('export const VO_END = 3.000;', js)
 
 
+    def test_an_acting_note_in_a_tag_is_never_a_caption_word(self):
+        take = voice((.5, False), (1, True), (.5, False), (1, True))
+        js = self.run_on(take, [{'text': 'Bata ito.', 'start': .5, 'dur': 1}, {'text': 'Mama ko.', 'start': 2, 'dur': 1}],
+                         ['Bata ito.', '[lola|scared, trembling] Mama ko.'])
+        words = json.loads(re.search(r'export const WORDS = (\[.*?\]);', js).group(1))
+        self.assertEqual([w['line'] for w in words], [0, 0, 1, 1])
+        self.assertNotIn('scared', js)
+        self.assertNotIn('lola', js)
+
+
 if __name__ == '__main__':
     unittest.main()

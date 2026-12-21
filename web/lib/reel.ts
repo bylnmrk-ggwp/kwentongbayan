@@ -300,9 +300,10 @@ export const WORKING: Status[] = ['queued', 'scripting', 'revise', 'approved', '
 // While the PC is writing or rendering a reel it may still upload files for it, so it stays until that ends.
 export const canDelete = (s: Status) => s !== 'scripting' && s !== 'rendering';
 
-// A line a character says starts with their voice tag ("[lola] Sino 'yan?"): the PC reads it in that voice and never
-// says the tag, so it isn't a word.
-export const VOICE_TAG = /^\s*\[[A-Za-z0-9-]+\]\s*/;
+// A line a character says starts with their voice tag ("[lola] Sino 'yan?"), which may carry how the line is acted
+// after a bar ("[lola|scared, whispering] Sino 'yan?"): the PC reads it in that voice, acted so, and never says the
+// tag, so it isn't a word.
+export const VOICE_TAG = /^\s*\[[A-Za-z0-9-]+(?:\s*\|[^[\]]*)?\]\s*/;
 // The character voices a tag can name (voice/voices on the PC, and the viral-short skill), each with a -2 for a second
 // character of the same kind ([lola-2]).
 export const VOICES = ['lolo', 'lola', 'batang-lalaki', 'batang-babae', 'babae', 'ginoo'] as const;
