@@ -836,6 +836,35 @@ test('own script: no draft, a Claude error or no lines at all fails the reel wit
   }
 });
 
+test('own script that only asks for a story to be written: Claude writes it from the request, for the owner to approve', async () => {
+  const request = ['Sumulat ng isang maikling kwento na may usapan sa pagitan ng isang doktor at isang batang mausisa.',
+    'Ipaliwanag ang papel ng bone marrow.'];
+  const store = memoryStore([ownRow({ topic: request[0], script: request, length: '60s', notes: 'Masaya', feedback: 'Gawing nakakatawa.',
+    status: 'revise' })]);
+  const slug = 'sumulat-ng-isang-maikling-kwento-na-may-abcdef';
+  const claude = fakeClaude(prompt => (prompt.includes('<owner_script>')
+    ? writeDraftAt(slug, { request: true })()
+    : writeDraftAt(slug, { hooks: ['h1', 'h2', 'h3'], script: LINES, title: 'Saan Galing ang Dugo?', engine: 'stick-figure' })()));
+  const logged = [];
+  await runScriptStage(store.rows[0], { store, claude, root, log: (...p) => logged.push(p.join(' ')) });
+  const r = store.rows[0];
+  assert.equal(r.status, 'script_ready', r.error);
+  assert.equal(r.own_script, false, "Claude's script from now on: the video isn't told the owner wrote it");
+  assert.deepEqual(r.script, LINES);
+  assert.deepEqual(r.hooks, ['h1', 'h2', 'h3']);
+  assert.equal(r.title, 'Saan Galing ang Dugo?');
+  assert.equal(r.engine, 'stick-figure');
+  assert.equal(r.length, 'short', "its length was counted from the request's words, so it is the form's default");
+  assert.equal(r.feedback, null);
+  assert.equal(claude.prompts.length, 2);
+  const written = claude.prompts[1];
+  assert.match(written, /Topic or prompt: Sumulat ng isang maikling kwento.*\nIpaliwanag ang papel ng bone marrow\./s, 'the whole request is the topic');
+  assert.match(written, /Owner's notes: Masaya\nGawing nakakatawa\./, 'the feedback is kept as a note');
+  assert.doesNotMatch(written, /The last script was/, 'the request was never a script');
+  assert.match(written, /100 to 125 words/);
+  assert.match(logged.join('\n'), /only asks for a story to be written/);
+});
+
 test("own script with the owner's feedback: the words it asked for change, and the feedback reaches the video, then is cleared", async () => {
   const store = memoryStore([ownRow({ status: 'revise', engine: 'bayan', feedback: 'Gawing "Inay" ang "Lola".', hook_index: 0 })]);
   const claude = fakeClaude(prompt => {

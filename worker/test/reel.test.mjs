@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, spokenWords, renderPrompt, linkIn, lengthOf, LENGTHS } from '../lib/reel.mjs';
+import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, fromRequest, spokenWords, renderPrompt, linkIn, lengthOf, LENGTHS } from '../lib/reel.mjs';
 
 const ID = 'abcdef12-3456-7890-abcd-ef1234567890';
 const lines = n => Array.from({ length: n }, (_, i) => `Sentence number ${i + 1}.`);
@@ -568,6 +568,18 @@ test("the own-script prompt gives Claude the owner's lines as data and asks only
   assert.match(p, /reels\/_drafts\/s\.json/);
   assert.match(p, /Do not ask questions/);
   assert.doesNotMatch(p, /Check the facts|hooks|sentences and/, 'nothing to write, so no script rules');
+  assert.match(p, /only asks for a story to be written.*"Sumulat ng isang kwento tungkol sa …".*write \{"request": true\} to reels\/_drafts\/s\.json/s,
+    'a request with nothing to read aloud is handed back, to be written like a topic');
+});
+
+test('a request in the Script box is written like a topic: the whole request, the feedback as a note, the default length', () => {
+  const reel = { id: ID, topic: 'Sumulat ng kwento.', notes: 'Masaya', feedback: 'Mas maikli.', own_script: true, length: '90s',
+    script: ['Sumulat ng kwento.', 'Tungkol sa dugo.'], hook_index: null };
+  assert.deepEqual(fromRequest(reel), { ...reel, topic: 'Sumulat ng kwento.\nTungkol sa dugo.', notes: 'Masaya\nMas maikli.',
+    feedback: null, script: null, own_script: false, length: 'short' });
+  assert.equal(fromRequest({ ...reel, topic: 'Dugo', notes: '', feedback: null }).topic, 'Dugo\nSumulat ng kwento.\nTungkol sa dugo.',
+    'a topic the owner typed themselves stays in front');
+  assert.equal(fromRequest({ ...reel, notes: null, feedback: '  ' }).notes, '');
 });
 
 test("the own-script prompt doesn't ask for tags in English, with no quoted lines, or for the owner's own style", () => {

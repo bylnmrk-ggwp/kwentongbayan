@@ -361,7 +361,18 @@ ${data}
 
 Write JSON to ${draftPath}: {${fields.join(', ')}}${tagging}
 Stop after writing that file: do not create the reel folder, record a voiceover or render.
-${UNATTENDED} If this script can't become a Kwentong Bayan reel at all, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
+${UNATTENDED} If what the owner gave only asks for a story to be written (for example "Sumulat ng isang kwento tungkol sa …" or "Write a story about …"), with no story or lines in it to read aloud, write {"request": true} to ${draftPath} instead: the story is then written from it like a topic. If this script can't become a Kwentong Bayan reel at all, write {"error": "<the reason, in one sentence>"} to ${draftPath} instead.`;
+}
+
+// An owner's Script box that held only a request to write a story (ownScriptPrompt: {"request": true}): the reel as
+// Claude writes it from that request, like a topic, for the owner to approve. The whole request is the topic, after the
+// topic the owner typed if it isn't the request's own first line; feedback becomes a note (there is no last script it
+// could be about); and the length is the default short one, since it was counted from the request's words.
+export function fromRequest(reel) {
+  const request = ownLines(reel.script).join('\n');
+  const topic = reel.topic?.trim() && !request.includes(reel.topic.trim()) ? `${reel.topic.trim()}\n${request}` : request;
+  const notes = [reel.notes, reel.feedback].filter(nonEmpty).map(s => s.trim()).join('\n');
+  return { ...reel, topic, notes, feedback: null, script: null, own_script: false, length: 'short' };
 }
 
 // The owner's own script decides how long the video is: nothing may be cut to fit a time.

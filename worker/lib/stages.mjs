@@ -1,7 +1,7 @@
 // The two jobs the worker does for a reel: write the script, then (once the owner approves it) make the video.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, renderPrompt, linkIn, lengthOf } from './reel.mjs';
+import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, fromRequest, renderPrompt, linkIn, lengthOf } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
 import { lastEvening, reportDue, reportPrompt, validateReport } from './report.mjs';
 import { compactPage, statsDue } from './stats.mjs';
@@ -128,8 +128,8 @@ export async function runScriptStage(reel, deps) {
   }
 }
 
-// Claude writes the script, and the owner approves it on the website.
-async function writeScript(reel, slug, rel, deps, run) {
+// Claude writes the script, and the owner approves it on the website. `fields` are saved with it.
+async function writeScript(reel, slug, rel, deps, run, fields = {}) {
   const link = linkIn(`${reel.topic}\n${reel.notes ?? ''}`);
   const source = link ? await heardFrom(link, reel, deps) : null;
   // Only advice for Claude: a hiccup reading them doesn't stop the script.
@@ -141,16 +141,24 @@ async function writeScript(reel, slug, rel, deps, run) {
   const { hooks, script, engine } = draft;
   const name = named(reel, draft, slug);
   await save(deps, reel.id, { status: 'script_ready', slug: name.slug, hooks, script, hook_index: 0, feedback: null, error: null,
-    ...(engine && { engine }), ...(name.title && { title: name.title }) });
+    ...(engine && { engine }), ...(name.title && { title: name.title }), ...fields });
 }
 
 // The owner's own script: nothing is written and nothing waits for approval, since the owner said to just make the
 // story. Claude only names it, picks the style if the owner left it to Claude, and may give quoted lines their
 // character's voice; validateOwnDraft checks in code that the words are the owner's. The reel then goes straight on to
 // the video (approved, the first line as its hook). Feedback, if the owner sent any, stays for the video step.
+// A Script box that only asks for a story to be written ("Sumulat ng isang kwento tungkol sa …") has nothing to read
+// aloud: the story is written from it like a topic (fromRequest) and is Claude's script from then on.
 async function readyOwnScript(reel, slug, rel, deps, run) {
   const own = ownLines(reel.script);
   const json = await draftFrom(ownScriptPrompt({ ...reel, slug }, rel), rel, reel, deps, run);
+  if (json?.request === true) {
+    deps.log?.(`own script ${reel.id}: it only asks for a story to be written, so the story is written from it`);
+    rmSync(join(deps.root, rel), { force: true });
+    const asked = fromRequest(reel);
+    return writeScript(asked, slug, rel, deps, run, { own_script: false, length: asked.length });
+  }
   const draft = validateOwnDraft(json, own,
     { auto: reel.engine === 'auto', voices: reel.language !== 'english', feedback: !!reel.feedback?.trim() });
   if (draft.changed && !reel.feedback?.trim()) deps.log?.(`own script ${reel.id}: the draft changed the owner's words, so their lines are kept as they are`);
