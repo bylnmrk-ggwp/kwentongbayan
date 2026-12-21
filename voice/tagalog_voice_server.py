@@ -19,10 +19,12 @@ The character voices (lolo, lola, batang-lalaki, batang-babae, babae, ginoo, and
 Voice Design, from a description alone, and kept as clips; voicebox_tts.py gives a script line tagged [lola] the voice
 voxcpm:lola. On 2026-12-21 the owner picked new lola and babae made with design_voice.py, each heard word for word on 6
 of its lines: lola "An elderly Filipina grandmother in her seventies, warm, gentle and slightly raspy voice, slow and
-loving, careful pronunciation that says every word fully, clear Tagalog" (about 198 Hz, pace 0.79) and babae "A
-Filipina woman in her twenties, warm, clear and natural medium-pitched voice, expressive and sincere, careful
-pronunciation that says every word fully, clear Tagalog" (about 294 Hz, pace 0.96). The ones before are lola-dati and
-babae-dati.
+loving, careful pronunciation that says every word fully, clear Tagalog" (about 198 Hz, pace 0.79) and babae; the one
+before is lola-dati. On 2026-12-22 the owner asked for babae to change again: acting lifted that one (294 Hz) to
+333-453 Hz, shrill, and it blurred a first "Tay,". The babae now is "A Filipina woman in her mid twenties, soft, calm
+and slightly low, warm and mature voice, not high-pitched, gentle and sincere, natural everyday speaking, careful
+pronunciation that says every word fully, clear Tagalog" (about 222 Hz, pace 0.82; acted, 198-311 Hz, "Tay" heard);
+the 294 Hz one is babae-dati.
 A speech request may carry "instructions", an acting note for the line such as "angry and hurt, raising her voice"
 (the field OpenAI's speech API uses for delivery). VoxCPM2 then clones the voice from its clip alone, as a reference
 for the timbre, and acts the line as the note says (its Controllable Cloning, "(note)words"); without a note it clones
