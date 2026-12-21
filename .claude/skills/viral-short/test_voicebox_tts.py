@@ -2,6 +2,7 @@
 
     python test_voicebox_tts.py
 """
+import array
 import io
 import json
 import math
@@ -98,6 +99,9 @@ class VoiceboxTTS(unittest.TestCase):
         self.assertAlmostEqual(quick, want, delta=.012)
         # kuwento keeps adding the whole pause on top of the edges, as it always did
         self.assertAlmostEqual(self.audible_gap(), vt.pause_before(self.lines[0], self.lines[1], 1, False) + .07, delta=.012)
+        # the natural pace counts the edges as mabilis does
+        self.assertAlmostEqual(self.audible_gap('--hinto', 'natural'),
+                               vt.pause_before(self.lines[0], self.lines[1], 1, False, hinto='natural'), delta=.012)
 
     def test_reads_the_lines_in_takes_and_assembles_one_voiceover(self):
         r = self.run_tool('Me', '--speed', '1.2', '--instructions', 'punchy')
@@ -291,7 +295,7 @@ class ElevenLabsVoices(unittest.TestCase):
             self.assertIn(f'?output_format=pcm_{vt.ELEVEN_RATE}', p)
             by_voice.setdefault(p.split('/')[3].split('?')[0], []).append(b['text'])
             self.assertEqual(b['model_id'], vt.ELEVEN_MODEL)
-            self.assertEqual(b['voice_settings']['speed'], 1.15)
+            self.assertEqual(b['voice_settings']['speed'], 1.02)    # 1.15 x ELEVEN_PACE: as fast as the PC's voices
         self.assertEqual(set(by_voice), {vt.ELEVEN_CAST['lolo']})
         self.assertIn('Sino ’yan?', by_voice[vt.ELEVEN_CAST['lolo']])
         self.assertEqual([m['voice'] for m in self.meta()],
@@ -409,7 +413,7 @@ class Pauses(unittest.TestCase):
 
 
 class QuickPauses(unittest.TestCase):
-    """--hinto mabilis: 0.18-0.32 s between sentences; the default (kuwento) is today's pauses, unchanged."""
+    """--hinto mabilis: 0.18-0.32 s between sentences; the functions' own default (kuwento) is unchanged."""
 
     def test_default_is_unchanged(self):
         cases = [('Hook ito.', 'Si Efren ay bata pa.', 1, False, .46),('Umuwi siya.', 'Kumain siya.', 5, False, .4),
@@ -455,6 +459,52 @@ class QuickPauses(unittest.TestCase):
             a = vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis')
             self.assertLess(a, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False))
             self.assertEqual(a, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis'))
+
+
+class NaturalPauses(unittest.TestCase):
+    """--hinto natural (every Tagalog story but a scary one or a Drama, since 2026-12-21): a person telling a story, about 0.34 s between sentences and
+    never over 0.52 s, between the rushed mabilis and the slow kuwento."""
+    ENDS = ['Umuwi siya.', 'Bakit?', 'Grabe!', 'Hindi ko alam…', 'Hindi ko alam...']
+    NEXT = ['Kumain siya.', 'Pero walang tao.', 'Kasi wala na.']
+
+    def test_natural_stays_in_range(self):
+        for i in range(1, 60):
+            for e in self.ENDS:
+                for n in self.NEXT:
+                    for nv in (False, True):
+                        p = vt.pause_before(e, n, i, nv, hinto='natural')
+                        self.assertTrue(.3 <= p <= .52, (e, n, i, p))
+                    r = vt.line_rest(e, n, i, hinto='natural')
+                    self.assertTrue(.29 <= r <= .5, (e, n, i, r))
+
+    def test_a_question_a_trailing_dots_a_turn_and_another_voice_rest_longer_and_it_is_not_flat(self):
+        for i in range(1, 60):
+            plain = vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='natural')
+            for prev, nxt, nv in (('Bakit?', 'Kumain siya.', False), ('Grabe!', 'Kumain siya.', False),
+                                  ('Hindi ko alam…', 'Kumain siya.', False), ('Umuwi siya.', 'Pero wala.', False),
+                                  ('Umuwi siya.', 'Kumain siya.', True)):
+                self.assertGreater(vt.pause_before(prev, nxt, i, nv, hinto='natural'), plain, (prev, nxt, nv))
+            rest = vt.line_rest('Umuwi siya.', 'Kumain siya.', i, hinto='natural')
+            self.assertGreater(vt.line_rest('Bakit?', 'Kumain siya.', i, hinto='natural'), rest)
+            self.assertGreater(vt.line_rest('Umuwi siya.', 'Pero wala.', i, hinto='natural'), rest)
+        self.assertGreater(len({vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='natural')
+                                for i in range(1, 30)}), 3)
+
+    def test_natural_sits_between_mabilis_and_kuwento_and_is_repeatable(self):
+        for i in range(1, 30):
+            n = vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='natural')
+            self.assertGreater(n, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='mabilis'))
+            self.assertLessEqual(n, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False) + .03)
+            self.assertEqual(n, vt.pause_before('Umuwi siya.', 'Kumain siya.', i, False, hinto='natural'))
+
+    def test_a_too_long_pause_inside_a_take_is_cut_down_to_the_natural_rest(self):
+        rate = 1000
+        samples = array.array('h', [9000] * 1000 + [0] * 1500 + [9000] * 1000)      # 1.5 s of quiet between two lines
+        out, spans = vt.breathe(samples, rate, [(0.0, 1.0), (2.5, 3.5)], ['Umuwi siya.', 'Kumain siya.'], 3, 'natural')
+        self.assertAlmostEqual(spans[1][0] - spans[0][1], vt.line_rest('Umuwi siya.', 'Kumain siya.', 4, 'natural'),
+                               delta=.012)
+        kept, _ = vt.breathe(samples, rate, [(0.0, 1.0), (2.5, 3.5)], ['Umuwi siya.', 'Kumain siya.'], 3, 'kuwento')
+        self.assertEqual(len(kept), len(samples))                                    # kuwento never shortens
 
 
 class DramaPauses(unittest.TestCase):

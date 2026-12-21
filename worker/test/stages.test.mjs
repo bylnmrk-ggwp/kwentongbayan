@@ -861,7 +861,7 @@ test('own script that only asks for a story to be written: Claude writes it from
   assert.match(written, /Topic or prompt: Sumulat ng isang maikling kwento.*\nIpaliwanag ang papel ng bone marrow\./s, 'the whole request is the topic');
   assert.match(written, /Owner's notes: Masaya\nGawing nakakatawa\./, 'the feedback is kept as a note');
   assert.doesNotMatch(written, /The last script was/, 'the request was never a script');
-  assert.match(written, /100 to 125 words/);
+  assert.match(written, /70 to 90 words/);
   assert.match(logged.join('\n'), /only asks for a story to be written/);
 });
 

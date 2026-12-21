@@ -310,45 +310,42 @@ export const VOICES = ['lolo', 'lola', 'batang-lalaki', 'batang-babae', 'babae',
 const VOICE_NAMES = new Set<string>(VOICES.flatMap(v => [v, `${v}-2`]));
 export const isVoice = (name: string) => VOICE_NAMES.has(name);
 const words = (lines: string[]) => lines.map(l => l.replace(VOICE_TAG, '')).join(' ').split(/\s+/).filter(Boolean).length;
-// About how many seconds a draft takes to read aloud, for the approval screen's "too long / too short" mark: the
-// fastest the narrator plausibly goes (the quick pace: Tagalog 3.3 words a second, the same as the worker's word
-// tables in worker/lib/reel.mjs LENGTHS; English 2.75), and the slowest (a scary Tagalog story at the slow pauses,
-// about 2.9), so a draft of the right size for either pace is never marked wrong. A Tagalog Drama has one pace of its
-// own, slower than both (DRAMA_READ).
-const ESTIMATE_WPS: Record<Language, { fast: number; slow: number }> = { tagalog: { fast: 3.3, slow: 2.9 }, english: { fast: 2.75, slow: 2.75 } };
+// About how many seconds a draft takes to read aloud, for the approval screen's "too long / too short" mark: since
+// 2026-12-21 every Tagalog voice talks at one natural speed, and a take runs about 2.35 words a second with its rests
+// (the same as the worker's word tables, worker/lib/reel.mjs READ_WPS: two real takes ran 2.35 and 2.36), a scary
+// story at the slow pauses about 2.3; English about 2.75. A draft of the right size for either pace is never marked
+// wrong. A Tagalog Drama has one pace of its own, slower than both (DRAMA_READ).
+const ESTIMATE_WPS: Record<Language, { fast: number; slow: number }> = { tagalog: { fast: 2.35, slow: 2.3 }, english: { fast: 2.75, slow: 2.75 } };
 export const estimateSeconds = (lines: string[], language: Language, uri?: Uri | null) =>
   isDramaRead(language, uri) ? dramaSeconds(lines) : Math.round(words(lines) / ESTIMATE_WPS[language].fast);
 export const estimateSlowSeconds = (lines: string[], language: Language, uri?: Uri | null) =>
   isDramaRead(language, uri) ? dramaSeconds(lines) : Math.round(words(lines) / ESTIMATE_WPS[language].slow);
 export const wordCount = words;
 
-// How fast the channel's voices read an owner's script, in words a second, not counting the rests between lines: the
-// Tagalog narrator about 3.3 (since 2026-12-18 the lively voxcpm:kuwentista with the quick pauses, --hinto mabilis:
-// a 43-word test ran 3.42 with its pauses, about 3.7 without; with the slow pauses a 102-word test ran 2.94 with
-// them; the old voxcpm:lalaki ran 2.34), the English voice about 2.6. The voice also rests between lines
-// (voicebox_tts.py: 0.18 to 0.32 s quick, 0.4 s slow for a scary story), so each line adds 0.3 s on top when an
-// owner's script's length is worked out. Using 3.3 with that rest is a deliberately conservative estimate: the
-// measured pace is 3.42 words a second with the rests included. An owner's script therefore gets a shorter length
-// (and a shorter render timeout, but makingMinutes and the timeout scale still follow the half-minute length: a
-// 400-word script is 150 s, 4 x the short reel's hour) than with the old 2.8 and 0.4 s; a scary story runs a little
-// longer than this, and the length rounds up to the next half minute.
-export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 3.3, english: 2.6 };
-export const PAUSE_SECONDS = 0.3;
-// A Tagalog Drama (Uri) is read slower, with longer rests (voicebox_tts.py --hinto drama at speed 0.95): the 2026-12-19
-// sample at the new rests spoke 2.76 words a second within its lines and rested 0.9 s between sentences (about 1.3 s
-// on a time jump), 0.95 s a line on average, and those rests count here too. An English Drama keeps the English
+// How fast the channel's voices read an owner's script: words a second while speaking, and a rest after each line.
+// Tagalog about 2.6 words a second and 0.35 s (voicebox_tts.py --hinto natural at speed 1, since 2026-12-21: a 302-word,
+// 30-line take ran 128.0 s, a 123-word, 17-line one with two characters 52.3 s; these numbers say 126.7 and 53.3), the
+// English voice about 2.6 and 0.3 s. Before, the Tagalog voice was counted at 3.3, from a 43-word test, while real
+// takes ran slower, so a reel ran longer than planned and was squeezed to fit.
+export const WORDS_PER_SECOND: Record<Language, number> = { tagalog: 2.6, english: 2.6 };
+export const PAUSE_SECONDS: Record<Language, number> = { tagalog: 0.35, english: 0.3 };
+// A Tagalog Drama (Uri) is read slower, with longer rests (voicebox_tts.py --hinto drama at speed 0.95): a 30-line,
+// 254-word Drama read 2.56 words a second within its lines on 2026-12-21 and rested 0.94 s between sentences on
+// average (about 1.3 s on a time jump), 126.7 s in all; these numbers say 127.2. An English Drama keeps the English
 // voice's pace.
-const DRAMA_READ = { wps: 2.75, pause: 0.95 };
+const DRAMA_READ = { wps: 2.55, pause: 0.95 };
 const isDramaRead = (language: Language, uri?: Uri | null) => language === 'tagalog' && uri === 'drama';
 const dramaSeconds = (lines: string[]) => Math.round(words(lines) / DRAMA_READ.wps + DRAMA_READ.pause * Math.max(0, lines.length - 1));
+// Seconds the voice takes to read the lines, rests included.
+const spokenSeconds = (lines: string[], language: Language, uri?: Uri | null) =>
+  isDramaRead(language, uri) ? dramaSeconds(lines) : words(lines) / WORDS_PER_SECOND[language] + PAUSE_SECONDS[language] * lines.length;
 // About how many seconds the lines take to read aloud: the form's "Mga N segundo".
-export const readSeconds = (lines: string[], language: Language, uri?: Uri | null) =>
-  isDramaRead(language, uri) ? dramaSeconds(lines) : Math.round(words(lines) / WORDS_PER_SECOND[language]);
+export const readSeconds = (lines: string[], language: Language, uri?: Uri | null) => Math.round(spokenSeconds(lines, language, uri));
 // The length an owner's script gets: its words read aloud plus a pause after each line, rounded up to the next half
 // minute and never under 30 s, kept in seconds like typed minutes ('90s'). The script decides how long the video is;
 // this is what the PC plans its time by (the timeouts and the progress bar).
 export function scriptLength(lines: string[], language: Language, uri?: Uri | null): Length {
-  const seconds = isDramaRead(language, uri) ? dramaSeconds(lines) : words(lines) / WORDS_PER_SECOND[language] + PAUSE_SECONDS * lines.length;
+  const seconds = spokenSeconds(lines, language, uri);
   const step = TYPED_MINUTES.step * 60;
   return `${Math.max(TYPED_MINUTES.min * 60, Math.ceil(seconds / step) * step)}s`;
 }

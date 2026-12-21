@@ -28,23 +28,21 @@ const styleOf = engine => {
 };
 
 // How long a reel runs, as the owner picked it on the website (web/lib/reel.ts LENGTHS has the same values). Reels
-// from before the choice have none and are short. Since 2026-12-18 the Tagalog narrator (voxcpm:kuwentista) talks
-// like the lively first-person storytellers the owner likes, and an everyday story is read with the quick pauses
-// (--hinto mabilis --speed 1.15): about 3.3 words a second (a 43-word test ran 3.42; the same voice with the slow
-// pauses ran 3.23, and 2.94 over 102 words; the older voxcpm:lalaki 2.35; English about 2.75), so more Tagalog words
-// fill the same time. The words are for that 3.3, and their tops stay within 95% of the seconds' window (90s: at most
-// 313 words): short is 100 to 125 words, 30 to 38 s. A scary story keeps the slow pauses and reads about 2.9 a second,
-// so it has words of its own ("scary", also within 95% of the window; the script prompt asks for them instead) and
-// the render prompt moves a scary story that still runs past the window to the quick pace. A Drama (Uri) is read
-// slower still, with the drama pauses at speed 0.95: about 2.1 words a second (a 96-word, 15-line test ran 2.02 to
-// 2.08; the story reel the owner chose to copy on 2026-12-19, 2.16; the 2026-12-19 sample at the letter's longer rests,
-// 107 words in 12 sentences, 2.19 overall, so the tables, made for about 2.1, stay), so it has words of its own too
-// ("drama"). scale is how much longer than a short reel the video takes to make.
+// from before the choice have none and are short. Since 2026-12-21 every Tagalog voice talks at one natural speed (see
+// paceLine below), and the words are made for what real takes at that pace ran (READ_WPS: 30 lines of an approved
+// script and a 17-line one with two characters, read the everyday way, ran 2.35 and 2.36 words a second with their
+// rests; the same 30 lines with the slow rests of a scary story 2.34; 30 lines of a Drama at its rests and speed 0.95,
+// 2.00). Before, they were made for 3.3 words a second from a 43-word test while real takes ran 2.8 to 3.0, so a script
+// ran long and the render squeezed the voice to fit (the reel the owner found too fast). The lists below are the old
+// ones scaled to the new words a second (a scary story's from the everyday ones: its rests are only a little longer),
+// with their tops within 95% of the seconds' window; English is about 2.75 words a second. scale is how much longer
+// than a short reel the video takes to make.
+export const READ_WPS = { natural: 2.35, scary: 2.3, drama: 2.0 };
 export const LENGTHS = {
-  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '100 to 125', scary: '90 to 110', drama: '65 to 80', english: '85 to 110' }, scale: 1 },
-  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '180 to 215', scary: '160 to 190', drama: '115 to 135', english: '150 to 180' }, scale: 1.6 },
-  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '280 to 310', scary: '250 to 275', drama: '180 to 195', english: '225 to 265' }, scale: 2.4 },
-  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '400 to 560', scary: '380 to 490', drama: '260 to 355', english: '340 to 480' }, scale: 4 },
+  short: { seconds: [30, 45], lines: [6, 20], words: { tagalog: '70 to 90', scary: '70 to 90', drama: '60 to 75', english: '85 to 110' }, scale: 1 },
+  '60s': { seconds: [50, 70], lines: [8, 30], words: { tagalog: '130 to 150', scary: '130 to 150', drama: '110 to 130', english: '150 to 180' }, scale: 1.6 },
+  '90s': { seconds: [80, 100], lines: [12, 45], words: { tagalog: '200 to 220', scary: '200 to 210', drama: '170 to 185', english: '225 to 265' }, scale: 2.4 },
+  long: { seconds: [120, 180], lines: [16, 70], words: { tagalog: '280 to 400', scary: '270 to 390', drama: '250 to 340', english: '340 to 480' }, scale: 4 },
 };
 // Or the minutes the owner typed, kept in seconds like '60s' and '90s': 30 s or more in half minutes, with no longest
 // (a video too big for one upload goes up in pieces, lib/pieces.mjs). At most 6 digits (about 277 hours) only so the
@@ -55,6 +53,8 @@ const typedSeconds = length => {
   const s = m ? Number(m[1]) : NaN;
   return s >= 30 && s % 30 === 0 ? s : null;
 };
+// Seconds times words a second, kept to 3 decimals so 0.95 x 2.35 can't land a hair under a round number.
+const per = (seconds, wps) => Math.round(seconds * wps * 1000) / 1000;
 const tens = n => Math.round(n / 10) * 10;
 const tensDown = n => Math.floor(n / 10) * 10;
 // A Drama's words come in fives: in tens, half a minute of its slow reading would be "60 to 60".
@@ -63,8 +63,9 @@ const fivesDown = n => Math.floor(n / 5) * 5;
 function typedLength(s) {
   const lo = Math.round((s * 9) / 10), hi = Math.round((s * 11) / 10);
   return { seconds: [lo, hi], lines: [Math.max(6, Math.floor(lo / 8)), Math.ceil((hi * 2) / 5)],
-    words: { tagalog: `${tens((lo * 33) / 10)} to ${tensDown((hi * 95 * 33) / 1000)}`, scary: `${tens((lo * 29) / 10)} to ${tensDown((hi * 95 * 29) / 1000)}`,
-      drama: `${fives((lo * 21) / 10)} to ${fivesDown((hi * 95 * 21) / 1000)}`, english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
+    words: { tagalog: `${tens(per(lo, READ_WPS.natural))} to ${tensDown(per(hi * 0.95, READ_WPS.natural))}`,
+      scary: `${tens(per(lo, READ_WPS.scary))} to ${tensDown(per(hi * 0.95, READ_WPS.scary))}`,
+      drama: `${fives(per(lo, READ_WPS.drama))} to ${fivesDown(per(hi * 0.95, READ_WPS.drama))}`, english: `${tens((lo * 27) / 10)} to ${tens((hi * 27) / 10)}` },
     scale: Math.max(1, Math.round((s * 10) / 37.5) / 10) };
 }
 export const lengthOf = reel => {
@@ -204,14 +205,15 @@ const voicesLine = reel => (languageOf(reel) === LANGUAGES.tagalog
   : '');
 // A Nakakatakot story in Tagalog is read slowly, so it has the scary word counts outright (slowLine below), and a Drama
 // slower still, so it has the drama ones.
-// A Tagalog Drama rests about 0.95 s after each sentence on top of the reading (2.75 words a second while speaking,
-// 2026-12-19), so the sentence range the script prompt asks for stops where the top of its words plus the rests
+// A Tagalog Drama rests about 0.95 s after each sentence on top of the reading (DRAMA_SPEAKING words a second while
+// speaking: a 30-line Drama read 2.56 at speed 0.95 on 2026-12-21), so the sentence range the script prompt asks for stops where the top of its words plus the rests
 // still fit the seconds' window: a top-of-range draft of 20 short sentences would otherwise run past 45 s. Validation keeps the
 // wider range of the length (validateDraft), so a draft a little over still passes.
+const DRAMA_SPEAKING = 2.55;
 const dramaSentences = reel => {
   const [lo, top] = lengthOf(reel).lines, hi = lengthOf(reel).seconds[1];
   const topWords = Number(lengthOf(reel).words.drama.split(' to ')[1]);
-  const fit = Math.floor((hi - topWords / 2.75) / 0.95) + 1;
+  const fit = Math.floor((hi - topWords / DRAMA_SPEAKING) / 0.95) + 1;
   return [lo, Math.min(top, Math.max(lo, fit))];
 };
 const sentencesFor = reel => (isDrama(reel) ? dramaSentences(reel) : lengthOf(reel).lines).join(' to ');
@@ -386,7 +388,7 @@ export function fromRequest(reel) {
 }
 
 // The owner's own script decides how long the video is: nothing may be cut to fit a time.
-const OWN_LENGTH = "\nOwn script: the owner wrote these lines themselves, not Claude. Keep every word as it is: never cut, add, reorder or reword a line, not to fit a length and not to fit the skill's 30 to 40 s (its step that cuts words when the take runs long does not apply). The take runs as long as the owner's words need, at the voice's usual speed (never past 1.2), and the finished video ends 0.5 s after the last word, however long that makes it. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds. The owner's notes may shape the pictures, the characters and the style, never the words.";
+const OWN_LENGTH = "\nOwn script: the owner wrote these lines themselves, not Claude. Keep every word as it is: never cut, add, reorder or reword a line, not to fit a length and not to fit the skill's 30 to 40 s (its step that cuts words when the take runs long does not apply). The take runs as long as the owner's words need, at the voices' natural speed (never sped up), and the finished video ends 0.5 s after the last word, however long that makes it. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds. The owner's notes may shape the pictures, the characters and the style, never the words.";
 
 // The story's kind (Uri), picked on the website: araw-araw, drama, misteryo, nakakatakot or paliwanag. A reel from
 // before the choice has none, and its prompts are exactly what they were (Claude judges "scary" from the story, see
@@ -423,36 +425,44 @@ const uriPost = reel => (uriOf(reel) === 'paliwanag' && !reel.own_script
   ? '\nThis is a true explainer: post.md (and the caption) say in one line where the facts come from (the sources the script was checked against).'
   : '');
 
-// How the Tagalog narrator is paced (voicebox_tts.py --hinto). An everyday story gets the quicker, tighter pauses; a
-// scary story told for dread keeps the slow ones the owner chose from horror narrators on 2026-12-16. With a Uri the
-// kind decides: Nakakatakot is slow, Drama has its own pauses and a slower voice (the story reel the owner asked to
-// copy on 2026-12-19, a radio drama read like a letter: about 0.9 s between sentences, about 1.3 s before a time jump,
-// about 1.6 s after the line that ends with "…", about 2.1 words a second in all, which the narrator matches at speed
-// 0.95), any other is quick, and nothing is judged. A reel with no Uri (made before the
-// choice) has Claude judge "scary" from the story itself. English keeps the skill's own pace.
+// How the Tagalog voices are paced (voicebox_tts.py). Since 2026-12-21, when the owner asked for the voice to be
+// neither too slow nor too fast, like a real person talking, every voice (the narrator and each character) talks at one
+// natural speed at --speed 1, about 6 syllables a second (voice/design_voice.py RATE), and a take is never sped up or
+// squeezed afterwards to fit a time: a squeezed take (pauses cut to 0.2 s, sped 4%) was the reel found rushed. The kinds
+// differ only in their rests: an everyday story the natural ones (--hinto natural, about 0.34 s between sentences), a
+// scary story told for dread the slow ones the owner chose from horror narrators on 2026-12-16 (--hinto kuwento), and a
+// Drama the letter's (--hinto drama), read a little slower (--speed 0.95), as the radio drama the owner asked to copy on
+// 2026-12-19 (about 0.9 s between sentences, about 1.3 s before a time jump, about 1.6 s after the line that ends with
+// "…"; its storyteller talks at about 5.6 syllables a second). With a Uri the kind decides and nothing is judged; a reel
+// with no Uri (made before the choice) has Claude judge "scary" from the story itself. English keeps the skill's own
+// pace. READ_WPS is how many words a second each one runs, rests included (the word tables above are made from it).
 const isTagalog = reel => languageOf(reel) === LANGUAGES.tagalog;
 const isScary = reel => isTagalog(reel) && uriOf(reel) === 'nakakatakot';
 const isDrama = reel => isTagalog(reel) && uriOf(reel) === 'drama';
-const QUICK = '`--hinto mabilis --speed 1.15`';
+const NATURAL = '`--hinto natural --speed 1`';
+const KEEP_SPEED = ' Every voice keeps its natural speed: never speed the take up or slow it down after it is read (no atempo, no re-timing, no pauses cut to fit a time), and never read it again at another --speed.';
 const paceLine = reel => {
   if (!isTagalog(reel)) return '';
   const [, hi] = lengthOf(reel).seconds;
   if (isDrama(reel)) {
-    return `\nPace: read the narrator with \`--hinto drama --speed 0.95\` (the drama pauses: about 0.9 s between sentences, about 1.3 s before a time jump, about 1.6 s after the line that ends with "…"; about 2.1 words a second in all). If the take runs past ${hi} s, read it again at \`--speed 1.05\`, still with \`--hinto drama\`. The speed never goes past 1.2, including after any atempo.`;
+    return `\nPace: read it with \`--hinto drama --speed 0.95\` (the drama pauses: about 0.9 s between sentences, about 1.3 s before a time jump, about 1.6 s after the line that ends with "…"; about ${READ_WPS.drama} words a second in all).${KEEP_SPEED}`;
   }
-  const quick = `read the narrator with ${QUICK} (the quicker pauses: 0.18 to 0.32 s between sentences)`;
-  if (uriOf(reel) === 'nakakatakot') {
-    return `\nPace: read the narrator with \`--hinto kuwento --speed 1.1\` (the slow pauses, about 2.9 words a second), because this is a scary story told for dread. But if the script's words at that slow pace would run past ${hi} s (more than about ${Math.floor(hi * 2.9)} words), use ${QUICK} instead. Whichever you use, the speed never goes past 1.2, including after any atempo.`;
-  }
-  if (uriOf(reel)) return `\nPace: ${quick}. The speed never goes past 1.2, including after any atempo.`;
-  return `\nPace: ${quick}. The one exception is a scary story told for dread (horror, aswang, multo and the like, judged from the story): it keeps \`--hinto kuwento\` at \`--speed 1.1\`, the slow pauses, about 2.9 words a second. But if the script's words at that slow pace would run past ${hi} s (more than about ${Math.floor(hi * 2.9)} words), voice it at the quick pace even if it is scary. Whichever you use, the speed never goes past 1.2, including after any atempo.`;
+  const natural = `read it with ${NATURAL} (every voice at the speed of a real person talking, about 0.34 s between sentences)`;
+  const slow = `\`--hinto kuwento --speed 1\` (the slow pauses, about ${READ_WPS.scary} words a second)`;
+  const tooLong = `But if the script's words at those pauses would run past ${hi} s (more than about ${Math.floor(per(hi, READ_WPS.scary))} words), use ${NATURAL} instead.`;
+  if (uriOf(reel) === 'nakakatakot') return `\nPace: read it with ${slow}, because this is a scary story told for dread. ${tooLong}${KEEP_SPEED}`;
+  if (uriOf(reel)) return `\nPace: ${natural}.${KEEP_SPEED}`;
+  return `\nPace: ${natural}. The one exception is a scary story told for dread (horror, aswang, multo and the like, judged from the story): it takes ${slow}. ${tooLong}${KEEP_SPEED}`;
 };
-const slowLine = reel => (isTagalog(reel) && !uriOf(reel)
-  ? `\nIf the story is a scary one told for dread (horror, aswang, multo and the like), it is read with the slow pauses (about 2.9 words a second): write ${lengthOf(reel).words.scary} words instead of ${lengthOf(reel).words.tagalog}.`
-  : isScary(reel)
-    ? `\nThis story is read with the slow pauses (about 2.9 words a second), so write ${lengthOf(reel).words.scary} words, not the quick count.`
+// A scary story's own word count, where it differs from the everyday one (since 2026-12-21 its rests are only a little
+// longer, and in a short reel the two are the same).
+const scaryDiffers = reel => lengthOf(reel).words.scary !== lengthOf(reel).words.tagalog;
+const slowLine = reel => (isTagalog(reel) && !uriOf(reel) && scaryDiffers(reel)
+  ? `\nIf the story is a scary one told for dread (horror, aswang, multo and the like), it is read with the slow pauses (about ${READ_WPS.scary} words a second): write ${lengthOf(reel).words.scary} words instead of ${lengthOf(reel).words.tagalog}.`
+  : isScary(reel) && scaryDiffers(reel)
+    ? `\nThis story is read with the slow pauses (about ${READ_WPS.scary} words a second), so write ${lengthOf(reel).words.scary} words, not the everyday count.`
     : isDrama(reel)
-      ? `\nThis story is read with the drama pauses (about 2.1 words a second), so write ${lengthOf(reel).words.drama} words, not the quick count.`
+      ? `\nThis story is read with the drama pauses (about ${READ_WPS.drama} words a second), so write ${lengthOf(reel).words.drama} words, not the everyday count.`
       : '');
 
 // A longer reel: the owner's length replaces the skill's 30 to 40 s limits.
@@ -461,7 +471,7 @@ function lengthLines(reel) {
   const len = lengthOf(reel);
   if (len === LENGTHS.short) return '';
   const [lo, hi] = len.seconds;
-  return `\nLength: about ${lo} to ${hi} seconds, as the owner picked on the website. It replaces the skill's 30 to 40 s: the take may run up to ${hi} s (cut words only if it runs over, and never push the speed past 1.2), and the finished video is ${lo} to ${hi + 5} s. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds.`;
+  return `\nLength: about ${lo} to ${hi} seconds, as the owner picked on the website. It replaces the skill's 30 to 40 s: the script was written for this length at the voices' natural speed, so read it as it is; if the take still runs a little past ${hi} s, the video runs a little longer (never speed the voice up or cut its pauses to fit). The finished video is about ${lo} to ${hi + 5} s. Keep the picture moving all the way to the end, with a new shot or camera move every 2 to 3 seconds.`;
 }
 
 // Background music, from the website (web/lib/reel.ts newReel): off for every new reel but a Drama. A Drama with a song

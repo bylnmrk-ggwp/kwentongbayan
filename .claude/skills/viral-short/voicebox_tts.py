@@ -7,11 +7,20 @@ It reads like a person telling a story, not lines pasted end to end:
 - Lines in a row in the same voice are read in one take (up to 3 lines and 40 words), so the voice carries from one
   sentence to the next with its own pauses and breaths. The hook is a take of its own. Where a take can't be split
   back into its lines (no pause where a line should end), its lines are read one by one instead.
-- Between sentences, three pause styles (--hinto), a little uneven as a person speaks, the same every run:
-  kuwento (the default, for scary stories told for dread): about 0.4 s, as the horror storytellers the owner studied
+- The Tagalog voices all talk at one natural speed at --speed 1: about 6 syllables a second of sound, as a person
+  telling a story does (voice/design_voice.py RATE; each voice's pace in voice/voices brings it there, and ElevenLabs'
+  voices are asked for ELEVEN_PACE of the speed). A Tagalog reel is read at --speed 1 --hinto natural (since
+  2026-12-21; the defaults below stay as they were for the English voices), and a take is never sped up or slowed
+  down afterwards to fit a time.
+- Between sentences, four pause styles (--hinto), a little uneven as a person speaks, the same every run:
+  natural (every Tagalog story but a scary one or a Drama, since 2026-12-21, when the owner asked for the speed of a
+  real person talking): about 0.34 s, a little more after a question, "!" or "…", when another voice takes
+  over or where the story turns, never over 0.52 s. Like mabilis, inside a take it also cuts a too-long pause down,
+  and between takes the quiet kept at the take edges counts toward the pause.
+  kuwento (the default, and scary stories told for dread): about 0.4 s, as the horror storytellers the owner studied
   rest (inside a take too: silence is added where the model ran two sentences together), a beat after the hook, more
   after a question or a trailing "…", and up to 0.7 s where the story turns ("Pero…", "Kasi…", "Kinabukasan…").
-  mabilis (everyday stories, quicker and tighter): 0.18 to 0.32 s, a question, "!", "…" or a turn word at the top of
+  mabilis (quicker and tighter: the everyday pace from 2026-12-18 until it was found rushed): 0.18 to 0.32 s, a question, "!", "…" or a turn word at the top of
   that range. Inside a take it also cuts a too-long pause down (never the breath leading into a word, never a pause
   inside a line), and between takes the quiet kept at the take edges counts toward the pause.
   drama (a Drama: a sad story told by "ako", read like a letter): about 0.9 s, as the radio drama the owner chose on
@@ -39,7 +48,7 @@ by ElevenLabs or wholly by the PC, never half and half: when this month's Eleven
 or ElevenLabs refuses a line (a wrong key, no internet), the PC's own voices read the whole reel and it is still made.
 The key is never printed.
 
-    python voicebox_tts.py <voice> [--speed 1.1] [--hinto kuwento|mabilis|drama] [--model tts-1] [--instructions "fast, punchy, curious"]
+    python voicebox_tts.py <voice> [--speed 1] [--hinto natural|kuwento|mabilis|drama] [--model tts-1] [--instructions "fast, punchy, curious"]
     python voicebox_tts.py --list            # every voice Voicebox accepts
 
 <voice> is the narrator: a Voicebox profile name or id (your cloned voice), or a preset such as kokoro:am_michael.
@@ -66,6 +75,11 @@ TAGALOG = os.environ.get('TAGALOG_VOICE_URL', 'http://127.0.0.1:17494').rstrip('
 ELEVEN = os.environ.get('ELEVENLABS_URL', 'https://api.elevenlabs.io').rstrip('/')
 ELEVEN_MODEL = 'eleven_multilingual_v2'            # Filipino among its languages, and it takes a speed
 ELEVEN_RATE = 24000                                # PCM every plan gets; brought to the PC voices' rate
+# ElevenLabs' voices talk quicker than the PC's at the same speed, and their speed moves them only about three
+# quarters as far as it says: asked for 1.15 they talked 7.5 syllables a second (five lines of a reel, 2026-12-21);
+# on eight test lines (the six voices), asked for 0.93 they talked 6.4 and for 0.85 5.6. So they are asked for this
+# much of the reel's speed, between those two, to talk at the PC voices' 6.0 (voice/design_voice.py RATE).
+ELEVEN_PACE = 0.89
 
 
 def server_for(voice):
@@ -215,7 +229,7 @@ def resample(samples, src, dst):
 
 def speak_eleven(key, name, text, a, rate):
     body = {'text': text, 'model_id': ELEVEN_MODEL,
-            'voice_settings': {'stability': 0.5, 'similarity_boost': 0.75, 'speed': round(min(1.2, max(0.7, a.speed)), 2)}}
+            'voice_settings': {'stability': 0.5, 'similarity_boost': 0.75, 'speed': round(min(1.2, max(0.7, a.speed * ELEVEN_PACE)), 2)}}
     raw = eleven_call(key, f'/v1/text-to-speech/{ELEVEN_CAST[name]}?output_format=pcm_{ELEVEN_RATE}', body)
     samples = array.array('h')
     samples.frombytes(raw[:len(raw) // 2 * 2])
@@ -241,7 +255,7 @@ def takes(items):
     return out
 
 
-HINTO = ('kuwento', 'mabilis', 'drama')
+HINTO = ('natural', 'kuwento', 'mabilis', 'drama')
 # A time jump that starts a line. A Drama rests about 1.3 s before it: the radio drama the owner chose on 2026-12-19
 # lets a time jump breathe longer than a sentence (its 90th percentile rest is 1.34 s).
 JUMP = re.compile(r'^\W*(kinabukasan|kinaumagahan|kinagabihan|kinahapunan|makalipas|lumipas|'
@@ -271,9 +285,23 @@ def pause_before(prev, nxt, i, new_voice, hinto='kuwento'):
     """seconds of air before line i (the first line of a take), after line i - 1 (prev). A storyteller lets every
     sentence land: the horror narrators the owner studied (2026-12-16) rest about 0.4 s between sentences (median),
     up to 0.6 s, longer where the story turns. hinto='mabilis' is the quicker, tighter delivery for everyday
-    stories (0.18-0.32 s, measured 2026-12-18 in another studio's samples); hinto='drama' is drama_pause()."""
+    stories (0.18-0.32 s, measured 2026-12-18 in another studio's samples); hinto='drama' is drama_pause();
+    hinto='natural' is a person telling a story to a friend: about 0.34 s, up to 0.52 s where a sentence lands harder."""
     if hinto == 'drama':
         return drama_pause(prev, nxt, ((i * 37) % 9 - 4) / 100, new_voice)
+    if hinto == 'natural':
+        p = .36 if i == 1 else .34           # a breath more after the hook
+        end = prev.rstrip().rstrip('"”’\'')
+        if end.endswith(('?', '!')):
+            p = max(p, .42)
+        if end.endswith(('…', '...')):
+            p = max(p, .48)
+        if new_voice:
+            p = max(p, .38)                  # another person answers
+        if TURN.match(nxt):
+            p = max(p, .46)
+        p += ((i * 37) % 9 - 4) / 150        # a little uneven (+-0.027 s), the same every run
+        return round(min(p, .52), 3)
     if hinto == 'mabilis':
         p = .24 if i == 1 else .22
         end = prev.rstrip().rstrip('"”’\'')
@@ -303,6 +331,17 @@ def line_rest(prev, nxt, i, hinto='kuwento'):
     """the least quiet, in seconds, between line i - 1 (prev) and line i when one take reads both"""
     if hinto == 'drama':
         return drama_pause(prev, nxt, ((i * 53) % 7 - 3) / 100)
+    if hinto == 'natural':
+        p = .32
+        end = prev.rstrip().rstrip('"”’\'')
+        if end.endswith(('?', '!')):
+            p = max(p, .42)
+        if end.endswith(('…', '...')):
+            p = max(p, .48)
+        if TURN.match(nxt):
+            p = max(p, .44)
+        p += ((i * 53) % 7 - 3) / 100        # +-0.03 s
+        return round(min(p, .5), 3)
     if hinto == 'mabilis':
         p = .21
         end = prev.rstrip().rstrip('"”’\'')
@@ -331,8 +370,8 @@ def breath_start(samples, rate, at, floor, ms=10):
 
 
 def gap_padding(want, trail, lead, hinto='kuwento'):
-    """the silence to put between two takes. Under 'kuwento' that is pause_before() as it always was; under 'mabilis'
-    and 'drama' the quiet already kept at the take edges (trail after the last word before, lead before the first word
+    """the silence to put between two takes. Under 'kuwento' that is pause_before() as it always was; under 'natural',
+    'mabilis' and 'drama' the quiet already kept at the take edges (trail after the last word before, lead before the first word
     after, in seconds) counts toward it, so the audible gap is want, or the edges' own quiet when that is longer (a
     breath is never cut)."""
     return want if hinto == 'kuwento' else max(0.0, round(want - trail - lead, 3))
@@ -342,7 +381,7 @@ def breathe(samples, rate, spans, texts, first, hinto='kuwento'):
     """A take that reads several lines, with at least line_rest() of quiet between them: the model runs sentences
     together, a storyteller doesn't. Silence goes into the middle of each pause that is too short, with a 5 ms fade
     either side so nothing clicks; the spans move to match. A pause is never shortened, except under
-    hinto='mabilis', which also cuts a too-long pause down from its middle, never the breath that leads into the next
+    hinto='natural' or 'mabilis', which also cut a too-long pause down from its middle, never the breath that leads into the next
     word and never a pause inside a line. first is the take's first line number."""
     if len(spans) < 2:
         return samples, spans
@@ -360,8 +399,8 @@ def breathe(samples, rate, spans, texts, first, hinto='kuwento'):
                 out.extend(array.array('h', bytes(2 * add)))
                 out.extend(int(samples[j] * (j - mid) / fade) for j in range(mid, mid + fade))
                 done, shift = mid + fade, shift + add
-            elif hinto == 'mabilis' and have > want:
-                # the quick style also shortens: cut from the middle of the plain quiet, never the breath before the word
+            elif hinto in ('natural', 'mabilis') and have > want:
+                # these styles also shorten: cut from the middle of the plain quiet, never the breath before the word
                 lo = int(spans[k - 1][1] * rate) + fade
                 hi = breath_start(samples, rate, int(st * rate), lo) - fade
                 cut = min(int((have - want) * rate), hi - lo)
@@ -512,11 +551,14 @@ def read_takes(items, a, key):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('voice', nargs='?', help='the narrator: a Voicebox profile name or id, or a preset like kokoro:am_michael')
-    ap.add_argument('--speed', type=float, default=1.1, help='pitch-preserving speed-up, 0.25 to 4 (default 1.1)')
+    ap.add_argument('--speed', type=float, default=1.1,
+                    help='pitch-preserving speed, 0.25 to 4 (default 1.1; 1 is every Tagalog voice at its natural '
+                         'pace, about 6 syllables a second)')
     ap.add_argument('--hinto', choices=HINTO, default='kuwento',
-                    help='pauses between sentences: kuwento (default, 0.4-0.7 s, for scary stories), mabilis '
-                         '(0.18-0.32 s, quicker and tighter, for everyday stories) or drama (about 0.9 s, 1.3 s '
-                         'on a time jump, 1.6 s after a trailing "…", for a Drama)')
+                    help='pauses between sentences: natural (about 0.34 s, up to 0.52 s, as a person tells a story; '
+                         'every Tagalog story but a scary one or a Drama), kuwento (default, 0.4-0.7 s, for scary '
+                         'stories), mabilis (0.18-0.32 s, quicker and tighter) or drama (about 0.9 s, 1.3 s on a time '
+                         'jump, 1.6 s after a trailing "…", for a Drama)')
     ap.add_argument('--model', default='tts-1', help="Voicebox engine or model id; tts-1 means the profile's own engine")
     ap.add_argument('--instructions', help='delivery direction for engines that take it (Qwen)')
     ap.add_argument('--list', action='store_true', help='list the voices Voicebox accepts and exit')

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, fromRequest, spokenWords, renderPrompt, linkIn, lengthOf, LENGTHS } from '../lib/reel.mjs';
+import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, fromRequest, spokenWords, renderPrompt, linkIn, lengthOf, LENGTHS, READ_WPS } from '../lib/reel.mjs';
 
 const ID = 'abcdef12-3456-7890-abcd-ef1234567890';
 const lines = n => Array.from({ length: n }, (_, i) => `Sentence number ${i + 1}.`);
@@ -112,10 +112,10 @@ test('with no voice picked, a Tagalog reel uses the channel Tagalog voice and an
   }
 });
 
-test('a Tagalog script gets words for the lively narrator\'s quick pace (about 3.3 a second), an English one for the English voice\'s', () => {
+test('a Tagalog script gets words for the natural pace (about 2.35 a second, 2026-12-21), an English one for the English voice\'s', () => {
   const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '' };
-  assert.match(scriptPrompt({ ...base, language: 'tagalog' }, 'd.json'), /100 to 125 words in total/);
-  assert.match(scriptPrompt(base, 'd.json'), /100 to 125 words in total/);
+  assert.match(scriptPrompt({ ...base, language: 'tagalog' }, 'd.json'), /70 to 90 words in total/);
+  assert.match(scriptPrompt(base, 'd.json'), /70 to 90 words in total/);
   assert.match(scriptPrompt({ ...base, language: 'english' }, 'd.json'), /85 to 110 words in total/);
 });
 
@@ -236,47 +236,54 @@ test('a rewrite names the story the last script told', () => {
   assert.match(scriptPrompt(reel, 'd.json', null, []), /Story: Ang Nuno sa Punso \(the story the last script told; keep it unless the feedback asks for another\)/);
 });
 
-test('the render prompt paces a Tagalog narrator quick, and a scary story slow; English is left alone', () => {
+test('the render prompt reads Tagalog at the natural speed, a scary story with the slow pauses, and never squeezes a take; English is left alone', () => {
   const base = { id: ID, slug: 's', engine: 'stick-figure', notes: '', voice: '', script: ['Isa.'] };
   for (const r of [{ ...base, language: 'tagalog' }, base]) {
     const p = renderPrompt(r, 'reels/s');
-    assert.match(p, /Pace: read the narrator with `--hinto mabilis --speed 1\.15`/);
-    assert.match(p, /scary story told for dread \(horror, aswang, multo and the like, judged from the story\): it keeps `--hinto kuwento` at `--speed 1\.1`/);
-    assert.match(p, /the speed never goes past 1\.2, including after any atempo/);
+    assert.match(p, /Pace: read it with `--hinto natural --speed 1` \(every voice at the speed of a real person talking/);
+    assert.match(p, /scary story told for dread \(horror, aswang, multo and the like, judged from the story\): it takes `--hinto kuwento --speed 1`/);
+    assert.match(p, /never speed the take up or slow it down after it is read \(no atempo, no re-timing, no pauses cut to fit a time\)/);
+    assert.doesNotMatch(p, /mabilis|--speed 1\.1|past 1\.2/);
   }
   assert.doesNotMatch(renderPrompt({ ...base, language: 'english' }, 'reels/s'), /--hinto|\nPace:/);
   assert.match(renderPrompt({ ...base, language: 'tagalog', length: '90s' }, 'reels/s'),
-    /if the script's words at that slow pace would run past 100 s \(more than about 290 words\), voice it at the quick pace even if it is scary/);
-  assert.match(renderPrompt({ ...base, language: 'tagalog', voice: 'Me' }, 'reels/s'), /--hinto mabilis/, 'a typed voice is paced too');
+    /if the script's words at those pauses would run past 100 s \(more than about 230 words\), use `--hinto natural --speed 1` instead/);
+  assert.match(renderPrompt({ ...base, language: 'tagalog', voice: 'Me' }, 'reels/s'), /--hinto natural/, 'a typed voice is paced too');
 });
 
 test('a Tagalog script prompt gives a scary story its own, smaller word count, an English one gets none', () => {
   const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '' };
-  assert.match(scriptPrompt({ ...base, language: 'tagalog' }, 'd.json'),
-    /scary one told for dread \(horror, aswang, multo and the like\), it is read with the slow pauses \(about 2\.9 words a second\): write 90 to 110 words instead of 100 to 125\./);
-  for (const [length, quick, scary] of [['60s', '180 to 215', '160 to 190'], ['90s', '280 to 310', '250 to 275'], ['long', '400 to 560', '380 to 490'],
-    ['150s', '450 to 510', '390 to 450']]) {
+  assert.match(scriptPrompt({ ...base, language: 'tagalog', length: '90s' }, 'd.json'),
+    /scary one told for dread \(horror, aswang, multo and the like\), it is read with the slow pauses \(about 2\.3 words a second\): write 200 to 210 words instead of 200 to 220\./);
+  assert.doesNotMatch(scriptPrompt({ ...base, language: 'tagalog' }, 'd.json'), /slow pauses|words instead of/,
+    'a short scary story has the same words as an everyday one, so nothing is said');
+  for (const [length, natural, scary] of [['90s', '200 to 220', '200 to 210'], ['long', '280 to 400', '270 to 390'], ['150s', '320 to 360', '310 to 360']]) {
     const p = scriptPrompt({ ...base, language: 'tagalog', length }, 'd.json');
-    assert.ok(p.includes(`write ${scary} words instead of ${quick}.`), length);
-    assert.ok(Number(scary.split(' to ')[1]) <= 0.95 * lengthOf({ length }).seconds[1] * 2.9, `${length}: the scary top fits the window`);
-    assert.ok(Number(quick.split(' to ')[1]) <= 0.95 * lengthOf({ length }).seconds[1] * 3.3, `${length}: the quick top keeps a margin`);
+    assert.ok(p.includes(`write ${scary} words instead of ${natural}.`), length);
+    assert.ok(Number(scary.split(' to ')[1]) <= 0.95 * lengthOf({ length }).seconds[1] * READ_WPS.scary, `${length}: the scary top fits the window`);
+    assert.ok(Number(natural.split(' to ')[1]) <= 0.95 * lengthOf({ length }).seconds[1] * READ_WPS.natural, `${length}: the everyday top keeps a margin`);
+  }
+  for (const length of ['short', '60s', '90s', 'long', '30s', '150s', '600s']) {
+    const [lo] = lengthOf({ length }).seconds, words = lengthOf({ length }).words;
+    assert.ok(Number(words.scary.split(' to ')[0]) <= Number(words.tagalog.split(' to ')[0]), `${length}: a scary story never asks for more words`);
+    assert.ok((Number(words.tagalog.split(' to ')[0]) + 5) / READ_WPS.natural >= lo, `${length}: the low reads the window's low at the natural pace (to the nearest ten)`);
   }
   assert.doesNotMatch(scriptPrompt({ ...base, language: 'english' }, 'd.json'), /slow pauses|words instead of \d/);
 });
 
-test('typed minutes ask for Tagalog words at the quick pace (3.3 a second)', () => {
+test('typed minutes ask for Tagalog words at the natural pace (2.35 a second)', () => {
   const p = scriptPrompt({ id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '', length: '60s', language: 'tagalog' }, 'd.json');
-  assert.match(p, /180 to 215 words/);
+  assert.match(p, /130 to 150 words/);
   const typed = scriptPrompt({ id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '', length: '150s', language: 'tagalog' }, 'd.json');
   assert.match(typed, /about 135 to 165 seconds/);
-  assert.match(typed, /450 to 510 words/);   // 135 x 3.3 = 446; 95% of 165 s x 3.3 = 517
+  assert.match(typed, /320 to 360 words/);   // 135 x 2.35 = 317; 95% of 165 s x 2.35 = 368
 });
 
 test('a reel from before the length choice, or a short one, keeps the 30 to 45 second script', () => {
   const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '' };
   for (const r of [base, { ...base, length: 'short' }]) {
     const p = scriptPrompt(r, 'd.json');
-    assert.match(p, /6 to 20 sentences and 100 to 125 words in total \(about 30 to 45 seconds read aloud\)/);
+    assert.match(p, /6 to 20 sentences and 70 to 90 words in total \(about 30 to 45 seconds read aloud\)/);
     assert.doesNotMatch(p, /longer than most shorts/);
   }
   assert.doesNotMatch(renderPrompt({ ...base, voice: '', script: ['Isa.'] }, 'reels/s'), /\nLength:/, 'the skill already says 30 to 40 s');
@@ -284,8 +291,8 @@ test('a reel from before the length choice, or a short one, keeps the 30 to 45 s
 
 test('a longer reel gets more words and lines for its language, and re-hooks to hold viewers', () => {
   const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '' };
-  const cases = [['60s', 'tagalog', '8 to 30', '180 to 215', '50 to 70'], ['90s', 'english', '12 to 45', '225 to 265', '80 to 100'],
-    ['long', 'tagalog', '16 to 70', '400 to 560', '120 to 180']];
+  const cases = [['60s', 'tagalog', '8 to 30', '130 to 150', '50 to 70'], ['90s', 'english', '12 to 45', '225 to 265', '80 to 100'],
+    ['long', 'tagalog', '16 to 70', '280 to 400', '120 to 180']];
   for (const [length, language, lines, words, seconds] of cases) {
     const p = scriptPrompt({ ...base, length, language }, 'd.json');
     assert.ok(p.includes(`${lines} sentences and ${words} words in total (about ${seconds} seconds read aloud)`), length);
@@ -297,9 +304,9 @@ test('a longer reel gets more words and lines for its language, and re-hooks to 
 test("a longer reel's video replaces the skill's 30 to 40 s limits with the owner's length", () => {
   const p = renderPrompt({ id: ID, slug: 's', engine: 'stick-figure', voice: '', script: ['Isa.'], length: '90s' }, 'reels/s');
   assert.match(p, /Length: about 80 to 100 seconds, as the owner picked on the website. It replaces the skill's 30 to 40 s/);
-  assert.match(p, /the take may run up to 100 s/);
-  assert.match(p, /the finished video is 80 to 105 s/);
-  assert.match(p, /never push the speed past 1\.2/);
+  assert.match(p, /if the take still runs a little past 100 s, the video runs a little longer \(never speed the voice up or cut its pauses to fit\)/);
+  assert.match(p, /The finished video is about 80 to 105 s/);
+  assert.doesNotMatch(p, /cut words only if it runs over|past 1\.2/);
 });
 
 test("every reel's caption opens with a hook of its own, not only the story's title", () => {
@@ -456,9 +463,9 @@ test('a Drama has real music made before the voice (musika.py), laid up front (m
 
 test('minutes the owner typed get their own seconds, lines, words and time (the same numbers as web/lib/reel.ts)', () => {
   assert.deepEqual(lengthOf({ length: '150s' }),
-    { seconds: [135, 165], lines: [16, 66], words: { tagalog: '450 to 510', scary: '390 to 450', drama: '285 to 325', english: '360 to 450' }, scale: 4 });
+    { seconds: [135, 165], lines: [16, 66], words: { tagalog: '320 to 360', scary: '310 to 360', drama: '270 to 310', english: '360 to 450' }, scale: 4 });
   assert.deepEqual(lengthOf({ length: '30s' }),
-    { seconds: [27, 33], lines: [6, 14], words: { tagalog: '90 to 100', scary: '80 to 90', drama: '55 to 65', english: '70 to 90' }, scale: 1 });
+    { seconds: [27, 33], lines: [6, 14], words: { tagalog: '60 to 70', scary: '60 to 70', drama: '55 to 60', english: '70 to 90' }, scale: 1 });
   assert.deepEqual(lengthOf({ length: '300s' }).lines, [33, 132]);
   assert.equal(lengthOf({ length: '300s' }).scale, 8);
   assert.equal(lengthOf({ length: '60s' }), LENGTHS['60s'], '1 minute is the list\'s ~1 minuto');
@@ -468,27 +475,27 @@ test('minutes the owner typed get their own seconds, lines, words and time (the 
 test('a typed length has no longest: past 5 minutes it gets seconds, lines, words and time in proportion (as web/lib/reel.ts)', () => {
   assert.deepEqual(lengthOf({ length: '330s' }).seconds, [297, 363], 'past the old 5-minute limit');
   assert.deepEqual(lengthOf({ length: '600s' }),
-    { seconds: [540, 660], lines: [67, 264], words: { tagalog: '1780 to 2060', scary: '1570 to 1810', drama: '1135 to 1315', english: '1460 to 1780' }, scale: 16 });
+    { seconds: [540, 660], lines: [67, 264], words: { tagalog: '1270 to 1470', scary: '1240 to 1440', drama: '1080 to 1250', english: '1460 to 1780' }, scale: 16 });
   assert.deepEqual(lengthOf({ length: '3600s' }).lines, [405, 1584]);
   assert.equal(lengthOf({ length: '3600s' }).scale, 96);
   assert.deepEqual(lengthOf({ length: '999990s' }).seconds, [899991, 1099989], 'the most the database can hold, about 277 hours');
   assert.equal(validateDraft({ hooks: ['h1', 'h2', 'h3'], script: lines(250) }, { length: '600s' }).script.length, 250);
   assert.throws(() => validateDraft({ hooks: ['h1', 'h2', 'h3'], script: lines(250) }, { length: '300s' }), /need 33 to 132 script lines, got 250/);
   const base = { id: ID, slug: 's', topic: 'T', engine: 'bayan', notes: '', language: 'tagalog' };
-  assert.ok(scriptPrompt({ ...base, length: '600s' }, 'd.json').includes('67 to 264 sentences and 1780 to 2060 words in total (about 540 to 660 seconds read aloud)'));
+  assert.ok(scriptPrompt({ ...base, length: '600s' }, 'd.json').includes('67 to 264 sentences and 1270 to 1470 words in total (about 540 to 660 seconds read aloud)'));
   assert.match(renderPrompt({ ...base, voice: '', script: ['Isa.'], length: '600s' }, 'reels/s'), /Length: about 540 to 660 seconds/);
 });
 
 test('a typed length reaches the script, the draft check and the render', () => {
   const base = { id: ID, slug: 's', topic: 'T', engine: 'bayan', notes: '', language: 'tagalog' };
   const p = scriptPrompt({ ...base, length: '150s' }, 'd.json');
-  assert.ok(p.includes('16 to 66 sentences and 450 to 510 words in total (about 135 to 165 seconds read aloud)'), p);
+  assert.ok(p.includes('16 to 66 sentences and 320 to 360 words in total (about 135 to 165 seconds read aloud)'), p);
   assert.match(p, /re-hook about every 15 seconds/);
   assert.doesNotMatch(scriptPrompt({ ...base, length: '30s' }, 'd.json'), /longer than most shorts/, 'half a minute is a short');
   assert.equal(validateDraft({ hooks: ['h1', 'h2', 'h3'], script: lines(100) }, { length: '300s' }).script.length, 100);
   const r = renderPrompt({ ...base, voice: '', script: ['Isa.'], length: '300s' }, 'reels/s');
   assert.match(r, /Length: about 270 to 330 seconds, as the owner picked on the website/);
-  assert.match(r, /the finished video is 270 to 335 s/);
+  assert.match(r, /The finished video is about 270 to 335 s/);
 });
 
 test("the owner's notes reach the script whole, however long", () => {
@@ -644,13 +651,13 @@ test("the video of an owner's script keeps every word, however long it runs: the
     assert.match(p, /The owner wrote this script themselves on the website: it is final/);
     assert.match(p, /Own script: the owner wrote these lines themselves.*never cut, add, reorder or reword a line/s);
     assert.match(p, /its step that cuts words when the take runs long does not apply/);
-    assert.match(p, /never past 1\.2/);
+    assert.match(p, /at the voices' natural speed \(never sped up\)/);
     assert.match(p, /script\.json must be exactly these lines, in this order, word for word/);
-    assert.doesNotMatch(p, /cut words only if it runs over|the take may run up to/, length);
+    assert.doesNotMatch(p, /the script was written for this length/, length);
     assert.doesNotMatch(p, /approved the script/);
   }
   const claude = renderPrompt({ id: ID, slug: 's', engine: 'bayan', voice: '', notes: '', script: ['Isa.'], length: '90s' }, 'reels/s');
-  assert.match(claude, /cut words only if it runs over/, "Claude's own scripts are unchanged");
+  assert.match(claude, /the script was written for this length at the voices' natural speed, so read it as it is/, "Claude's own scripts get the length line");
   assert.doesNotMatch(claude, /Own script/);
 });
 
@@ -665,7 +672,7 @@ const URI_BASE = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes:
 const URI_LINE = { 'araw-araw': /Uri: Araw-araw/, drama: /Uri: Drama/, misteryo: /Uri: Misteryo/, nakakatakot: /Uri: Nakakatakot/, paliwanag: /Uri: Paliwanag/ };
 
 test('a reel without a Uri gets the same prompts as before (no Uri line, the judged-scary lines stay)', () => {
-  const r = { ...URI_BASE, language: 'tagalog' };
+  const r = { ...URI_BASE, language: 'tagalog', length: '90s' };
   for (const uri of [undefined, null]) {
     const sp = scriptPrompt({ ...r, uri }, 'd.json'), rp = renderPrompt({ ...r, uri }, 'reels/s');
     assert.equal(sp, scriptPrompt(r, 'd.json'));
@@ -698,14 +705,15 @@ test('each Uri puts its own line, and the spoken-Tagalog rules, in a Tagalog scr
   assert.match(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'paliwanag' }, 'd.json'), /real facts only, never invented/);
 });
 
-test('Nakakatakot writes the scary word counts outright; any other Uri the quick ones', () => {
-  const scary = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'nakakatakot' }, 'd.json');
-  assert.match(scary, /with 6 to 20 sentences and 90 to 110 words in total/);
-  assert.match(scary, /slow pauses \(about 2\.9 words a second\)/);
+test('Nakakatakot writes the scary word counts outright; any other Uri the everyday ones', () => {
+  const scary = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'nakakatakot', length: '90s' }, 'd.json');
+  assert.match(scary, /with 12 to 45 sentences and 200 to 210 words in total/);
+  assert.match(scary, /slow pauses \(about 2\.3 words a second\), so write 200 to 210 words, not the everyday count/);
+  assert.match(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'nakakatakot' }, 'd.json'), /and 70 to 90 words in total/, 'short: the same words');
   for (const uri of ['araw-araw', 'misteryo', 'paliwanag']) {
-    const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri }, 'd.json');
-    assert.match(p, /and 100 to 125 words in total/, uri);
-    assert.doesNotMatch(p, /slow pauses|90 to 110/, uri);
+    const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri, length: '90s' }, 'd.json');
+    assert.match(p, /and 200 to 220 words in total/, uri);
+    assert.doesNotMatch(p, /slow pauses|200 to 210/, uri);
   }
 });
 
@@ -715,15 +723,15 @@ test('a Drama is told by "ako" in the shape of the story reel the owner chose, w
     /a time jump that starts its own line/, /never revenge or shouting/, /the line before the ending ends with "…"/, /No lesson said aloud/]) {
     assert.match(p, part);
   }
-  assert.match(p, /drama pauses \(about 2\.1 words a second\), so write 65 to 80 words/);
-  assert.match(p, /with 6 to 17 sentences and 65 to 80 words in total/);
+  assert.match(p, /drama pauses \(about 2 words a second\), so write 60 to 75 words/);
+  assert.match(p, /with 6 to 17 sentences and 60 to 75 words in total/);
   assert.match(p, /\[babae\] a woman/, 'the other people speak in their own voices');
-  for (const [length, words] of [['60s', '115 to 135'], ['90s', '180 to 195'], ['long', '260 to 355']]) {
+  for (const [length, words] of [['60s', '110 to 130'], ['90s', '170 to 185'], ['long', '250 to 340']]) {
     assert.ok(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'drama', length }, 'd.json').includes(`and ${words} words in total`), length);
   }
   for (const length of ['short', '60s', '90s', 'long', '150s', '600s']) {
     const [lo, hi] = lengthOf({ length }).seconds, [a, b] = lengthOf({ length }).words.drama.split(' to ').map(Number);
-    assert.ok(a / 2.1 >= lo && b <= 0.95 * hi * 2.1, `${length}: ${a} to ${b} words fit ${lo} to ${hi} s`);
+    assert.ok(a / READ_WPS.drama >= lo && b <= 0.95 * hi * READ_WPS.drama, `${length}: ${a} to ${b} words fit ${lo} to ${hi} s`);
   }
   assert.match(scriptPrompt({ ...URI_BASE, language: 'english', uri: 'drama' }, 'd.json'), /and 85 to 110 words in total/, 'English keeps its own');
 });
@@ -744,8 +752,8 @@ test('a Drama is told like a letter by "ako", speaking to the listener as Kabaya
 });
 
 test('a Tagalog Drama asks for as many sentences as its rests allow, and no other prompt changes its range', () => {
-  // 2.75 words a second while speaking plus 0.95 s after each sentence must fit the window's top (2026-12-19).
-  const fits = (words, n, hi) => words / 2.75 + (n - 1) * 0.95 <= hi;
+  // 2.55 words a second while speaking plus 0.95 s after each sentence must fit the window's top (measured 2026-12-21).
+  const fits = (words, n, hi) => words / 2.55 + (n - 1) * 0.95 <= hi;
   for (const length of ['short', '60s', '90s', 'long', '150s', '600s']) {
     const len = lengthOf({ length }), hi = len.seconds[1], top = Number(len.words.drama.split(' to ')[1]);
     const m = /with (\d+) to (\d+) sentences/.exec(scriptPrompt({ ...URI_BASE, language: 'tagalog', uri: 'drama', length }, 'd.json'));
@@ -810,25 +818,25 @@ test('a Drama told in episodes keeps its shape across them, and no episode ends 
   assert.match(p, /Pero Kabayan/);
 });
 
-test('the render prompt: a Drama is read with the drama pauses at speed 0.95, with a quicker retake if it runs long', () => {
+test('the render prompt: a Drama is read with the drama pauses at speed 0.95, and never read again quicker', () => {
   const p = renderPrompt({ ...URI_BASE, language: 'tagalog', uri: 'drama' }, 'reels/s');
-  assert.match(p, /Pace: read the narrator with `--hinto drama --speed 0\.95`/);
-  assert.match(p, /If the take runs past 45 s, read it again at `--speed 1\.05`, still with `--hinto drama`/);
+  assert.match(p, /Pace: read it with `--hinto drama --speed 0\.95`/);
+  assert.doesNotMatch(p, /1\.05/);
   assert.match(p, /about 0\.9 s between sentences, about 1\.3 s before a time jump, about 1\.6 s after the line that ends with "…"/);
-  assert.match(p, /never goes past 1\.2/);
+  assert.match(p, /never speed the take up or slow it down after it is read/);
   assert.doesNotMatch(p, /mabilis|scary|dread/);
   assert.match(p, /Voice: voxcpm:kuwentista/, 'the channel narrator reads it');
   assert.doesNotMatch(renderPrompt({ ...URI_BASE, language: 'english', uri: 'drama' }, 'reels/s'), /--hinto|\nPace:/);
 });
 
-test('the render prompt: Nakakatakot is read slow (with the quick fallback), every other Uri quick with no scary judging', () => {
+test('the render prompt: Nakakatakot is read with the slow pauses (with the natural fallback), every other Uri the natural way with no scary judging', () => {
   const slow = renderPrompt({ ...URI_BASE, language: 'tagalog', uri: 'nakakatakot' }, 'reels/s');
-  assert.match(slow, /`--hinto kuwento --speed 1\.1`/);
-  assert.match(slow, /would run past 45 s \(more than about 130 words\), use `--hinto mabilis --speed 1\.15` instead/);
-  assert.match(slow, /never goes past 1\.2/);
+  assert.match(slow, /`--hinto kuwento --speed 1`/);
+  assert.match(slow, /would run past 45 s \(more than about 103 words\), use `--hinto natural --speed 1` instead/);
+  assert.match(slow, /never speed the take up or slow it down after it is read/);
   for (const uri of ['araw-araw', 'misteryo', 'paliwanag']) {
     const p = renderPrompt({ ...URI_BASE, language: 'tagalog', uri }, 'reels/s');
-    assert.match(p, /`--hinto mabilis --speed 1\.15`/, uri);
+    assert.match(p, /`--hinto natural --speed 1`/, uri);
     assert.doesNotMatch(p, /kuwento|scary|dread/, uri);
   }
 });

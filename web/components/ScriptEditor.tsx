@@ -16,7 +16,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
   const [pending, start] = useTransition();
   const seconds = estimateSeconds(lines, language, uri);
   const { seconds: [lo, hi], lines: [minLines, maxLines] } = lengthOf(length);
-  const off = estimateSlowSeconds(lines, language, uri) < lo - 2 || seconds > hi;   // right for the quick pace or the slow one
+  const off = estimateSlowSeconds(lines, language, uri) < lo - 2 || seconds > hi;   // right for the everyday pace or the slow one
 
   const pickHook = (i: number) => {
     setHook(i);
