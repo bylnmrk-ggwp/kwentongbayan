@@ -6,7 +6,7 @@ import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { LINK_EXPIRED, authErrorLine, cameFromEmailLink, passwordProblem } from '@/lib/auth';
 import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseRatio, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
-import { parseOwnScript, scriptTopic } from '@/lib/script';
+import { SCRIPT_MAX, parseOwnScript, scriptTopic } from '@/lib/script';
 import { parseKanta } from '@/lib/kanta';
 import { parseIcon, parseKulay } from '@/lib/folderStyle';
 import { parseThumbLook } from '@/lib/thumbnail';
@@ -246,7 +246,9 @@ export async function approveReel(id: string, script: string[], hookIndex: numbe
 export async function requestChanges(id: string, feedback: string): Promise<FormState> {
   const note = String(feedback ?? '').trim();
   if (!note) return { error: 'Say what to change first.' };
-  if (note.length > 2000) return { error: tooLong('The feedback', 2000) };
+  // No word limit of its own (it was 2,000 characters until 2026-12-21; the owner asked for none): only the Script box's
+  // bound, about 25 pages, so a request always fits what one form can send.
+  if (note.length > SCRIPT_MAX) return { error: tooLong('The feedback', SCRIPT_MAX) };
   const supabase = await createClient();
   const { data, error } = await supabase.from('reels').update({ status: 'revise', feedback: note, error: null })
     .eq('id', id).eq('status', 'script_ready').select('id');

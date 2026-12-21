@@ -1,6 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { approveReel, requestChanges } from '@/app/actions';
+import { SCRIPT_MAX } from '@/lib/script';
 import { ENGINES, estimateSeconds, estimateSlowSeconds, lengthOf, parseStyle, wordCount, type Engine, type Language, type Length, type Uri } from '@/lib/reel';
 
 // The script waiting for approval: pick the hook, edit any line, keep or change the style, then approve it or send it
@@ -73,7 +74,8 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
 
       <div className="card space-y-3">
         <h2 className="text-lg font-bold text-gold">Or ask for a new version</h2>
-        <textarea value={feedback} onChange={e => setFeedback(e.target.value)} rows={2} maxLength={2000} className="field"
+        <textarea value={feedback} onChange={e => setFeedback(e.target.value)} rows={2} maxLength={SCRIPT_MAX}
+          className="field field-sizing-content max-h-[60vh]"
           placeholder="Mas nakakatakot, mas maikli, dagdagan ng Tagalog…" aria-label="What to change" />
         <button type="button" disabled={pending || !feedback.trim()} onClick={() => run(() => requestChanges(id, feedback))} className="btn-ghost w-full sm:w-auto">
           Rewrite the script
