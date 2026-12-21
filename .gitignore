@@ -24,6 +24,8 @@ voice/.venv/
 voice/voice.log
 # every try of design_voice.py, kept to listen to
 voice/designs/
+# design_voice.py's test voices, there only while it clones a design
+voice/voices/_try-*
 
 # viral-shorts study material (frames are private study only; some SFX are CC BY): never commit
 /references/
