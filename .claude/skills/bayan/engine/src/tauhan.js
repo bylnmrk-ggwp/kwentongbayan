@@ -15,6 +15,7 @@
 //
 // The drawing is in body units: 1 = the person's height, origin at the feet, y up is negative (as on a canvas).
 import * as THREE from 'three';
+import { kardMat } from './liwanag.js';
 import { OVERLAY } from './ink.js';
 import { limbPts, walkLimb, PSI, ISTILO, piliView, WALK_KALIM, upoHarap, higaAnyo, higaTanaw, higaBinti, HIGA_TAAS, paaHarap, upoTayo,
   HIGA_LALIM, HIGA_IKLI, kamaHalo, kamaAnino, harapPaaLalim, ULO_HR, upoSahig, SAHIG_UPO } from './lakad.js';
@@ -224,8 +225,8 @@ export function tao(look = {}) {
 
   const ph = L.taas * CH / PXH, pw = ph * CW / CH;      // card size in metres
   const geo = new THREE.PlaneGeometry(pw, ph); geo.translate(0, ph / 2 - (CH - FOOT) / CH * ph, 0);
-  const mat = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xe8e8e8, emissiveIntensity: .36, color: 0xeeeeee, alphaTest: .5, side: THREE.DoubleSide });
-  const card = new THREE.Mesh(geo, mat); card.castShadow = false; card.userData.own = true;
+  const mat = kardMat(tex);
+  const card = new THREE.Mesh(geo, mat); card.castShadow = false; card.receiveShadow = true; card.userData.own = true;
   card.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .5 });
   // polygonOffset: on a banig (its top .012 over the floor, gamit.js) the shadow lies in the mat's own plane, and would
   // flicker in and out of it (z-fighting); pulled a depth step toward the camera it stays on top. It writes no depth,

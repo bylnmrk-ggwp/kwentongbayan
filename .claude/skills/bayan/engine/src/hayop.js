@@ -10,6 +10,7 @@
 // Groups of many small ones are sprites instead: kawan() (birds or bats across the sky), paaralan() (a school of fish).
 // The drawing is in metres, origin on the ground under the animal's middle, y up negative (as on a canvas), facing +x.
 import * as THREE from 'three';
+import { kardMat } from './liwanag.js';
 
 const INK = '#2a2130';
 const TAU = Math.PI * 2, PI = Math.PI;
@@ -162,8 +163,8 @@ function buo(spec, o) {
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const pw = 2 * HW * laki, ph = (BOT - TOP) * laki;
   const geo = new THREE.PlaneGeometry(pw, ph); geo.translate(0, ph / 2 - BOT * laki, 0);
-  const m = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xe8e8e8, emissiveIntensity: .36, color: 0xeeeeee, alphaTest: .5, side: THREE.DoubleSide });
-  const card = new THREE.Mesh(geo, m); card.castShadow = false; card.userData.own = true;
+  const m = kardMat(tex);
+  const card = new THREE.Mesh(geo, m); card.castShadow = false; card.receiveShadow = true; card.userData.own = true;
   card.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .5 });
   const [bl, bw, bo] = spec.blob || [.6, .3, .38];
   const blob = new THREE.Mesh(new THREE.CircleGeometry(.5, 28), new THREE.MeshBasicMaterial({ color: 0x0a0812, transparent: true, opacity: bo ?? .38, depthWrite: false }));
