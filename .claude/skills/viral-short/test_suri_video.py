@@ -93,7 +93,7 @@ class Robust(unittest.TestCase):
                     '{"codec_type":"video","width":1080,"height":1920,"r_frame_rate":"30/1","duration":"10.00"},'
                     '{"codec_type":"audio","duration":"10.10"}]}')
             return mock.Mock(returncode=0, stderr='', stdout='')
-        with mock.patch.object(sv, 'run', fake), mock.patch.object(sv, 'make_sheet', lambda m, ts, d, o, f: ts) as _:
+        with mock.patch.object(sv, 'run', fake), mock.patch.object(sv, 'make_sheet', lambda m, ts, d, o, f, fr: ts) as _:
             import tempfile, io, contextlib
             with contextlib.redirect_stdout(io.StringIO()), tempfile.TemporaryDirectory() as d:
                 self.assertEqual(sv.main(['x.mp4', '--out', d]), 0)
@@ -185,6 +185,23 @@ class Parsers(unittest.TestCase):
 
     def test_silence_open_at_the_end(self):
         self.assertEqual(sv.parse_silencedetect(SILENCE, 40.0), [(0.0, 0.82), (39.2, 40.0)])
+
+
+class Wide(unittest.TestCase):
+    def test_a_youtube_reel_is_1920x1080_and_only_when_asked(self):
+        wide = info(width=1920, height=1080, crop=(1920, 1080, 0, 0))
+        self.assertEqual(sv.suriin(wide, '16:9'), [])
+        self.assertEqual([c['level'] for c in find(sv.suriin(wide), 'size')], ['MALI'])
+        self.assertEqual([c['level'] for c in find(sv.suriin(info(), '16:9'), 'size')], ['MALI'])
+
+    def test_black_bars_at_the_sides_are_mali(self):
+        c = find(sv.suriin(info(width=1920, height=1080, crop=(608, 1080, 656, 0)), '16:9'), 'bars')
+        self.assertEqual([x['level'] for x in c], ['MALI'])
+        self.assertIn('608 of 1920', c[0]['text'])
+
+    def test_cropdetect_reads_the_last_line(self):
+        self.assertEqual(sv.parse_cropdetect('x crop=600:1080:660:0\nx crop=1920:1080:0:0\n'), (1920, 1080, 0, 0))
+        self.assertIsNone(sv.parse_cropdetect('nothing'))
 
 
 class Rules(unittest.TestCase):

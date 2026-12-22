@@ -1,4 +1,4 @@
-// Camera moves and framing for bayan reels (9:16, 720x1280). Every move is a pure function of the shot's local time t
+// Camera moves and framing for bayan reels (9:16, 720x1280, or 16:9, 1280x720: frame.js). Every move is a pure function of the shot's local time t
 // (a render can start mid-shot) and returns a kuha, a camera setting:
 //   { pos, look, fov, roll, up?, fp? (the subject, for focus), focus?, ap? (aperture: depth of field on), maxblur?, ui? }
 // apply(camera, kuha) puts it on the camera and returns what update() hands back: return { ...apply(c, K), bloom: .6 }.
@@ -9,9 +9,12 @@
 import * as THREE from 'three';
 import { mat, std, mesh, rng } from './bayan.js';
 import { uloNg } from './lakad.js';
+import { W, H, Q, PAHIGA } from './frame.js';
 
-export const W = 720, H = 1280, ASPECT = W / H;
-export const CAP_TOP = 860;            // captions grow up to about y 875: faces stay above this (px from the top)
+export { W, H };
+export const ASPECT = W / H;
+// captions grow up to about y 875 (16:9: one line, from y 610): faces stay above this (px from the top)
+export const CAP_TOP = PAHIGA ? 595 : 860;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -230,7 +233,7 @@ export function closeUp(t, who, o = {}) {
 // over the shoulder: from behind a's head (a is big and soft at the frame's side: draw a with view 'likod') onto b's
 // face. o.side 1 = a on the left of the frame, -1 on the right; o.size b's framing ('mcu'); o.back how far behind a's
 // head (1.8 m: closer, a's head fills the 9:16 frame); o.ax where a's head centre lands across the frame (.78 of the
-// width from the centre: its inner part shows, about a fifth of the frame) or o.wide the side offset in metres; o.lift
+// width from the centre: its inner part shows, about a fifth of the frame; .38 in 16:9, where the head has room) or o.wide the side offset in metres; o.lift
 // above a's head (0); o.by a push over o.D (.2 m). The fov follows (about 30: a long lens, like a real OTS). It sets
 // a.maxTilt to .1 at most: a card leans back toward a camera above its middle, which swings a's head into the lens.
 export function overShoulder(t, a, b, o = {}) {
@@ -239,7 +242,7 @@ export function overShoulder(t, a, b, o = {}) {
   const Fb = point(b), Fa = point(a), Hm = sizeH(b, o.size ?? 'mcu'), B = o.back ?? 1.8;
   const dir = Fa.clone().sub(Fb).setY(0), Dab = dir.length(); dir.normalize();   // from b toward a, flat
   const r = V(dir.z, 0, -dir.x);                                // camera right while looking at b (pointing -dir)
-  const wide = o.wide ?? (o.ax ?? .78) * 2 * B * (Hm / (2 * (B + Dab))) * ASPECT * (B + Dab) / Math.max(.3, Dab);
+  const wide = o.wide ?? (o.ax ?? (PAHIGA ? .38 : .78)) * 2 * B * (Hm / (2 * (B + Dab))) * ASPECT * (B + Dab) / Math.max(.3, Dab);
   const k = glide((t - t0) / D, o.v0 ?? (t0 <= 0 ? .5 : 0), .3);
   const pos = Fa.clone().addScaledVector(dir, B - (o.by ?? .2) * k).addScaledVector(r, s * wide).add(V(0, o.lift ?? 0, 0));
   const dist = pos.distanceTo(Fb);
@@ -456,22 +459,23 @@ export function blurOf(at, t, shutter = .8) {
   const a = at(t - 1 / 60), b = at(t + 1 / 60);
   setCam(_c0, a); setCam(_c1, b);
   const d = b.look.distanceTo(b.pos), q = V(0, 0, -d).applyMatrix4(_c1.matrixWorld).project(_c0);
-  return smearUI(q.x * 360 * shutter, -q.y * 640 * shutter);
+  return smearUI(q.x * W / 2 * shutter, -q.y * H / 2 * shutter);
 }
 // a box blur along (dx, dy) px of the rendered frame, drawn over it: repeated 50/50 blends of two shifted copies
 // (2, 4, 8 … taps), which keeps 8-bit canvases from rounding the later copies away
 let _pp = null;
 export function smearUI(dx, dy) {
   const L = Math.hypot(dx, dy); if (!(L > 3)) return null;
+  dx *= Q; dy *= Q;                              // on the drawn pixels
   const n = Math.min(6, Math.max(2, Math.ceil(Math.log2(L / 3))));
   return g => {
     const src = document.getElementById('stage')?.querySelector('canvas:not(#ui)'); if (!src) return;
-    _pp ??= [0, 1].map(() => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d'); });
+    _pp ??= [0, 1].map(() => { const c = document.createElement('canvas'); c.width = W * Q; c.height = H * Q; return c.getContext('2d'); });
     let [a, b] = _pp;
-    a.globalAlpha = 1; a.clearRect(0, 0, W, H); a.drawImage(src, 0, 0);
+    a.globalAlpha = 1; a.clearRect(0, 0, W * Q, H * Q); a.drawImage(src, 0, 0);
     for (let i = 0; i < n; i++) {
       const s = 2 ** i / 2 ** n;
-      b.clearRect(0, 0, W, H); b.globalAlpha = 1; b.drawImage(a.canvas, -s * dx / 2, -s * dy / 2);
+      b.clearRect(0, 0, W * Q, H * Q); b.globalAlpha = 1; b.drawImage(a.canvas, -s * dx / 2, -s * dy / 2);
       b.globalAlpha = .5; b.drawImage(a.canvas, s * dx / 2, s * dy / 2);
       [a, b] = [b, a];
     }
@@ -523,7 +527,7 @@ export function whipIn(K, t, o = {}) {
   return ui ? { ...at(t), ui } : at(t);
 }
 // a white (or any rgb 'r,g,b') flash across a cut: flashOut at the end of shot A, flashIn at the start of shot B
-const fillUI = (rgb, a) => a > .002 ? g => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(${rgb},${Math.min(1, a)})`; g.fillRect(0, 0, W, H); g.restore(); } : null;
+const fillUI = (rgb, a) => a > .002 ? g => { g.save(); g.setTransform(Q, 0, 0, Q, 0, 0); g.fillStyle = `rgba(${rgb},${Math.min(1, a)})`; g.fillRect(0, 0, W, H); g.restore(); } : null;
 export const flashIn = (t, o = {}) => fillUI(o.kulay ?? '255,255,255', (o.max ?? 1) * (1 - clamp(t / (o.dur ?? .28))) ** 2);
 export const flashOut = (t, D, o = {}) => fillUI(o.kulay ?? '255,255,255', (o.max ?? 1) * clamp(1 - (D - t) / (o.dur ?? .1)) ** 2);
 // draw several ui layers (null ones are skipped): ui: both(K.ui, flashIn(t), myScreen)
@@ -532,20 +536,20 @@ export const both = (...fs) => { const l = fs.filter(Boolean); return l.length ?
 // ---------- split screen ----------
 // two places side by side (they must be in the same scene: build the second one far off, e.g. x + 300). Call after
 // apply(c, K) and apply(cam2, K2); return { ...split(c, { cam2, k }) } (merge its ui with both() if you have one).
-// o.layout 'lr' (default: c on the left, cam2 on the right, each 360 x 1280: one standing person fills a panel) or
-// 'tb' (c on top, cam2 below, 720 x 640 each; the lower panel is under the captions). o.k 0..1 opens the split (a wipe
+// o.layout 'lr' (default: c on the left, cam2 on the right, each half the frame's width: in 9:16 one standing person
+// fills a panel) or 'tb' (c on top, cam2 below, each half its height; the lower panel is under the captions). o.k 0..1 opens the split (a wipe
 // with the divider sliding in). The main camera's optical centre moves to its panel's centre (setViewOffset) so
 // frame() framings land in the panel; cam2's fov spans its panel's height. o.kulay the divider's glow.
 export function split(c, o = {}) {
   const k = clamp(o.k ?? 1), lr = (o.layout ?? 'lr') === 'lr', s = 1 + .5 * k;
-  const cx = lr ? 360 - 180 * k : 360, cy = lr ? 640 : 640 - 320 * k;
+  const cx = lr ? W / 2 - W / 4 * k : W / 2, cy = lr ? H / 2 : H / 2 - H / 4 * k;
   c.fov = 2 * Math.atan(s * tanH(c.fov)) * 180 / Math.PI;
   c.setViewOffset(W * s, H * s, W / 2 * s - cx, H / 2 * s - cy, W, H);
   c.updateProjectionMatrix();
   if (k < .01 || !o.cam2) return {};
   const rect = lr ? [W - W / 2 * k, 0, W / 2 * k, H] : [0, H - H / 2 * k, W, H / 2 * k], col = o.kulay ?? '#ffd27a';
   const ui = g => {
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = col; g.shadowColor = col;
+    g.save(); g.setTransform(Q, 0, 0, Q, 0, 0); g.fillStyle = col; g.shadowColor = col;
     for (const b of [30, 12]) { g.shadowBlur = b; lr ? g.fillRect(rect[0] - 4, 0, 8, H) : g.fillRect(0, rect[1] - 4, W, 8); }
     g.shadowBlur = 0; g.fillStyle = '#fffdf2'; lr ? g.fillRect(rect[0] - 1.5, 0, 3, H) : g.fillRect(0, rect[1] - 1.5, W, 3);
     g.restore();

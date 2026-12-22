@@ -12,15 +12,17 @@ import { InkPass, OverlayPass } from './ink.js';
 import { dofFix, headOf, uloNgKard, CAP_TOP } from './kamera.js';
 import { paaLalim } from './lakad.js';
 import { SHOTS, CAPTIONS, DURATION, FADES } from './shots.js';
+import { W, H, Q, PAHIGA } from './frame.js';
 
-const W = 720, H = 1280;
+const stage = document.getElementById('stage');
+stage.style.width = `${W}px`; stage.style.height = `${H}px`; stage.classList.toggle('pahiga', PAHIGA);
 const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(1);
+renderer.setPixelRatio(Q);
 renderer.setSize(W, H);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.getElementById('stage').prepend(renderer.domElement);
+stage.prepend(renderer.domElement);
 
 // soft reflections for metal and paint; dimmed at night by the stage
 const envTex = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
@@ -28,6 +30,7 @@ const envTex = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(
 // ---------- post ----------
 const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType });
 const composer = new EffectComposer(renderer, rt);
+composer.setSize(W, H);   // its pictures at W x H times Q
 const dummyScene = new THREE.Scene(), dummyCam = new THREE.PerspectiveCamera();
 const renderPass = new RenderPass(dummyScene, dummyCam);
 const bokeh = new BokehPass(dummyScene, dummyCam, { focus: 5, aperture: 0.002, maxblur: 0.01 });
@@ -41,7 +44,7 @@ const grade = new ShaderPass({
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uSepia, uSat; uniform vec3 uTint; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime*7.13) * 43758.5453); }
     void main(){ vec4 c = texture2D(tDiffuse, vUv);
-      vec2 q = vUv - 0.5; q.x *= 0.5625;
+      vec2 q = (vUv - 0.5) * vec2(${PAHIGA ? '1., .5625' : '.5625, 1.'});   // the short side counts less: the corners darken alike in both frames
       c.rgb *= 1.0 - uVig * smoothstep(0.2, 0.65, length(q));
       c.rgb = mix(vec3(dot(c.rgb, vec3(.299,.587,.114))), c.rgb, uSat) * uTint;   // sat: 0 grey .. 1.08 (default); tint: a colour wash
       float lum = dot(c.rgb, vec3(.299,.587,.114)); c.rgb = mix(c.rgb, vec3(lum * 1.08, lum * .92, lum * .72) + vec3(.04, .02, 0.), uSepia);   // a memory: warm sepia
@@ -63,6 +66,7 @@ const hud = document.getElementById('hud');
 // a 2D layer over the picture and under the captions: a shot's update may return { ui(g, W, H) } to draw phone screens,
 // chat windows or photo frames in crisp 2D (cleared every frame)
 const uiEl = document.getElementById('ui'), ui = uiEl.getContext('2d');
+uiEl.width = W * Q; uiEl.height = H * Q;
 const built = new Map();
 // a long reel has many shots: free the ones the playhead has left (shared, cached geometry and materials stay)
 function dropFar(i) {
@@ -116,8 +120,10 @@ window.renderAt = (t) => {
   const dof = r.dof || { focus: 5, aperture: 0, maxblur: 0 };
   bokeh.enabled = dof.aperture > 0;
   bokeh.uniforms.focus.value = dof.focus;
-  bokeh.uniforms.aperture.value = dof.aperture;
-  bokeh.uniforms.maxblur.value = dof.maxblur ?? 0.012;
+  // the blur is measured in frame widths: a wide frame takes less of it for the same softness
+  const lawak = (9 / 16) / (W / H);
+  bokeh.uniforms.aperture.value = dof.aperture * lawak;
+  bokeh.uniforms.maxblur.value = (dof.maxblur ?? 0.012) * lawak;
   bokeh.uniforms.nearClip.value = cam.near; bokeh.uniforms.farClip.value = cam.far;
   bloom.strength = r.bloom ?? (sc.userData.oras === 'gabi' ? 0.55 : 0.3);
   renderer.toneMappingExposure = r.exposure ?? sc.userData.exposure ?? 1.0;
@@ -137,7 +143,7 @@ window.renderAt = (t) => {
     renderer.render(sc, pc);
     renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
   }
-  ui.setTransform(1, 0, 0, 1, 0, 0); ui.clearRect(0, 0, W, H);
+  ui.setTransform(Q, 0, 0, Q, 0, 0); ui.clearRect(0, 0, W, H);
   if (r.ui) { ui.save(); r.ui(ui, W, H, t); ui.restore(); }
   // captions pop in, then hold
   const c = CAPTIONS.filter(c => t >= c[0]).pop();

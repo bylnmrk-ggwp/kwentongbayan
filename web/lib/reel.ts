@@ -73,9 +73,9 @@ export const parseStyle = (value: string): Exclude<Engine, 'auto'> | null => {
 export const parseLanguage = (value: string): Language | null => LANGUAGES.find(l => l.value === value)?.value ?? null;
 
 // The frame a reel is posted in, picked on the form ("Sukat"), the same list as the database
-// (supabase/migrations/20261220020000_reel_ratio.sql). Every reel is made 9:16; the PC puts the finished video and its
-// thumbnail in the frame picked (worker/lib/media.mjs reframe): 16:9 shows the whole 9:16 picture in the middle over a
-// blur of itself, 4:5 keeps its middle, where the faces and the captions are. 9:16 is the default.
+// (supabase/migrations/20261220020000_reel_ratio.sql). The animation itself is drawn 9:16 or 16:9
+// (1920x1080, its camera, captions and logo laid out for it); a 4:5 one is drawn 9:16 and the PC keeps its middle, where
+// the faces and the captions are (worker/lib/media.mjs reframe). 9:16 is the default.
 export const RATIOS: { value: Ratio; label: string; where: string }[] = [
   { value: '9:16', label: '9:16', where: 'TikTok, Reels, Shorts' },
   { value: '16:9', label: '16:9', where: 'YouTube (pahiga)' },

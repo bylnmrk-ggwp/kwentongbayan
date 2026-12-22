@@ -1,16 +1,21 @@
 """Audits a finished reel (any engine): a labelled sheet of frames and automatic checks of picture and sound.
 
-    suri_video.py <mp4> [--out <dir>]
+    suri_video.py <mp4> [--out <dir>] [--frame 16:9]
 
 Writes audit_sheet.jpg and audit.json (next to the mp4, or in --out), prints one line per problem
-(MALI = must be fixed, BABALA = a warning) and exits 1 when there is any MALI.
+(MALI = must be fixed, BABALA = a warning) and exits 1 when there is any MALI. --frame 16:9 is for a YouTube reel: it must
+be 1920x1080 with no black bars at its sides (without it the reel must be 1080x1920).
 Standard library + ffmpeg/ffprobe only.
 """
 import json, os, re, shutil, subprocess, sys, tempfile
 
-W, H = 1080, 1920
-SAFE_TOP, SAFE_BOTTOM, SAFE_SIDE = 220, 1500, 100   # the same red safe area as anim.py sheet
-TW, TH, STRIP, PER_ROW, MAX_FRAMES = 270, 480, 40, 5, 16
+STRIP, MAX_FRAMES = 40, 16
+# each frame: its size, the red safe area (9:16: the same as anim.py sheet; 16:9: clear of YouTube's bar at the bottom), and
+# the sheet's thumbnails (their width and height, how many in a row)
+FRAMES = {
+    '9:16': dict(size=(1080, 1920), top=220, bottom=1500, side=100, thumb=(270, 480), per_row=5),
+    '16:9': dict(size=(1920, 1080), top=60, bottom=1010, side=100, thumb=(480, 270), per_row=4),
+}
 
 FONTS = ['C:/Windows/Fonts/arialbd.ttf', 'C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/segoeui.ttf',
          '/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
@@ -68,14 +73,24 @@ def parse_silencedetect(text, duration):
     return out
 
 
-def suriin(info):
+def parse_cropdetect(text):
+    """-> (w, h, x, y), the part of the picture that is ever not black (cropdetect with reset=0 only grows), or None"""
+    found = re.findall(r'crop=(-?\d+):(-?\d+):(\d+):(\d+)', text)
+    return tuple(int(v) for v in found[-1]) if found else None
+
+
+def suriin(info, frame='9:16'):
     """info -> [{check, level, text}]. Keys: duration, width, height, fps, has_audio, audio_duration, video_duration,
-    black [(s,e)], freeze [(s,d)], peak, integrated, silences [(s,e)]."""
+    black [(s,e)], freeze [(s,d)], peak, integrated, silences [(s,e)], crop (w,h,x,y)."""
+    W, H = FRAMES[frame]['size']
     c = []
     add = lambda check, level, text: c.append({'check': check, 'level': level, 'text': text})
     d = info['duration']
     if (info['width'], info['height']) != (W, H):
         add('size', 'MALI', f"picture is {info['width']}x{info['height']}, not {W}x{H}")
+    crop = info.get('crop')
+    if frame == '16:9' and crop and 0 < crop[0] < info['width'] * .98:
+        add('bars', 'MALI', f"black bars at the sides: the picture is only {crop[0]} of {info['width']} px wide")
     if info.get('fps') is not None and abs(info['fps'] - 30) > 0.01:
         add('size', 'BABALA', f"{info['fps']:g} fps, not 30")
     if not info['has_audio']:
@@ -153,25 +168,28 @@ def analyse(mp4, info):
     cmd = ['ffmpeg', '-hide_banner', '-nostats', '-i', mp4]
     if info['has_audio']:
         cmd += ['-af', 'ebur128=peak=true,silencedetect=n=-45dB:d=0.1']
-    cmd += ['-vf', 'blackdetect=d=0.25:pic_th=0.98,freezedetect=n=0.003:d=2.5', '-f', 'null', '-']
+    cmd += ['-vf', 'blackdetect=d=0.25:pic_th=0.98,freezedetect=n=0.003:d=2.5,cropdetect=limit=18:round=2:reset=0', '-f', 'null', '-']
     r = run(cmd)
     if r.returncode:
         raise RuntimeError(f'the ffmpeg analysis failed: {r.stderr.strip()[-200:]}')
     text = r.stderr
     info['black'] = parse_blackdetect(text)
     info['freeze'] = parse_freezedetect(text)
+    info['crop'] = parse_cropdetect(text)
     if info['has_audio']:
         info.update(parse_ebur128(text))
         info['silences'] = parse_silencedetect(text, info['duration'])
     return info
 
 
-def make_sheet(mp4, times, duration, out_jpg, font):
+def make_sheet(mp4, times, duration, out_jpg, font, frame='9:16'):
     """-> the times that made it into the sheet (a frame ffmpeg cannot give is skipped; one it cannot label is taken
     again without its label)"""
+    F = FRAMES[frame]
+    (W, H), (TW, TH), per_row = F['size'], F['thumb'], F['per_row']
     k = TW / W
-    box = (f'drawbox=x={SAFE_SIDE * k:.0f}:y={SAFE_TOP * k:.0f}:w={(W - 2 * SAFE_SIDE) * k:.0f}:'
-           f'h={(SAFE_BOTTOM - SAFE_TOP) * k:.0f}:color=red@0.8:t=2')
+    box = (f"drawbox=x={F['side'] * k:.0f}:y={F['top'] * k:.0f}:w={(W - 2 * F['side']) * k:.0f}:"
+           f"h={(F['bottom'] - F['top']) * k:.0f}:color=red@0.8:t=2")
     tmp = tempfile.mkdtemp()
     used = []
     try:
@@ -190,9 +208,9 @@ def make_sheet(mp4, times, duration, out_jpg, font):
                     break
         if not used:
             raise RuntimeError('no frame could be taken from the video')
-        rows = -(-len(used) // PER_ROW)
+        rows = -(-len(used) // per_row)
         r = run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(tmp, 'f%02d.png'),
-                 '-vf', f'tile={PER_ROW}x{rows}', '-frames:v', '1', '-q:v', '3', out_jpg])
+                 '-vf', f'tile={per_row}x{rows}', '-frames:v', '1', '-q:v', '3', out_jpg])
         if r.returncode:
             raise RuntimeError(r.stderr.strip())
     finally:
@@ -205,13 +223,13 @@ def write_audit(out, info, frames, checks):
         json.dump({'duration': info['duration'], 'frames': frames, 'checks': checks}, f, indent=2)
 
 
-def audit(mp4, out):
+def audit(mp4, out, frame='9:16'):
     os.makedirs(out, exist_ok=True)
     info = analyse(mp4, probe(mp4))
     vdur = info['video_duration'] if info['video_duration'] and info['video_duration'] > 0 else info['duration']
     times = oras_ng_frame(vdur)           # from the video stream: audio is often a little longer
     # the checks are kept and shown before the sheet is made: a sheet that fails (exit 2) does not lose them
-    checks = suriin(info)
+    checks = suriin(info, frame)
     write_audit(out, info, [], checks)
     for lv in ('MALI', 'BABALA'):
         for c in checks:
@@ -220,7 +238,7 @@ def audit(mp4, out):
     font, sheet = find_font(), os.path.join(out, 'audit_sheet.jpg')
     if os.path.exists(sheet):
         os.remove(sheet)                  # an older round's sheet is never mistaken for this one
-    used = make_sheet(mp4, times, vdur, sheet, font)
+    used = make_sheet(mp4, times, vdur, sheet, font, frame)
     write_audit(out, info, used, checks)
     if not font:
         print('no font found: the sheet has no labels; frame times: ' + ', '.join(f'{t:.1f}' for t in used))
@@ -240,8 +258,11 @@ def main(argv):
     out = os.path.dirname(os.path.abspath(mp4))
     if '--out' in argv:
         out = argv[argv.index('--out') + 1]
+    frame = argv[argv.index('--frame') + 1] if '--frame' in argv[:-1] else '9:16'
+    if frame not in FRAMES:
+        print(f"suri_video: error: no such frame: {frame} ({', '.join(FRAMES)})"); return 2
     try:
-        return audit(mp4, out)
+        return audit(mp4, out, frame)
     except Exception as e:
         print(f'suri_video: error: {type(e).__name__}: {e}')
         return 2

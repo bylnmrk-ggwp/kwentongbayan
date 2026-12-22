@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { W, H, Q } from './src/frame.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)); // decodes %20 etc., so paths with spaces work
 const [mode, a, b, c, d, e] = process.argv.slice(2);
@@ -48,7 +49,7 @@ const browser = await launch(BR).catch(e => {
   console.log(`[render] could not start ${BR}; using Playwright's Chromium`);
   return launch('bundled');
 });
-const page = await browser.newPage({ viewport: { width: 720, height: 1280 } });
+const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: Q });
 // suri: errors seen while the page loads and during the pass are findings, not log lines (a failed load names its file;
 // the browser's own favicon request is not the reel's)
 const pageErrors = [];
@@ -69,7 +70,7 @@ await page.waitForFunction(() => window.renderAt && window.ready).catch(e => {
   throw e;
 });
 await page.evaluate(() => window.ready);
-const shot = () => page.screenshot({ clip: { x: 0, y: 0, width: 720, height: 1280 }, type: 'png' });
+const shot = () => page.screenshot({ clip: { x: 0, y: 0, width: W, height: H }, type: 'png' });
 
 if (SURI) {
   if (await page.evaluate(() => typeof window.suri) !== 'function')

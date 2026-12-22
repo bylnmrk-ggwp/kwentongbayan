@@ -510,11 +510,11 @@ const timeLine = minutes => (minutes > 0
   ? `\nTime: you have about ${minutes} minutes for the whole job, counted from now (note the clock with \`date\` when you start). After that the worker stops you and a retry starts again from an empty folder, so the reel must be finished inside it. The check-and-fix rounds (the engine's check before its render, and step 6's audit) stop when the next fix would leave fewer than about 15 minutes (a re-render takes about as long as the first render did): list what is still wrong under "Hindi naayos" in post.md and deliver the reel.`
   : '');
 
-// The frame the owner picked on the website (reels.ratio; web/lib/reel.ts RATIOS). Every engine makes 9:16 and the
-// worker turns the finished video into the picked frame (stages.mjs reframe, media.mjs frameFilter), so the render is
-// only told what the frame keeps: 16:9 the whole picture, 4:5 the skills' safe area. 9:16, or no choice, says nothing.
+// The frame the owner picked on the website (reels.ratio; web/lib/reel.ts RATIOS). The engines draw 9:16 and, turned by
+// viral-short's pahiga.mjs, 16:9; a 4:5 reel is made 9:16 and the worker cuts it (stages.mjs reframe), so the render is
+// only told what the cut keeps. 9:16, or no choice, says nothing.
 const FRAME_LINES = {
-  '16:9': 'Frame: 16:9 (YouTube), as the owner picked on the website. Still make the reel 9:16 as always; after you finish, the worker puts the whole 9:16 picture in the middle of a 16:9 frame over a blur of itself, so nothing is cut. Change nothing for it.',
+  '16:9': 'Frame: 16:9 (YouTube), as the owner picked on the website. The animation itself is drawn at 1920x1080: follow the "16:9 (YouTube)" section of the viral-short SKILL.md (turn the reel folder with pahiga.mjs right after you create it, lay out the camera, the sets and the captions for the wide frame, scale the final video to 1920:1080, and audit it with --frame 16:9). Wherever a skill says 9:16, 1080x1920 or vertical, this line wins. Never make a 9:16 video and put it inside a 16:9 frame, and leave no black, blurred or empty bars at the sides: the worker refuses a video that is not 1920x1080.',
   '4:5': 'Frame: 4:5 (Instagram or Facebook feed), as the owner picked on the website. Still make the reel 9:16 as always; after you finish, the worker keeps only the middle of it (y 220 to 1500 of 1920, a little more at the top and bottom), so keep faces, key props and the captions inside the safe area the skills already ask for, never at the very top or bottom.',
 };
 const frameLine = reel => (FRAME_LINES[reel.ratio] ? `\n${FRAME_LINES[reel.ratio]}` : '');

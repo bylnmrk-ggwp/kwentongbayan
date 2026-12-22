@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { compress, still, duration, thumbnail, measureThumbnail, lookArgs, reframe, frameFilter, FRAMES, FEED_TOP, WATERMARK, VIDEO_KBPS } from '../lib/media.mjs';
+import { compress, still, duration, thumbnail, measureThumbnail, lookArgs, reframe, frameFilter, FEED_TOP, WATERMARK, VIDEO_KBPS } from '../lib/media.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'kb-media-'));
 const src = join(dir, 'src.mp4');
@@ -55,7 +55,7 @@ test('compress marks the top of the video with the logo, see-through, and leaves
   assert.ok(logo(white).min > 60 && logo(white).min < 230, `the logo is see-through on white (darkest ${logo(white).min})`);
 });
 
-test('compress sizes the logo to the frame: on a 16:9 video it sits on the 9:16 picture in the middle, as it would there', async () => {
+test('compress puts the logo in the top right corner of a 16:9 video, and nowhere else', async () => {
   const s = join(dir, 'wide-black.mp4'), out = join(dir, 'wide-black-up.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=1920x1080:r=30:d=1', '-f', 'lavfi',
     '-i', 'anullsrc', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', s]);
@@ -64,9 +64,9 @@ test('compress sizes the logo to the frame: on a 16:9 video it sits on the 9:16 
   const g = execFileSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', out, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
     { maxBuffer: 1 << 23 });
   const box = (x0, y0, x1, y1) => { let max = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) max = Math.max(max, g[y * 1920 + x]); return max; };
-  const k = 1080 / 1920, w = Math.round(WATERMARK.width * k), top = Math.round(WATERMARK.top * k), x0 = (1920 - w) / 2;
-  assert.ok(box(x0 + 8, top + 8, x0 + w - 8, top + w - 8) > 60, 'the logo, at 9/16 of its size');
-  assert.ok(box(0, top + w + 10, 1920, 1080) < 16, 'nothing under it: the full-size logo would reach lower');
+  const { width: w, top, right } = WATERMARK.wide, x0 = 1920 - right - w;
+  assert.ok(box(x0 + 8, top + 8, x0 + w - 8, top + w - 8) > 60, 'the logo is in the corner');
+  assert.ok(box(0, top + w + 10, 1920, 1080) < 16, 'nothing under it');
   assert.ok(box(0, 0, x0 - 10, 1080) < 16 && box(x0 + w + 10, 0, 1920, 1080) < 16, 'nor beside it');
 });
 
@@ -165,25 +165,20 @@ test('a title in the middle, in the bold font, stays inside its band under the l
   assert.ok(short.top >= 700 && short.bottom <= 1220, JSON.stringify(short));
 });
 
-test('reframe: a 16:9 video is 1920x1080, as long, with its sound, the whole 9:16 picture in the middle over a blur', async () => {
-  const out = join(dir, 'wide.mp4');
-  await reframe(src, out, '16:9');
+test('a 16:9 video gives a 1920x1080 cover and thumbnail, the title in its own band and nothing left empty', async () => {
+  const wide = join(dir, 'wide.mp4'), cover = join(dir, 'wide-cover.jpg'), out = join(dir, 'wide-thumb.jpg');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=white:s=1920x1080:r=30:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', wide]);
+  await still(wide, 0.5, cover);
+  assert.equal(size(cover), '1920,1080');
+  await thumbnail(cover, 'Alamat ng Pinya', out);
   assert.equal(size(out), '1920,1080');
-  assert.ok(Math.abs(await duration(out) - 3) < 0.15);
-  const audio = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', out],
-    { encoding: 'utf8' }).trim();
-  assert.equal(audio, 'audio', 'the voice is kept');
-  // A white frame with a black bar across its very top: the bar is still there, so nothing of the picture was cut.
-  const bar = join(dir, 'bar.jpg'), wide = join(dir, 'bar-wide.jpg');
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=white:s=1080x1920', '-vf', 'drawbox=y=0:w=1080:h=40:color=black:t=fill',
-    '-frames:v', '1', bar]);
-  await reframe(bar, wide, '16:9');
-  assert.equal(size(wide), '1920,1080');
-  const g = execFileSync('ffmpeg', ['-v', 'error', '-i', wide, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 23 });
-  const at = (x, y) => g[y * 1920 + x];
-  assert.ok(at(960, 5) < 60, `the top of the picture is kept (${at(960, 5)})`);
-  assert.ok(at(960, 600) > 200, `the middle is the picture (${at(960, 600)})`);
-  assert.ok(at(100, 600) > 120 && at(100, 600) < 250, `the sides are a darker blur of it (${at(100, 600)})`);
+  const g = execFileSync('ffmpeg', ['-v', 'error', '-i', out, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 23 });
+  for (const x of [5, 1914]) assert.ok(g[350 * 1920 + x] > 150, `the frame reaches the edge at x ${x} (${g[350 * 1920 + x]})`);
+  for (const [look, band] of [[null, [560, 980]], [{ thumb_puwesto: 'gitna', thumb_font: 'makapal' }, [340, 780]]]) {
+    const m = await measureThumbnail(cover, 'Ang Alamat ng Bakunawa na Kumain ng Buwan at Señora', look);
+    assert.deepEqual(m.band, band);
+    assert.ok(m.left >= 140 && m.right <= 1780 && m.top >= band[0] && m.bottom <= band[1] && m.lines <= 2, JSON.stringify(m));
+  }
 });
 
 test('reframe: 4:5 keeps the middle 1350 rows, the safe area with the captions, the logo and the title', async () => {
@@ -203,10 +198,8 @@ test('reframe: 4:5 keeps the middle 1350 rows, the safe area with the captions, 
   assert.equal(size(vid), '1080,1350');
 });
 
-test('reframe: the frames on offer, and no other', async () => {
-  assert.deepEqual(FRAMES, { '9:16': [1080, 1920], '16:9': [1920, 1080], '4:5': [1080, 1350] });
-  assert.throws(() => frameFilter('1:1'), /no such frame/);
-  assert.throws(() => frameFilter('9:16'), /no such frame/, 'a 9:16 reel is never reframed');
+test('reframe: only 4:5 is cut; a 9:16 or 16:9 reel is drawn in its own frame, never put inside another', () => {
+  for (const r of ['1:1', '9:16', '16:9']) assert.throws(() => frameFilter(r), /nothing is cut/, r);
 });
 
 test('every reel gets the full bitrate, however long: a video too big for one upload goes up in pieces instead', async () => {

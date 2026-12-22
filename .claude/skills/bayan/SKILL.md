@@ -31,6 +31,8 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
 ```
 
 ## Steps
+**16:9 (YouTube):** when the reel is for YouTube, turn the folder with `pahiga.mjs` right after step 1 and follow `/viral-short`'s "16:9 (YouTube)" section; the numbers below are for 9:16.
+
 1. **Reel folder.** `cp -R "$BAYAN/engine" "$ROOT/reels/<slug>"`, then link the packages:
    `powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(cygpath -w "$ROOT/reels/<slug>/node_modules")' -Target '$(cygpath -w "$KIT/node_modules")'"`.
 2. **Voice.** As `/viral-short` step 4 says (`voicebox_tts.py` writes `audio/vo_voicebox.wav` and `audio/lines.json`; convert to `audio/vo.wav`).
@@ -152,7 +154,7 @@ call with a corner picture), `uiChat` (a chat whose photo is a hole the 3D frame
 `mensahe` the earlier messages), `uiAbiso` (a notification; its last argument `{ pangalan, teksto }`), `ulo(g, P, x, y, w, h)` (a person's head from their card, for those screens).
 - **The `ui` layer** (`index.html` `#ui`, `main.js`): `update` may return `ui(g, W, H)` to draw crisp 2D over the picture
   and under the captions (phone screens, chats, a white flash). A photo that zooms like a still: keep the camera fixed and
-  call `camera.setViewOffset(w, h, -x, -y, 720, 1280)` with the photo's rect on screen; that reel's `foto()` in shots.js.
+  call `camera.setViewOffset(w, h, -x, -y, W, H)` with the photo's rect on screen; that reel's `foto()` in shots.js.
 - A card's head is about 0.56 m across: a selfie camera has to stand about 0.9 m off the face (fov 78) to show the room
   behind. Cards lean back toward a camera above their middle: set `p.maxTilt` to about .2 for close shots at face height.
 
@@ -223,7 +225,7 @@ read the guide before using a module.
 - The street is narrow: between the facades z is −4.3 to 4.3. Keep cameras inside that (z −4 to 4) at street level, or above the roofs (y > 9) for top shots: anywhere else the camera is inside a house.
 - Top-down at night is the signature establishing shot (lamps pooling light on the road, wires across the frame). Then street level, the store window, a window from inside a house, a room.
 - At 9:16, fov 34 to 42. A person 1.6 m tall fills the frame from about 4 m away; for two people side by side stand back 4.5 to 5 m. At fov 34 the frame sees only about 10° either side of where the camera looks, so a second person or prop a little off-axis is already out of frame: check every two-shot in a still.
-- Captions end at y 1000 of 1280 and a second line grows upward (to about y 875): keep faces above about y 860. Faces read best from the front or at `lingon` ±0.5; a walker's view comes from their heading (`papunta`) and the camera.
+- Captions end at y 1000 of 1280 and a second line grows upward (to about y 875): keep faces above about y 860 (`K.CAP_TOP`; in 16:9 one line ends at y 668 of 720: above 595). Faces read best from the front or at `lingon` ±0.5; a walker's view comes from their heading (`papunta`) and the camera.
 - Night: `bloom` .5 to .7. Day: .3. A little depth of field (`dof: { focus: distance to the face, aperture: .003 }`) on close shots.
 - **Ink outlines** (`src/ink.js`, the look of the viral 2D-people-in-a-3D-world shorts, measured in `$ROOT/references/`): every solid thing in the world gets a black line on its silhouette and sharp creases, thinner far away, fading into the fog like the thing itself; tiny things (far grass, grains) get none. People cards hide the lines behind them and keep their own drawn outline. Sprites, rain, glows and anything that doesn't write depth get no lines. `update` may return `{ ink: 0..1 }` to soften them (0 = off); `obj.userData.noInk = true` leaves one object out. Speech bubbles and marks (`bula`, `marka`) are drawn after the lines (layer `OVERLAY`), so a line never crosses them.
 - More returns from `update`: `sepia` (0..1, a warm memory or flashback look), `sat` (colour, default 1.08; 0 is grey), `tint` (`[r, g, b]` multipliers, a colour wash), `vig` (vignette, default .32), `exposure`, `bloom`, `dof`, `ink`. A stage's `userData.env` sets its reflection strength.

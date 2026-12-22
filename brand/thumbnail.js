@@ -27,6 +27,8 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
     await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 30000 });
     const error = await page.evaluate(() => window.__error);
     if (error) throw new Error(error);
+    // a 16:9 frame lays the page out 1920x1080 (thumbnail.html): the picture is the whole page
+    if (await page.evaluate(() => 'pahiga' in document.documentElement.dataset)) await page.setViewportSize({ width: 1920, height: 1080 });
     if (out === '--measure') console.log(JSON.stringify(await page.evaluate(() => window.__measure)));
     else await page.screenshot({ path: out, type: 'jpeg', quality: 90 });
   } finally {

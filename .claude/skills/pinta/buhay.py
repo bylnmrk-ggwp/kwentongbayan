@@ -11,7 +11,7 @@ sky, his long hair and loincloth blowing in the wind, dust swirling at his feet,
 "segundo": how long the clip runs (1 to 5 s, 3.4 by default). Paint the pictures first (paint.py): each clip starts
 from its painting and is made again when the painting is.
 
-Writes pics/<name>/0000.jpg, 0001.jpg … (480 x 832, 24 a second) and pics/<name>.kilos.json (what it was made from,
+Writes pics/<name>/0000.jpg, 0001.jpg … (480 x 832, or 832 x 480 for a 16:9 reel, 24 a second) and pics/<name>.kilos.json (what it was made from,
 and its frame count), which the engine plays in place of the still painting.
 
 Model: Wan 2.2 TI2V 5B (Wan-AI, Apache-2.0: free, commercial use included), about 34 GB in the Hugging Face cache, and
@@ -24,13 +24,13 @@ import sys
 import time
 from pathlib import Path
 
-from paint import wait_for_card
+from paint import frame_of, wait_for_card
 
 MODEL = 'Wan-AI/Wan2.2-TI2V-5B-Diffusers'
 # The video part, saved once at the size it runs at: loaded from the download (twice the size) it took 33 GB of the
 # PC's 32 and kept them; the copy loads in an instant and the PC keeps about 12 GB free while the clips are made.
 HALF = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'KwentongBayan' / 'pinta' / 'wan2.2-ti2v-5b-transformer-bf16'
-W, H = 480, 832                      # 9:16-ish, a size the model makes well and this card can hold
+SIZES = {'9:16': (480, 832), '16:9': (832, 480)}   # sizes the model makes well and this card can hold
 FPS = 24
 STEPS, CFG = 30, 5.0
 NEED_GB = 5.5                        # the model streams through the card a block at a time
@@ -46,7 +46,7 @@ def frames_for(seconds):
     return 4 * round(min(5.0, max(1.0, float(seconds))) * FPS / 4) + 1
 
 
-def todo(plan, pics, only):
+def todo(plan, pics, only, size=SIZES['9:16']):
     """The clips to make: [(picture, what it is made from)]. Every new or changed one, or only the names given."""
     movers = [p for p in plan['larawan'] if str(p.get('kilos', '')).strip()]
     names = {p['name'] for p in movers}
@@ -58,7 +58,7 @@ def todo(plan, pics, only):
         if not painted.exists():
             sys.exit(f"run paint.py first: {p['name']} is not painted")
         key = {'kilos': p['kilos'].strip(), 'seed': int(p.get('seed', 1)), 'frames': frames_for(p.get('segundo', 3.4)),
-               'picture': json.loads(painted.read_text(encoding='utf-8')), 'size': [W, H], 'steps': STEPS}
+               'picture': json.loads(painted.read_text(encoding='utf-8')), 'size': list(size), 'steps': STEPS}
         done = pics / f"{p['name']}.kilos.json"
         fresh = done.exists() and (pics / p['name'] / '0000.jpg').exists() and \
             all(json.loads(done.read_text(encoding='utf-8')).get(k) == v for k, v in key.items())
@@ -67,9 +67,10 @@ def todo(plan, pics, only):
     return jobs
 
 
-def first_frame(path):
+def first_frame(path, size):
     """The painting cut to the clip's shape from its middle and scaled to the clip's size."""
     from PIL import Image
+    W, H = size
     img = Image.open(path).convert('RGB')
     w, h = img.size
     if w / h > W / H:
@@ -160,7 +161,8 @@ def main():
     plan_path = Path(sys.argv[1])
     plan = json.loads(plan_path.read_text(encoding='utf-8'))
     pics = plan_path.parent / 'pics'
-    jobs = todo(plan, pics, set(sys.argv[2].split(',')) if len(sys.argv) > 2 else None)
+    W, H = SIZES[frame_of(plan_path.parent)]
+    jobs = todo(plan, pics, set(sys.argv[2].split(',')) if len(sys.argv) > 2 else None, (W, H))
     if not jobs:
         print('every clip is already made')
         return
@@ -171,7 +173,7 @@ def main():
     pipe = mover()
     for (p, key), (pe, ne) in zip(jobs, embeds):
         t0 = time.time()
-        frames = pipe(image=first_frame(pics / f"{p['name']}.png"), prompt_embeds=pe, negative_prompt_embeds=ne,
+        frames = pipe(image=first_frame(pics / f"{p['name']}.png", (W, H)), prompt_embeds=pe, negative_prompt_embeds=ne,
                       height=H, width=W, num_frames=key['frames'], num_inference_steps=STEPS, guidance_scale=CFG,
                       generator=torch.Generator('cpu').manual_seed(key['seed']), output_type='pil').frames[0]
         out = pics / p['name']

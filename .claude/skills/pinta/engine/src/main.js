@@ -8,16 +8,18 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { preload } from './pinta.js';
 import { SHOTS, CAPTIONS, DURATION, FADES } from './shots.js';
+import { W, H, Q, PAHIGA } from './frame.js';
 
-const W = 720, H = 1280;
+const stage = document.getElementById('stage');
+stage.style.width = `${W}px`; stage.style.height = `${H}px`; stage.classList.toggle('pahiga', PAHIGA);
 const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(1);
+renderer.setPixelRatio(Q);
 renderer.setSize(W, H);
 renderer.toneMapping = THREE.NoToneMapping;   // a painting keeps its own colours
-document.getElementById('stage').prepend(renderer.domElement);
+stage.prepend(renderer.domElement);
 
 // Each shot draws into a picture of its own; the two are mixed while one shot gives way to the next.
-const target = () => new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
+const target = () => new THREE.WebGLRenderTarget(W * Q, H * Q, { type: THREE.HalfFloatType });
 const rtA = target(), rtB = target();
 const mixU = { uA: { value: rtA.texture }, uB: { value: rtB.texture }, uK: { value: 1 }, uMode: { value: 0 } };
 const mixScene = new THREE.Scene(), mixCam = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, -1, 1);
@@ -33,6 +35,7 @@ mixScene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMater
 })));
 
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType }));
+composer.setSize(W, H);   // its pictures at W x H times Q
 composer.addPass(new RenderPass(mixScene, mixCam));
 const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.35, 0.55, 0.82);
 composer.addPass(bloom);
@@ -43,7 +46,7 @@ const grade = new ShaderPass({
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uSat, uExp; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime*7.13) * 43758.5453); }
     void main(){ vec4 c = texture2D(tDiffuse, vUv);
-      vec2 q = vUv - 0.5; q.x *= 0.5625;
+      vec2 q = (vUv - 0.5) * vec2(${PAHIGA ? '1., .5625' : '.5625, 1.'});   // the short side counts less: the corners darken alike in both frames
       c.rgb *= uExp * (1.0 - uVig * smoothstep(0.2, 0.68, length(q)));
       c.rgb = mix(vec3(dot(c.rgb, vec3(.299,.587,.114))), c.rgb, uSat);
       c.rgb += (h(vUv*1280.0) - 0.5) * 0.03;   // film grain, so the painting feels like a film
@@ -57,6 +60,7 @@ const fadeEl = document.getElementById('fade');
 const hud = document.getElementById('hud');
 // a 2D layer over the picture and under the captions: a shot's update may return { ui(g, W, H, t) } (cleared every frame)
 const uiEl = document.getElementById('ui'), ui = uiEl.getContext('2d');
+uiEl.width = W * Q; uiEl.height = H * Q;
 const built = new Map();
 // a long reel has many shots: free the ones the playhead has left (the pictures themselves stay loaded)
 function dropFar(i) {
@@ -104,7 +108,7 @@ window.renderAt = async (t) => {
   grade.uniforms.uSat.value = r.sat ?? 1;
   grade.uniforms.uExp.value = r.exposure ?? 1;
   composer.render();
-  ui.setTransform(1, 0, 0, 1, 0, 0); ui.clearRect(0, 0, W, H);
+  ui.setTransform(Q, 0, 0, Q, 0, 0); ui.clearRect(0, 0, W, H);
   if (r.ui) { ui.save(); r.ui(ui, W, H, t); ui.restore(); }
   // captions pop in, then hold
   const c = CAPTIONS.filter(c => t >= c[0]).pop();

@@ -114,8 +114,8 @@ test('render stage: a 9:16 reel, or one from before the choice, is uploaded as m
   }
 });
 
-test('render stage: a 16:9 or 4:5 reel is made 9:16, then the video and the thumbnail are put in the picked frame', async () => {
-  for (const ratio of ['16:9', '4:5']) {
+test('render stage: a 4:5 reel is made 9:16, then the video and the thumbnail are cut to it', async () => {
+  for (const ratio of ['4:5']) {
     root = mkdtempSync(join(tmpdir(), 'kb-worker-'));
     const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, ratio })]);
     const media = fakeMedia();
@@ -142,8 +142,42 @@ test('render stage: a 16:9 or 4:5 reel is made 9:16, then the video and the thum
   }
 });
 
-test('render stage: a reframe that fails fails the reel with the reason', async () => {
+test('render stage: a 16:9 reel goes up as it was drawn, 1920x1080, its cover and thumbnail too', async () => {
   const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, ratio: '16:9' })]);
+  const media = fakeMedia({ size: [1920, 1080] });
+  await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media, root });
+  assert.equal(store.rows[0].status, 'done', store.rows[0].error);
+  const dir = join(root, 'reels', 'alamat-ng-pinya-abcdef'), video = join(dir, 'alamat-ng-pinya-abcdef.mp4');
+  assert.equal(media.calls.filter(c => c[0] === 'reframe').length, 0);
+  assert.equal(media.calls.find(c => c[0] === 'compress')[1], video);
+  assert.equal(media.calls.find(c => c[0] === 'still')[1], video);
+  assert.equal(media.calls.find(c => c[0] === 'thumbnail')[3], join(dir, 'thumbnail.jpg'));
+  assert.equal(existsSync(join(dir, 'alamat-ng-pinya-abcdef-9x16.mp4')), false);
+});
+
+test('render stage: a 16:9 reel gets half as much time again', async () => {
+  const times = [];
+  for (const ratio of ['9:16', '16:9']) {
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, ratio })]);
+    const claude = async (prompt, { timeoutMs }) => { times.push(timeoutMs); return { code: 1, output: '' }; };
+    await runRenderStage(store.rows[0], { store, claude, media: fakeMedia(), root });
+  }
+  assert.equal(times[1], times[0] * 1.5);
+});
+
+test('render stage: a 16:9 reel whose video came out tall, square or small is refused, never put inside a wide frame', async () => {
+  for (const size of [[1080, 1920], [1080, 1080], [1280, 720]]) {
+    root = mkdtempSync(join(tmpdir(), 'kb-worker-'));
+    const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, ratio: '16:9' })]);
+    await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media: fakeMedia({ size }), root });
+    assert.equal(store.rows[0].status, 'failed');
+    assert.match(store.rows[0].error, new RegExp(`came out ${size.join('x')}, not 1920x1080`));
+    assert.equal(store.uploads.length, 0);
+  }
+});
+
+test('render stage: a reframe that fails fails the reel with the reason', async () => {
+  const store = memoryStore([reelRow({ status: 'rendering', slug: 'alamat-ng-pinya-abcdef', script: LINES, ratio: '4:5' })]);
   const media = fakeMedia();
   media.reframe = async () => { throw new Error('reframe: ffmpeg exited 1'); };
   await runRenderStage(store.rows[0], { store, claude: fakeClaude(writeRender()), media, root });

@@ -4,6 +4,11 @@
 // The camera math is galaw.js (tested); the frame is FRAME wide and 1 high, y up, centred on 0 (an ortho camera).
 import * as THREE from 'three';
 import { at, view, toFrame, frameAt, FRAME } from './galaw.js';
+import { H, Q } from './frame.js';
+
+// what a 9:16 frame's numbers become in this one (1 in 9:16): how much wider the frame is for its height, and how many
+// drawn pixels a particle's pixel is
+const LAPAD = FRAME / (9 / 16), PX = H * Q / 1280;
 
 // ---------- the pictures (paint.py writes pics/<name>.png and pics/<name>.depth.png) ----------
 const PICS = new Map();
@@ -251,7 +256,7 @@ const KINDS = {
   } },
   rain: { count: 160, add: false, streak: true, colors: ['#c8d6e8', '#eef4ff'], at(i, t, o) {
     const y = wrap(rnd(i, 1) - t * 1.7 * o.speed * (0.8 + 0.4 * rnd(i, 2)));
-    return [wrap(rnd(i, 3) + (1 - y) * 0.12) * FRAME * 1.2 - FRAME * 0.6, y * 1.1 - 0.55, 26 + 26 * rnd(i, 4), 0.18 + 0.25 * rnd(i, 5), rnd(i, 6)];
+    return [wrap(rnd(i, 3) + (1 - y) * 0.12 / LAPAD) * FRAME * 1.2 - FRAME * 0.6, y * 1.1 - 0.55, 26 + 26 * rnd(i, 4), 0.18 + 0.25 * rnd(i, 5), rnd(i, 6)];
   } },
 };
 // particles('dust' | 'embers' | 'sparkles' | 'fireflies' | 'ash' | 'rain', { count, colors: [a, b], strength, speed,
@@ -260,7 +265,7 @@ const KINDS = {
 export function particles(kind, o = {}) {
   const K = KINDS[kind];
   if (!K) throw new Error(`no particles "${kind}": ${Object.keys(KINDS).join(', ')}`);
-  const n = o.count ?? K.count;
+  const n = o.count ?? Math.round(K.count * (kind === 'embers' || kind === 'sparkles' ? 1 : LAPAD));   // as thick over a wide frame
   const opt = { speed: o.speed ?? 1, spread: o.spread ?? (kind === 'sparkles' ? 0.12 : 0.18), rise: o.rise ?? 0.45 };
   const [c0, c1] = (o.colors ?? K.colors).map(color);
   const g = new THREE.BufferGeometry();
@@ -286,7 +291,7 @@ export function particles(kind, o = {}) {
       for (let i = 0; i < n; i++) {
         const [x, y, s, a, m] = K.at(i, t, { ...opt, spread: opt.spread * sc, rise: opt.rise * sc }, from);
         pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = 2;
-        size[i] = s * (o.size ?? 1) * sc; alpha[i] = Math.max(0, Math.min(1, a * k));
+        size[i] = s * (o.size ?? 1) * sc * PX; alpha[i] = Math.max(0, Math.min(1, a * k));
         tmp.copy(c0).lerp(c1, m);
         col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
       }

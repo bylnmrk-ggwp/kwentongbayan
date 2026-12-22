@@ -197,8 +197,8 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
             ))}
           </div>
           <p id="ratio-hint" className="mt-1.5 text-xs text-cream/60">
-            Patayo (9:16) ang ginagawa ng PC. Sa 16:9, buo ang larawan sa gitna at malabong kopya nito sa gilid; sa 4:5, ang gitna
-            ang natitira, kung nasaan ang mga mukha at caption.
+            Sa 16:9, pahiga ang mismong animation (1920x1080): puno ang screen, walang itim o malabo sa gilid. Sa 4:5, ginagawa
+            itong patayo (9:16) at ang gitna ang natitira, kung nasaan ang mga mukha at caption.
           </p>
         </fieldset>
 

@@ -35,10 +35,12 @@ CH="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -f "$CH" ] && expo
 ```
 
 ## Steps
+**16:9 (YouTube):** when the reel is for YouTube, turn the folder with `pahiga.mjs` right after step 1 and follow `/viral-short`'s "16:9 (YouTube)" section; the numbers below are for 9:16.
+
 1. **Reel folder.** `cp -R "$PINTA/engine" "$ROOT/reels/<slug>"`, then link the packages:
    `powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(cygpath -w "$ROOT/reels/<slug>/node_modules")' -Target '$(cygpath -w "$KIT/node_modules")'"`.
 2. **Pictures, and their movement, before the voice.** Write `pinta.json` (the engine's is the Kanlaon example; replace it) and paint:
-   `"$PINTA_PY" "$PINTA/paint.py" pinta.json` writes `pics/<name>.png` (768 x 1344) and `pics/<name>.depth.png`.
+   `"$PINTA_PY" "$PINTA/paint.py" pinta.json` writes `pics/<name>.png` (768 x 1344; 1344 x 768 in a 16:9 folder, and its clips 832 x 480) and `pics/<name>.depth.png`.
    Paint before recording: the Tagalog voice holds about 6 GB of the graphics card for 10 minutes after its last line,
    and paint.py waits for it (up to 15 minutes) before it paints slowly in parts.
    - One picture per beat of the story: 6 to 9 for a 30 to 45 s reel (a new picture every 3 to 5 s; a picture may
@@ -138,7 +140,7 @@ picture's depth at its point):
 - An `update` may also return `ui(g, W, H, t)` to draw in 2D over the picture and under the captions (a title, a map line).
 
 ## Framing and look
-- Captions sit at about 0.7 to 0.78 of the frame's height: keep faces and the key thing above about 0.65, and pick a
+- Captions sit at about 0.7 to 0.78 of the frame's height (16:9: 0.85 to 0.93, so 0.8 in place of 0.65): keep faces and the key thing above about 0.65, and pick a
   `look` that puts them there (a look below the picture's middle raises its subject in the frame).
 - People move: every shot of a person or a creature uses a picture with a `kilos`, so the owner sees them act, not
   a still painting with the camera moving over it.

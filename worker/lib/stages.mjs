@@ -7,16 +7,16 @@ import { lastEvening, reportDue, reportPrompt, validateReport } from './report.m
 import { compactPage, statsDue } from './stats.mjs';
 import { isOutOfSpace, putVideo, withRoom } from './room.mjs';
 import { exportNew } from './pcfolder.mjs';
-import { FRAMES } from './media.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;     // reels/<slug> is deleted and recreated, so it must stay inside reels/
 // How long Claude may take to make a short reel; a longer reel gets more in proportion (lengthOf(reel).scale). A painted
-// reel (pinta) gets three times as long: its pictures are painted, and its people brought to life, on the PC first.
+// reel (pinta) gets three times as long: its pictures are painted, and its people brought to life, on the PC first. A
+// 16:9 one gets half as much again: its frames are drawn at 1920x1080, which takes about twice as long a frame.
 // A timer longer than MAX_TIMER_MS (about 24.8 days) fires at once in Node, which would stop Claude as it starts: a
 // typed length past about 6.2 hours would reach it, so every time is capped there.
 const MAX_TIMER_MS = 2_147_483_647;
 const RENDER_MS = 3_600_000;
-const renderMs = reel => Math.min(MAX_TIMER_MS, RENDER_MS * lengthOf(reel).scale * (reel.engine === 'pinta' ? 3 : 1));
+const renderMs = reel => Math.min(MAX_TIMER_MS, RENDER_MS * lengthOf(reel).scale * (reel.engine === 'pinta' ? 3 : 1) * (reel.ratio === '16:9' ? 1.5 : 1));
 // How long Claude may take to write a script: an hour, plenty for one up to 5 minutes (scale 8); a longer reel's script
 // gets more in proportion, so a long one isn't cut off halfway.
 const SCRIPT_MS = 3_600_000;
@@ -202,13 +202,14 @@ export async function runRenderStage(reel, deps) {
     const { cover_time, ...post } = validatePost(readJson(join(dir, 'post.json'), `post: ${rel}/post.json`));
 
     steps.mark('upload');
+    if (reel.ratio === '16:9') await checkWide(media, video);
     const ratio = reframed(reel);
     const tall = ratio ? join(dir, `${reel.slug}-9x16.mp4`) : video;
     if (ratio) await reframe(media, video, tall, ratio);
     const seconds = await media.duration(video);
     const upload = join(dir, 'upload.mp4'), cover = join(dir, 'cover.jpg'), thumb = join(dir, 'thumbnail.jpg');
     await media.compress(video, upload);
-    // The thumbnail is drawn on a 9:16 frame (brand/thumbnail.html), then put in the reel's frame like the video.
+    // The thumbnail is drawn on a frame of the video, 9:16 or 16:9 (brand/thumbnail.html); a 4:5 one is cut like the video.
     await media.still(tall, Math.min(cover_time, Math.max(0, seconds - 0.1)), cover);
     const drawn = ratio ? join(dir, 'thumbnail-9x16.jpg') : thumb;
     await media.thumbnail(cover, post.thumbnail_text, drawn, await thumbnailLook(deps));
@@ -237,10 +238,16 @@ export async function runRenderStage(reel, deps) {
   }
 }
 
-// The frame the owner picked for the reel (reels.ratio, web/lib/reel.ts RATIOS) when it isn't the 9:16 every engine
-// makes: the finished video and its thumbnail are put in it here (media.mjs reframe). null for 9:16, for a reel from
-// before the choice, and for anything else.
-const reframed = reel => (reel.ratio !== '9:16' && Object.hasOwn(FRAMES, reel.ratio ?? '') ? reel.ratio : null);
+// The frame the owner picked for the reel (reels.ratio, web/lib/reel.ts RATIOS) when the engines don't draw it: 4:5 is
+// cut from the finished 9:16 video and its thumbnail here (media.mjs reframe). null for 9:16 and 16:9, which are drawn
+// in their own frame, for a reel from before the choice, and for anything else.
+const reframed = reel => (reel.ratio === '4:5' ? reel.ratio : null);
+
+// A 16:9 reel must have been drawn 16:9, at 1920x1080 or more: a tall video is never put inside a wide frame.
+async function checkWide(media, video) {
+  const [w, h] = await media.frameSize(video);
+  if (w * 9 !== h * 16 || w < 1920) throw new Error(`render: this reel is for YouTube (16:9), but its video came out ${w}x${h}, not 1920x1080`);
+}
 
 // The 9:16 video Claude made is kept as <slug>-9x16.mp4, and <slug>.mp4, the reel's video everywhere after this (the
 // upload, the PC's copy, "Kunin mula sa PC"), becomes the picked frame. It is made beside it first, so a half-made file

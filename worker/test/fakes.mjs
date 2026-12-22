@@ -83,13 +83,14 @@ export function fakeClaude(write = () => {}, { code = 0, output = '{"result":"ok
   return f;
 }
 
-export function fakeMedia({ seconds = 35.5 } = {}) {
+export function fakeMedia({ seconds = 35.5, size = [1080, 1920] } = {}) {
   const m = {
     calls: [],
     async compress(src, dst, ...more) { m.calls.push(['compress', src, dst, ...more]); copyFileSync(src, dst); },
     async still(src, sec, dst) { m.calls.push(['still', src, sec, dst]); writeFileSync(dst, 'jpg'); },
     async thumbnail(frame, text, dst, look) { m.calls.push(['thumbnail', frame, text, dst, look]); writeFileSync(dst, 'jpg'); },
     async reframe(src, dst, ratio) { m.calls.push(['reframe', src, dst, ratio]); writeFileSync(dst, `${readFileSync(src)} ${ratio}`); },
+    async frameSize() { return size; },
     async duration(file) { m.calls.push(['duration', file]); return seconds; },
   };
   return m;

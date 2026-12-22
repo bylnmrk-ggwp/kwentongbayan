@@ -16,7 +16,9 @@
 // The camera never shows past the picture's edge: it zooms in just enough for the parallax, dolly and roll asked for,
 // and a look too near an edge slides only as far as the picture allows.
 
-export const FRAME = 720 / 1280;   // the frame's width over its height
+import { W, H } from './frame.js';
+
+export const FRAME = W / H;   // the frame's width over its height
 
 const isNum = v => typeof v === 'number';
 const lerp = (a, b, k) => a + (b - a) * k;

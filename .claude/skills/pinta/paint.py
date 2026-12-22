@@ -10,7 +10,8 @@ pinta.json, in the reel folder:
      "iwas": "what no picture may have (the negative prompt), added to the built-in one",
      "larawan": [{"name": "kamay", "prompt": "what the picture shows", "seed": 7}, ...]}
 
-Writes pics/<name>.png (768 x 1344, a little wider than 9:16 so the camera has room) and pics/<name>.depth.png (white
+Writes pics/<name>.png (768 x 1344, a little wider than 9:16 so the camera has room; 1344 x 768 when the reel's
+src/frame.js says 16:9) and pics/<name>.depth.png (white
 is near). pics/<name>.json remembers what it was painted from, so a picture is painted again only when its prompt, seed
 or the reel's look change: to get another version of one picture, change its seed.
 
@@ -27,7 +28,7 @@ from pathlib import Path
 MODEL = 'Lykon/dreamshaper-xl-v2-turbo'
 VAE = 'madebyollin/sdxl-vae-fp16-fix'
 DEPTH = 'depth-anything/Depth-Anything-V2-Small-hf'
-W, H = 768, 1344                     # an SDXL size close to 9:16
+SIZES = {'9:16': (768, 1344), '16:9': (1344, 768)}   # SDXL sizes close to the frame
 STEPS, CFG = 8, 2.0                  # DreamShaper Turbo: 4 to 8 steps at CFG 2
 NEG = ('text, letters, words, watermark, signature, logo, frame, border, blurry, lowres, jpeg artifacts, deformed, '
        'disfigured, extra limbs, extra fingers, bad hands, bad anatomy, duplicate, cropped head, nsfw, nude')
@@ -35,7 +36,14 @@ NEED_GB = 6.0                        # free graphics memory the painter needs wi
 NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')
 
 
-def todo(plan, pics, only):
+def frame_of(reel):
+    """The reel's frame, from its src/frame.js (viral-short's pahiga.mjs turns it): '9:16' or '16:9'."""
+    file = Path(reel) / 'src' / 'frame.js'
+    found = re.search(r"RATIO = '([^']+)'", file.read_text(encoding='utf-8')) if file.exists() else None
+    return found.group(1) if found else '9:16'
+
+
+def todo(plan, pics, only, size=SIZES['9:16']):
     """The pictures to paint: [(picture, what it is painted from)]. Every new or changed one, or only the names given."""
     names = [p['name'] for p in plan['larawan']]
     for n in names:
@@ -50,6 +58,8 @@ def todo(plan, pics, only):
     jobs = []
     for p in plan['larawan']:
         key = {'prompt': ', '.join(s for s in [p['prompt'].strip(), style] if s), 'seed': int(p.get('seed', 1)), 'negative': neg}
+        if size != SIZES['9:16']:
+            key['size'] = list(size)         # a reel turned to 16:9 is painted again
         done = pics / f"{p['name']}.json"
         fresh = all((pics / f"{p['name']}{end}").exists() for end in ('.png', '.depth.png')) \
             and done.exists() and json.loads(done.read_text(encoding='utf-8')) == key
@@ -119,7 +129,8 @@ def main():
     plan = json.loads(plan_path.read_text(encoding='utf-8'))
     pics = plan_path.parent / 'pics'
     pics.mkdir(exist_ok=True)
-    jobs = todo(plan, pics, set(sys.argv[2].split(',')) if len(sys.argv) > 2 else None)
+    W, H = SIZES[frame_of(plan_path.parent)]
+    jobs = todo(plan, pics, set(sys.argv[2].split(',')) if len(sys.argv) > 2 else None, (W, H))
     if not jobs:
         print('every picture is already painted')
         return

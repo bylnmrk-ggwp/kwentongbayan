@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from paint import NEG, todo  # noqa: E402
+from paint import NEG, SIZES, frame_of, todo  # noqa: E402
 
 PLAN = {'istilo': 'digital painting', 'iwas': 'modern clothes',
         'larawan': [{'name': 'kamay', 'prompt': 'hands on a stone altar', 'seed': 7},
@@ -44,6 +44,19 @@ class Todo(unittest.TestCase):
         self.assertEqual(self.names({**PLAN, 'istilo': 'oil painting'}), ['kamay', 'bundok'])
         (self.pics / 'bundok.depth.png').unlink()
         self.assertEqual(self.names(), ['bundok'], 'a picture without its depth map is painted again')
+
+    def test_a_reel_turned_to_16_9_is_painted_wide_and_a_9_16_one_as_before(self):
+        reel = Path(tempfile.mkdtemp())
+        self.assertEqual(frame_of(reel), '9:16')
+        engine = Path(__file__).resolve().parent.parent / 'engine'
+        self.assertEqual(frame_of(engine), '9:16')
+        (reel / 'src').mkdir()
+        (reel / 'src' / 'frame.js').write_text("export const RATIO = '16:9';", encoding='utf-8')
+        self.assertEqual(SIZES[frame_of(reel)], (1344, 768))
+        for p, key in todo(PLAN, self.pics, None):
+            self.assertNotIn('size', key)
+            painted(self.pics, p['name'], key)
+        self.assertEqual(len(todo(PLAN, self.pics, None, SIZES['16:9'])), 2, 'turned after painting: painted again')
 
     def test_named_pictures_are_painted_again_even_when_unchanged(self):
         for p, key in todo(PLAN, self.pics, None):

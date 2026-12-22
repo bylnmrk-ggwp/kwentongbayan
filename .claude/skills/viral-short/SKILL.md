@@ -1,6 +1,6 @@
 ---
 name: viral-short
-description: Makes a finished, narrated vertical short (9:16, 30 to 40 s) from a topic or a niche - a hook-first script, a voiceover in the user's own cloned voice from Voicebox, captions timed word by word, an animated explainer (2D stick-figure, 3D cartoon, a 3D barangay with 2D people, or painted pictures that move) and a post kit (titles, caption, hashtags). Use when the user runs /viral-short or asks for a viral short, reel or TikTok with a voiceover.
+description: Makes a finished, narrated vertical short (9:16, 30 to 40 s) from a topic or a niche - a hook-first script, a voiceover in the user's own cloned voice from Voicebox, captions timed word by word, an animated explainer (2D stick-figure, 3D cartoon, a 3D barangay with 2D people, or painted pictures that move) and a post kit (titles, caption, hashtags). A YouTube video is drawn 16:9 instead when asked. Use when the user runs /viral-short or asks for a viral short, reel or TikTok with a voiceover.
 ---
 
 # /viral-short
@@ -112,6 +112,16 @@ Write `$ROOT/reels/<slug>/post.md`:
 - **Kanta (idagdag sa app pagpo-post)**: only when the render prompt has a "Song:" line; write it as that line gives it.
 
 Hand over the mp4 path, `audit_sheet.jpg`, `post.md` and the duration.
+
+## 16:9 (YouTube)
+Only when the render prompt has a "Frame: 16:9" line, or the user asks for a YouTube (landscape) video; everything else stays 9:16 as written above. The animation itself is drawn wide, at a real 1920x1080: never make a 9:16 video and put it inside a 16:9 frame, over a blur or over black.
+1. **Turn the folder**, right after step 4 copies the engine into it (for pinta before anything is painted): `node "$VS/pahiga.mjs" "$ROOT/reels/<slug>"`. It works for all four engines and says `now 16:9 (1920x1080)`. Run it again after copying any engine file (`main.js`, `env.js`…) in from an older reel: it leaves alone what is already turned. If it stops on a line it doesn't know, set that line for 1920x1080 by hand.
+2. **Pixel numbers.** bayan and pinta: the layout is 1280 x 720 (`W`, `H` from `src/frame.js`), drawn at 1.5 times; captions are one line at y 610 to 670, so faces and key props stay above y 595 (`K.CAP_TOP`). zach-d-films: also 1280 x 720, captions at y 608 to 660. stick-figure: the canvas and its world are 1920 x 1080, the middle is (960, 540), so a resting camera is `{ x: 960, y: 540, z: 1 }`, captions are at y 950, and faces stay above y 880 (the older props' own 540 and 960 defaults are for 9:16: pass wide ones).
+3. **Shots are composed for the wide frame**, not a 9:16 shot with more wall beside it. The frame is 1.78 times as wide as it is tall: put a person on a third and let the place, a second person or the thing the line names fill the rest; two people fit side by side in a medium shot; go one size closer than in 9:16 (a wide shot leaves people tiny on a phone). Mix close, medium and wide as before.
+4. **The sets reach both edges.** At a distance d the camera sees 2 x d x tan(fov / 2) x 1.78 metres across: at fov 38, 1.22 x d, three times what 9:16 sees. A room (`silid`) needs its back wall wider than that at its own distance (`w` 8 to 10 for a medium shot, or a closer camera), with furniture out to the sides; painted backgrounds and floors in stick-figure run from about x -400 to 2320. In every still look at the left and right edges: no end of a wall, no empty void, no black.
+5. **Render and mux** as the engine says, with `-vf scale=1920:1080:flags=lanczos` in place of `scale=1080:1920` (stick-figure's `make.sh` needs no change). A frame takes about twice as long as a 9:16 one (0.6 to 0.9 s in bayan): count on it when you plan the check-and-fix rounds.
+6. **Check** with `"$PY" "$VS/suri_video.py" <mp4> --out "$ROOT/reels/<slug>" --frame 16:9`: it wants 1920x1080 and calls black bars at the sides a `MALI`. The worker refuses a 16:9 reel whose video is not 1920x1080.
+The channel's logo is not drawn in the animation: the worker puts it on every finished video, in the top right corner of a 16:9 one, so keep faces and words out of that corner (the last 200 x 190 px).
 
 ## Channel: Kwentong Bayan
 The default channel is **Kwentong Bayan**: Filipino stories and culture for YouTube Shorts and Facebook Reels.

@@ -1,10 +1,11 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
 <!-- A Kwentong Bayan reel thumbnail: the reel's best frame, the title in gold, the logo. thumbnail.js renders it:
-     thumbnail.html?frame=<file URL of a 1080x1920 frame>&text=<2 to 6 words>[&logo=0][&kulay=…][&font=…][&puwesto=…]
+     thumbnail.html?frame=<file URL of a 1080x1920 or 1920x1080 frame>&text=<2 to 6 words>[&logo=0][&kulay=…][&font=…][&puwesto=…]
      The owner picks the look on the website's Settings page (web/lib/thumbnail.ts, whose test checks every choice
      there is drawn here). A choice left out, or one not listed here, is the default: the look every thumbnail had
-     before (the logo on, the title in gold Lora at the bottom). -->
+     before (the logo on, the title in gold Lora at the bottom). A frame wider than it is tall (a 16:9 reel) makes a
+     1920x1080 thumbnail, laid out for YouTube (body[data-pahiga]). -->
 <style>
 @font-face { font-family: Lora; src: url(fonts/Lora-Variable.ttf); font-weight: 400 700; }
 @font-face { font-family: Jakarta; src: url(fonts/PlusJakartaSans-Variable-latin.woff2); font-weight: 200 800; }
@@ -32,6 +33,13 @@ body[data-kulay=ginto] { --fill: linear-gradient(#fff2c4, #f3c65c 50%, #c7892d);
 body[data-kulay=puti]  { --fill: linear-gradient(#ffffff, #f4f4f4 50%, #d2d2d2); }
 body[data-kulay=dilaw] { --fill: linear-gradient(#fffbd0, #ffe14d 50%, #f5b800); }
 body[data-kulay=pula]  { --fill: linear-gradient(#ffc9c0, #ff5a4a 50%, #d4231c); }
+/* 16:9 (YouTube): the logo in the top left corner, the title along the bottom, above the length YouTube puts in the
+   bottom right corner. The dark band hides the reel's own captions, as in 9:16. */
+html[data-pahiga], [data-pahiga] body, [data-pahiga] #frame { width: 1920px; height: 1080px; }
+[data-pahiga] body { position: relative; }   /* what the title's bottom is measured from */
+[data-pahiga] #logo { top: 56px; left: 64px; width: 200px; height: 200px; }
+[data-pahiga] #title { left: 140px; width: 1640px; bottom: 110px; }
+[data-pahiga] body[data-puwesto=gitna] #title { bottom: auto; top: 560px; }
 </style></head>
 <body>
 <img id="frame" alt=""><div id="shade"></div>
@@ -50,8 +58,13 @@ look.logo = q.get('logo') === '0' ? '0' : '1';
 const box = document.getElementById('title'), span = box.querySelector('span');
 span.textContent = q.get('text') || '';
 // Where the title may be: the bottom band, or the middle (under the logo, clear of the platforms' buttons).
-const BAND = { ibaba: [1000, 1500], gitna: [700, 1220] }[look.puwesto];
-const MAX = 150, MIN = 48, WIDTH = 880, [TOP, BOTTOM] = BAND, LINES = 3;
+const BANDS = { ibaba: [1000, 1500], gitna: [700, 1220] }, WIDE = { ibaba: [560, 980], gitna: [340, 780] };
+let BAND = BANDS[look.puwesto], WIDTH = 880, LINES = 3, [TOP, BOTTOM] = BAND;
+const MAX = 150, MIN = 48;
+function pahiga() {                      // the frame is a 16:9 one: its own band, two long lines at most
+  document.documentElement.dataset.pahiga = '1';
+  BAND = WIDE[look.puwesto]; [TOP, BOTTOM] = BAND; WIDTH = 1640; LINES = 2;
+}
 const LINE = look.font === 'makapal' ? 1.04 : 1.08;      // the line-height of #title above
 
 function lines() { return Math.round(span.getBoundingClientRect().height / (parseFloat(box.style.fontSize) * LINE)); }
@@ -60,7 +73,7 @@ function fits() {                       // judged on the glyphs themselves, whic
   return box.scrollWidth <= WIDTH && r.top >= TOP && r.bottom <= BOTTOM && lines() <= LINES;
 }
 
-function fit() {                          // largest size from 150 px down that keeps 3 lines inside x 100-980 and the band
+function fit() {                          // largest size from 150 px down that keeps the lines inside the title's width and the band
   let size = MAX;
   for (; size > MIN; size -= 2) { box.style.fontSize = size + 'px'; if (fits()) break; }
   box.style.fontSize = size + 'px';
@@ -75,7 +88,7 @@ const loaded = img => img.complete && img.naturalWidth ? Promise.resolve() :
   new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('could not load ' + img.src)); });
 frame.src = q.get('frame');
 Promise.all([document.fonts.load('700 100px Lora'), document.fonts.load('800 100px Jakarta'), loaded(frame), loaded(logo)])
-  .then(() => { fit(); document.body.dataset.ready = '1'; })
+  .then(() => { if (frame.naturalWidth > frame.naturalHeight) pahiga(); fit(); document.body.dataset.ready = '1'; })
   .catch(e => { window.__error = e.message; document.body.dataset.ready = '1'; });
 </script>
 </body></html>

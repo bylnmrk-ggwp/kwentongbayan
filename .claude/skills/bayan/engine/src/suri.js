@@ -3,6 +3,8 @@
 // value, mali }] } (mali: this moment counts toward MALI, e.g. the face is big enough to matter). pagsamahin joins the
 // same check of the same person in back-to-back moments of one shot into a range and gives it its level; buod prints them.
 
+import { W } from './frame.js';
+
 // per check: how long a range must last to be MALI (seconds of back-to-back `mali` moments; null: never MALI), how long
 // to be shown at all as BABALA, how its value reads, and which of two values is worse (the range keeps the worst)
 const max = (a, b) => b > a, min = (a, b) => b < a;
@@ -10,7 +12,7 @@ const cm = v => v == null ? '?' : v.toFixed(2);
 export const TUNTUNIN = {
   captions: { mali: 1, babala: 0, worse: max, text: v => `the face is under the captions (y ${v})` },
   top: { mali: 1, babala: 0, worse: min, text: v => `the face is cut at the top (y ${v})` },
-  side: { mali: null, babala: 1, worse: (a, b) => Math.abs(b - 360) > Math.abs(a - 360), text: v => `the face is cut at the side (x ${v})` },
+  side: { mali: null, babala: 1, worse: (a, b) => Math.abs(b - W / 2) > Math.abs(a - W / 2), text: v => `the face is cut at the side (x ${v})` },
   hidden: { mali: 1, babala: 0, worse: max, text: v => `the face is hidden behind something (${v} of 5 rays blocked)` },
   floating: { mali: .5, babala: 0, worse: (a, b) => a == null || (b != null && b > a), text: v => v == null ? 'nothing under the feet (or sunk 0.3 m or more)' : `floating ${cm(v)} m` },
   sinking: { mali: null, babala: .5, worse: max, text: v => `sinking ${cm(v)} m` },
