@@ -73,6 +73,10 @@ test('renderPrompt carries every approved line verbatim and the blocker file', (
     'Voice: Me', 'thumbnail_text', 'cover_time']) assert.ok(p.includes(s), s);
 });
 
+test('renderPrompt keeps the animation on Fable when a subagent makes it', () => {
+  assert.match(renderPrompt({ id: ID, slug: 's', engine: 'bayan', voice: 'Me', script: ['a'] }, 'reels/s'), /subagent, start it with model "fable"/);
+});
+
 test('renderPrompt carries the minutes the job has, so the check-and-fix rounds stop in time', () => {
   const base = { id: ID, slug: 's', engine: 'bayan', voice: '', notes: '', script: ['Isa.'] };
   const p = renderPrompt(base, 'reels/s', { minutes: 144 });

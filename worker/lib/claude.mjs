@@ -12,20 +12,25 @@ const SCRIPT_DENIED = ['Read(./**/.env)', 'Read(./**/.env.*)'];
 const REPORT_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit'];
 const REPORT_ALLOWED = ['Read', 'Glob', 'Grep', 'Edit(./reels/_reports/**)'];
 
+// The owner's choice (2026-12-23): Opus 5.6 writes the script; Fable makes the video, its animation and its people. The
+// other stages use this PC's default model.
+const SCRIPT_MODEL = 'claude-opus-5-6';
+const RENDER_MODEL = 'claude-fable-5-2';
+
 // The Code page (lib/code.mjs): the owner's own change to the repo, in its own copy, with full rights like the render.
 // It streams each step as one JSON line, so the website can show the work as it happens; `resume` carries on the
 // conversation's Claude session.
 export function claudeArgs(stage, { resume } = {}) {
   const base = ['-p', '--output-format', 'json'];
   if (stage === 'script') {
-    return [...base, '--permission-mode', 'dontAsk', '--tools', SCRIPT_TOOLS.join(','), '--allowedTools', SCRIPT_ALLOWED.join(','),
+    return [...base, '--model', SCRIPT_MODEL, '--permission-mode', 'dontAsk', '--tools', SCRIPT_TOOLS.join(','), '--allowedTools', SCRIPT_ALLOWED.join(','),
       '--disallowedTools', SCRIPT_DENIED.join(',')];
   }
   if (stage === 'report') {
     return [...base, '--permission-mode', 'dontAsk', '--tools', REPORT_TOOLS.join(','), '--allowedTools', REPORT_ALLOWED.join(','),
       '--disallowedTools', SCRIPT_DENIED.join(',')];
   }
-  if (stage === 'render') return [...base, '--permission-mode', 'bypassPermissions'];
+  if (stage === 'render') return [...base, '--model', RENDER_MODEL, '--permission-mode', 'bypassPermissions'];
   if (stage === 'code') {
     return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'bypassPermissions',
       ...(resume ? ['--resume', resume] : [])];

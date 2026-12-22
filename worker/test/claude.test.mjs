@@ -24,6 +24,12 @@ test('the render stage keeps full rights (it records, animates and renders)', ()
   assert.ok(!a.includes('--tools'));
 });
 
+test('Opus 5.6 writes the script and Fable makes the video; the other stages keep the default model', () => {
+  assert.equal(after(claudeArgs('script'), '--model'), 'claude-opus-5-6');
+  assert.equal(after(claudeArgs('render'), '--model'), 'claude-fable-5-2');
+  for (const s of ['report', 'code']) assert.ok(!claudeArgs(s).includes('--model'), s);
+});
+
 test('both run headless with JSON output', () => {
   for (const s of ['script', 'render']) {
     const a = claudeArgs(s);

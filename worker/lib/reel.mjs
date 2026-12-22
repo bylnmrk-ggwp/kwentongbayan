@@ -532,6 +532,7 @@ ${languageLine(reel)} The captions show the script's words; the titles and capti
 Owner's notes: ${reel.notes?.trim() || 'none'}${feedbackLine(reel)}${lengthLines(reel)}${frameLine(reel)}${paceLine(reel)}${MUSIC_LINE}${songLine(reel)}${uriPost(reel)}${timeLine(minutes)}
 Never download or use footage, sound or pictures from a linked video: the script already retells its story, the animation is drawn in code and the voice is the one above.
 Reel folder: ${dir} (it does not exist yet: create it from the engine as step 4 says)
+If you give any of the animation or the characters to a subagent, start it with model "fable": the owner wants Fable to make them.
 
 script.json must be exactly these lines, in this order, word for word:
 ${JSON.stringify(reel.script, null, 1)}
