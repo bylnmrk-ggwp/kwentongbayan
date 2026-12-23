@@ -133,7 +133,8 @@ function SearchResults({ found, here, options, folders, thumbs }: {
   );
 }
 
-// The reels as cards, two in a row: the picture above the words on a phone, beside them on a wider screen. `showFolder` says which folder each is in, for
+// The reels as cards, two in a row: the picture above the words on a phone, beside them on a wider screen. On a phone the
+// picture is its lower part, where the thumbnail has its title and faces, so a card isn't too tall. `showFolder` says which folder each is in, for
 // search results that come from every folder.
 function ReelCards({ reels, options, folders = [], thumbs, label, showFolder = false }: {
   reels: ListedReel[]; options: { id: string; label: string }[]; folders?: Folder[]; thumbs: Map<string, string | undefined>;
@@ -142,14 +143,14 @@ function ReelCards({ reels, options, folders = [], thumbs, label, showFolder = f
   return (
     <ul aria-label={label} className="grid grid-cols-2 gap-3">
       {reels.map(r => (
-        <li key={r.id} className="card flex min-w-0 flex-col gap-3 p-3 transition hover:border-gold/60">
-          <Link href={`/reels/${r.id}`} className="flex flex-col gap-3 sm:flex-row">
+        <li key={r.id} className="card flex min-w-0 flex-col gap-2 p-2.5 transition sm:gap-3 sm:p-3 hover:border-gold/60">
+          <Link href={`/reels/${r.id}`} className="flex flex-col gap-2 sm:flex-row sm:gap-3">
             {thumbs.get(r.id)
               // eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing
-              ? <img src={thumbs.get(r.id)} alt="" className="aspect-[9/16] w-full rounded-md sm:aspect-auto sm:h-28 sm:w-16 sm:shrink-0 object-cover" />
-              : <div className="flex items-center justify-center bg-night/80 aspect-[9/16] w-full rounded-md sm:aspect-auto sm:h-28 sm:w-16 sm:shrink-0"><Moon aria-hidden="true" className="size-6 text-gold/60" /></div>}
+              ? <img src={thumbs.get(r.id)} alt="" className="aspect-[4/5] w-full rounded-md sm:aspect-auto sm:h-28 sm:w-16 sm:shrink-0 object-cover object-bottom" />
+              : <div className="flex items-center justify-center bg-night/80 aspect-[4/5] w-full rounded-md sm:aspect-auto sm:h-28 sm:w-16 sm:shrink-0"><Moon aria-hidden="true" className="size-6 text-gold/60" /></div>}
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="line-clamp-3 font-semibold leading-snug wrap-anywhere">
+              <p className="line-clamp-2 text-sm font-semibold leading-snug wrap-anywhere sm:line-clamp-3 sm:text-base">
                 {r.episode && !r.post && <span className="mr-1.5 text-gold">EP {r.episode}</span>}
                 {r.post?.titles[0] ?? r.title ?? r.topic}
               </p>

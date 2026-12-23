@@ -46,10 +46,10 @@ export function FolderCard({ folder, reels, folders }: { folder: Folder; reels: 
   if (mode === 'delete') return <DeleteCard folder={folder} done={() => setMode('view')} />;
   return (
     <div className="card relative flex h-full items-center gap-1 p-0 transition hover:border-gold/60">
-      <Link href={`/?folder=${folder.id}`} className="flex min-w-0 flex-1 flex-col gap-2 self-stretch p-3 sm:flex-row sm:items-center sm:gap-3 sm:pr-0">
-        <FolderGlyph folder={folder} className="size-8" />
+      <Link href={`/?folder=${folder.id}`} className="flex min-w-0 flex-1 flex-col gap-1 self-stretch p-2.5 sm:flex-row sm:items-center sm:gap-3 sm:p-3 sm:pr-0">
+        <FolderGlyph folder={folder} className="size-6 sm:size-8" />
         <span className="min-w-0">
-          <span className="line-clamp-2 font-semibold leading-snug wrap-anywhere sm:line-clamp-1">{folder.name}</span>
+          <span className="line-clamp-2 text-sm font-semibold leading-tight wrap-anywhere sm:line-clamp-1 sm:text-base sm:leading-snug">{folder.name}</span>
           <span className="block text-xs text-cream/50">{inside}</span>
         </span>
       </Link>
@@ -71,7 +71,7 @@ function FolderMenu({ name, onRename, onStyle, onDelete }: { name: string; onRen
   }, [open]);
   const item = 'flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-white/10 focus:bg-white/10 focus:outline-none';
   return (
-    <div ref={box} className="absolute right-0 top-1 shrink-0 pr-1 sm:relative sm:top-0">
+    <div ref={box} className="absolute right-0 top-0 shrink-0 sm:relative sm:pr-1">
       <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
         aria-label={`Mga opsyon para sa folder na ${name}`}
         className="grid h-11 w-11 place-items-center rounded-full text-cream/70 hover:bg-white/10 hover:text-gold">
