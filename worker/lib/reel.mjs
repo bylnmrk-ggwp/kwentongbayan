@@ -104,8 +104,9 @@ const noteOf = line => (TAG.exec(line)?.[2] ?? '').replace(/[[\]|()]/g, ' ').rep
 const untagged = line => String(line).replace(TAG, '');
 const tagged = ({ tag, note, text }) => (tag ? `[${tag}${note ? `|${note}` : ''}] ${text}` : text);
 // A line as the voice and the captions get it: without quote marks, which captions of 1 to 3 words would show as
-// stray marks (and which would hide the end of a sentence from captions.py).
-const unquoted = text => text.replace(QUOTE_MARKS, '').replace(/\s+/g, ' ').trim();
+// stray marks (and which would hide the end of a sentence from captions.py). The old word "salas" goes on as "sala", the
+// one change made to the owner's own words: the owner heard it as a mistake (2026-12-23). The surname Salas stays.
+const unquoted = text => text.replace(QUOTE_MARKS, '').replace(/\bsalas\b/g, 'sala').replace(/\s+/g, ' ').trim();
 // What a line says: its words without the voice tag or quote marks, in any case and spacing.
 export const spokenWords = line => unquoted(untagged(line)).toLowerCase();
 // A line that is wholly a character's quoted words: "Sino 'yan?" (it starts and ends with a quote mark, and has no
@@ -193,7 +194,7 @@ const SKILL = '.claude/skills/viral-short/SKILL.md';
 // reel is read by the channel's Tagalog voice (voice/tagalog_voice_server.py, which voicebox_tts.py reaches for any
 // voxcpm:* voice) and an English one by the owner's Voicebox voice.
 const LANGUAGES = {
-  tagalog: { name: 'Tagalog', rule: 'plain everyday Tagalog, the way a Filipino tells a story to a friend today: never deep, old-fashioned or formal, and not slang either. Use the common word: "pero", not "ngunit" or "subalit"; "kasi", not "sapagkat"; "para", not "upang"; "alam", not "batid"; "parang", not "tila"; "lang", not "lamang"; "noon", not "nang mga panahong iyon". A thing everyone calls by a borrowed word keeps that word, never a deep Tagalog name for it, written the way people write it: a word Tagalog made its own long ago in its Tagalog spelling (kolehiyo, trabaho, eskwela, kuwarto), and a word people say in English in its English spelling: "nurse", not "nars"; "tuition", not "matrikula"; "dorm", not "dormitoryo"; "graduation", not "pagtatapos"; "cellphone", not "selpon"; "jeep", not "dyip". Every line is Tagalog: no English sentences and no Taglish phrases, only such single everyday words.',
+  tagalog: { name: 'Tagalog', rule: 'plain everyday Tagalog, the way a Filipino tells a story to a friend today: never deep, old-fashioned or formal, and not slang either. Use the common word: "pero", not "ngunit" or "subalit"; "kasi", not "sapagkat"; "para", not "upang"; "alam", not "batid"; "parang", not "tila"; "lang", not "lamang"; "sala", not "salas"; "noon", not "nang mga panahong iyon". A thing everyone calls by a borrowed word keeps that word, never a deep Tagalog name for it, written the way people write it: a word Tagalog made its own long ago in its Tagalog spelling (kolehiyo, trabaho, eskwela, kuwarto), and a word people say in English in its English spelling: "nurse", not "nars"; "tuition", not "matrikula"; "dorm", not "dormitoryo"; "graduation", not "pagtatapos"; "cellphone", not "selpon"; "jeep", not "dyip". Every line is Tagalog: no English sentences and no Taglish phrases, only such single everyday words.',
     voice: "voxcpm:kuwentista (the channel's Tagalog narrator: a young man telling his own story to a friend, lively, quick and expressive; served on this PC by voice/tagalog_voice_server.py; voicebox_tts.py reaches it by itself)" },
   english: { name: 'English', rule: 'English. Every line is in English.',
     voice: "the owner's cloned Voicebox profile (voicebox_tts.py --list); if there is none, kokoro:am_michael" },

@@ -91,6 +91,13 @@ test("renderPrompt passes the owner's notes on to the render, and says when ther
   assert.ok(renderPrompt({ ...base, notes: '  ' }, 'reels/s').includes("Owner's notes: none"));
 });
 
+test('an own script\'s "salas" is read and shown as "sala"; the surname stays', () => {
+  const own = ['Ang lahat sa salas ay abala.', '[lola] Nasa salas si Mang Salas.'];
+  const want = ['Ang lahat sa sala ay abala.', '[lola] Nasa sala si Mang Salas.'];
+  assert.deepEqual(validateOwnDraft({}, own).script, want);
+  assert.deepEqual(validateOwnDraft({ script: own }, own), { script: want, changed: false });
+});
+
 test('both prompts name the narration language: plain everyday Tagalog by default, or English', () => {
   const base = { id: ID, slug: 's', topic: 'T', engine: 'stick-figure', notes: '', voice: '', script: ['Line one.'] };
   for (const make of [r => scriptPrompt(r, 'reels/_drafts/s.json'), r => renderPrompt(r, 'reels/s')]) {
@@ -98,7 +105,7 @@ test('both prompts name the narration language: plain everyday Tagalog by defaul
     assert.match(make(base), /Language: plain everyday Tagalog/, 'a reel from before the choice existed');
     // the owner (2026-12-21): "wag mong gawin na sobrang lalim ng tagalog": the common word, and borrowed words as people say them
     // and write them ("bakit nars ang tawag mo sa nurse": an English word people say keeps its English spelling)
-    for (const part of [/"pero", not "ngunit" or "subalit"/, /"kasi", not "sapagkat"/, /"lang", not "lamang"/, /never a deep Tagalog name for it/,
+    for (const part of [/"pero", not "ngunit" or "subalit"/, /"kasi", not "sapagkat"/, /"lang", not "lamang"/, /"sala", not "salas"/, /never a deep Tagalog name for it/,
       /its Tagalog spelling \(kolehiyo, trabaho, eskwela, kuwarto\)/, /"nurse", not "nars"/, /"tuition", not "matrikula"/, /"dorm", not "dormitoryo"/,
       /"cellphone", not "selpon"/, /"jeep", not "dyip"/, /no English sentences and no Taglish phrases/]) assert.match(make(base), part);
     assert.doesNotMatch(make(base), /usual Tagalog spelling|kolehiyo, selpon/, 'the old rule respelled English words ("nars")');
