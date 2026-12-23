@@ -235,9 +235,9 @@ def resample(samples, src, dst):
 # "Tay…" was cut to about 0.12 s and came out "tey" (F1 570-680 Hz, F2 2000-2490) in 6 takes of 6. Sent "Tai…" it was
 # open (F1 >= 740) in 4 of 8, "Tai,…" in 5 of 7, "Taai…" in 8 of 8 ("Naai…" 6 of 7, once drawn out "na-a"), about
 # 0.3 s long like a "Tay," before a comma. So a Tagalog word ending in -ay is sent spelled -ai ("Tai,", "bahai",
-# 6 of 7 open), and -aai before trailing dots ("Taai…"); the dots and their pause stay. The PC's voices say -ay
-# right as written ("Tay," heard as "tie") and a respelled "Nai, mai bahai" came out "Na i-mai…", so they get the
-# script's own spelling; "-aw" (ikaw, araw) ElevenLabs already says right. English words and the particle "ay" stay.
+# 6 of 7 open), and -aai before trailing dots ("Taai…"); the dots and their pause stay. The PC's voices say a longer
+# word right as written ("Nanay", "bahay") and "mai bahai" came out "Na i-mai…", so they get the script's own spelling,
+# but for "Nay" and "Tay" alone (pc_spoken below); "-aw" (ikaw, araw) ElevenLabs already says right. English words and the particle "ay" stay.
 ENGLISH_AY = frozenset('''okay day today yesterday birthday holiday everyday someday payday weekday midday monday tuesday
     wednesday thursday friday saturday sunday play display replay gameplay cosplay roleplay screenplay overlay way anyway
     highway subway hallway doorway runway railway gateway getaway pay stay delay relay essay spray tray gray ray jay pray
@@ -253,6 +253,13 @@ def spoken(text):
         a, i = word[-2], ('I' if word[-1] == 'Y' else 'i')
         return word[:-1] + (a + i if dots else i) + dots
     return re.sub(r'\b(\w+ay)\b(…|\.\.\.)?', ai, text, flags=re.IGNORECASE)
+
+
+def pc_spoken(text):
+    """A line as a PC voice is sent it. "Nay" and "Tay" alone, calling a parent, came out "ney" (the owner heard "niy",
+    2026-12-22; "Nay," shut, F1 about 400 Hz, in 4 takes of 4 by [ginoo]); spelled "Nai" and "Tai" the a was open in
+    all 26 takes, by 5 voices."""
+    return re.sub(r"[’‘']?\b([NT])ay\b", r'\1ai', text, flags=re.IGNORECASE)
 
 
 def speak_eleven(key, name, text, a, rate):
@@ -531,6 +538,8 @@ def finish(samples, rate, gain):
 # --- the take ----------------------------------------------------------------------------------------------------
 
 def speak(voice, text, a, rate, note=''):
+    if voice.startswith('voxcpm:'):
+        text = pc_spoken(text)
     body = {'model': a.model, 'voice': voice, 'input': text, 'response_format': 'wav', 'speed': a.speed}
     if note or a.instructions:
         body['instructions'] = note or a.instructions

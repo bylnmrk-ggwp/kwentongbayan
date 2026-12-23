@@ -404,6 +404,11 @@ class Spoken(unittest.TestCase):
             self.assertEqual(vt.spoken(text), text)
         self.assertEqual(vt.spoken('sumakay'), 'sumakai')
 
+    def test_a_pc_voice_gets_only_nay_and_tay_alone_respelled(self):
+        self.assertEqual(vt.pc_spoken('Nay, ako ’to. ’Tay… Opo, nay!'), 'Nai, ako ’to. Tai… Opo, nai!')
+        for text in ('Si Nanay at si Tatay, nasa bahay.', 'Inay, may tao po.', 'Buhay pa, tayo na.'):
+            self.assertEqual(vt.pc_spoken(text), text)
+
 
 class Takes(unittest.TestCase):
     def test_lines_in_one_voice_share_a_take_and_the_hook_stands_alone(self):
