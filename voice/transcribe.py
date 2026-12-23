@@ -11,11 +11,14 @@ TikTok's sound-only download is the music track the video uses (format "audio", 
 in it: a 2026-12-19 drama gave a 5-minute song instead of its story. So that one is skipped, and the video with its own
 sound is fetched instead (a few MB more).
 For YouTube it runs a little JavaScript with Node (already on this PC) and yt-dlp-ejs, from yt-dlp[default].
-Whisper (openai/whisper, MIT, the "turbo" model, about 1.5 GB, downloaded on first use) writes it down; it knows
-Tagalog. It uses the graphics card when there is room, else the processor (slower; the Tagalog voice may be holding
+Whisper writes it down; it knows Tagalog. With a Groq key it runs at Groq, in seconds (groq_listen.py). Without one, or
+when Groq can't be reached, it runs here (openai/whisper, MIT, the "turbo" model, about 1.5 GB, downloaded on first
+use): it uses the graphics card when there is room, else the processor (slower; the Tagalog voice may be holding
 the card). Whisper needs ffmpeg on PATH.
 """
 import glob, json, os, sys, tempfile, warnings
+
+import groq_listen
 
 os.environ.setdefault('TQDM_DISABLE', '1')
 warnings.filterwarnings('ignore')
@@ -66,6 +69,9 @@ def fetch(url, folder):
 
 
 def listen(path):
+    said = groq_listen.hear(path)
+    if said:
+        return said
     import torch, whisper
     if torch.cuda.is_available():
         try:
