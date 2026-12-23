@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { ChevronRight, House, Laptop, Moon, Search, TriangleAlert, X } from 'lucide-react';
-import { folderOptions, folderPath, statusLabel, type Folder, type Reel } from '@/lib/reel';
+import { canDelete, folderOptions, folderPath, statusLabel, type Folder, type Reel } from '@/lib/reel';
 import type { StoredVideo } from '@/lib/storage';
 import { SEARCH_LIMIT, searchHref } from '@/lib/search';
 import { ThinProgress } from '@/components/RenderProgress';
 import { FolderCard, FolderPicker, NewFolderButton } from '@/components/Folders';
+import { DeleteReel } from '@/components/DeleteReel';
 import { FolderGlyph } from '@/components/FolderGlyph';
 import { ReelSearch } from '@/components/ReelSearch';
 
@@ -173,7 +174,11 @@ function ReelCards({ reels, options, folders = [], thumbs, label, showFolder = f
               <p className="text-xs text-cream/55">{when.format(new Date(r.created_at))}</p>
             </div>
           </Link>
-          {options.length > 0 && <FolderPicker id={r.id} folder={r.folder} options={options} />}
+          {/* The question before deleting takes a line of its own under the picker, so this row wraps. */}
+          <div className="flex flex-wrap items-start justify-end gap-2">
+            {options.length > 0 && <div className="min-w-0 flex-1"><FolderPicker id={r.id} folder={r.folder} options={options} /></div>}
+            {canDelete(r.status) && <DeleteReel id={r.id} title={r.post?.titles[0] ?? r.title ?? r.topic} />}
+          </div>
         </li>
       ))}
     </ul>

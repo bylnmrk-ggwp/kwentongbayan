@@ -274,11 +274,13 @@ export async function retryReel(id: string): Promise<FormState> {
 const BUSY: Status[] = ['scripting', 'rendering'];
 
 // The files go first: once the row is gone, storage no longer lets the owner delete them. Everything in the reel's
-// folder goes, so a video uploaded in pieces leaves none of them behind.
-export async function deleteReel(id: string): Promise<FormState> {
+// folder goes, so a video uploaded in pieces leaves none of them behind. From the reel's own page it goes back to the
+// list; with `stay` (the list's cards) it reloads the list where it is, in its folder or search.
+export async function deleteReel(id: string, stay = false): Promise<FormState> {
+  const leave = () => { if (!stay) redirect('/'); refresh(); return null; };
   const supabase = await createClient();
   const { data: reel } = await supabase.from('reels').select('status').eq('id', id).maybeSingle();
-  if (!reel) redirect('/');
+  if (!reel) return leave();
   if (!canDelete(reel.status)) return { error: 'Your PC is working on this reel. Delete it when it is done or failed.' };
   const bucket = supabase.storage.from('reels');
   const { data: listed, error: listError } = await bucket.list(id, { limit: 1000 });
@@ -287,7 +289,7 @@ export async function deleteReel(id: string): Promise<FormState> {
   if (filesError) return { error: `Could not delete the files: ${filesError.message}` };
   const { error } = await supabase.from('reels').delete().eq('id', id).not('status', 'in', `(${BUSY.join(',')})`);
   if (error) return { error: error.message };
-  redirect('/');
+  return leave();
 }
 
 // Folders. Row-level security keeps each owner to their own, and the database refuses two folders with the same name
