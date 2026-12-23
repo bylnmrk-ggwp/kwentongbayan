@@ -187,6 +187,8 @@ test("a creator's own story from a link becomes an original story with only its 
   const p = scriptPrompt(reel, 'd.json', source);
   assert.match(p, /made up by the creator.*don't retell it.*write your own original story that shares only its theme and the feeling it leaves/s);
   assert.match(p, /no character, scene, twist or detail taken from it/);
+  assert.match(p, /follow closely is how it is told.*way of talking.*your own characters, events and lines/s, 'its style is followed, not its words');
+  assert.match(p, /only the words that were heard, not the pictures: don't guess/);
   assert.doesNotMatch(p, /own invention.*write the error file/s, "a creator's story no longer fails the reel");
   assert.match(p, /no story and no theme.*write the error file/s, 'a video with nothing to build on still fails');
 });
