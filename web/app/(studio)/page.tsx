@@ -1,11 +1,12 @@
 import { Suspense } from 'react';
 import { createClient } from '@/lib/supabase/server';
-import { WORKING, currentFolder, type Folder } from '@/lib/reel';
+import { WORKING, currentFolder, folderPath, type Folder } from '@/lib/reel';
 import { SEARCH_LIMIT, searchFilter, searchParam, searchValue } from '@/lib/search';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { NewReelForm } from '@/components/NewReelForm';
 import { ReelBrowser, type Found, type ListedReel } from '@/components/ReelBrowser';
+import { LoadingCards, Slide } from '@/components/Slide';
 import { PushPrompt } from '@/components/PushToggle';
 
 const LISTED = 'id,created_at,topic,title,engine,status,post,duration,step,step_times,length,episode,folder,own_script,video_removed_at';
@@ -13,7 +14,7 @@ const LISTED = 'id,created_at,topic,title,engine,status,post,duration,step,step_
 export default function Home({ searchParams }: PageProps<'/'>) {
   return (
     <div className="space-y-8">
-      <Suspense fallback={<p className="text-cream/50">Loading your reels…</p>}>
+      <Suspense fallback={<LoadingCards label="Loading your reels…" />}>
         <Studio searchParams={searchParams} />
       </Suspense>
     </div>
@@ -56,14 +57,14 @@ async function Studio({ searchParams }: { searchParams: PageProps<'/'>['searchPa
   const thumbs = new Map(done.map((r, i) => [r.id, signed?.[i]?.signedUrl ?? undefined]));
 
   return (
-    <>
+    <Slide place={current?.id ?? 'top'} depth={folderPath(current, folders).length} className="space-y-8">
       <PcStatus />
       <Suspense fallback={null}><PhoneBar /></Suspense>
       <NewReelForm defaultVoice={process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? ''} startOpen={(placedRows ?? []).length === 0} />
       <ReelBrowser current={current} folders={folders} reels={reels} placed={(placedRows ?? []).map(r => r.folder)} thumbs={thumbs}
         found={found} />
       {shown.some(r => WORKING.includes(r.status)) && <AutoRefresh />}
-    </>
+    </Slide>
   );
 }
 

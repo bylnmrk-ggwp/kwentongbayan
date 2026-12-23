@@ -22,6 +22,7 @@ import { shareCaption } from '@/lib/share';
 import type { StoredVideo } from '@/lib/storage';
 import { markDownloaded } from '@/app/video-actions';
 import { ShareButton } from '@/components/ShareButton';
+import { LoadingCards, Slide } from '@/components/Slide';
 import { KeepNote, VideoOnPc, readKeepDays, readPc } from '@/components/Storage';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,7 +31,7 @@ const pill = 'inline-grid min-w-8 place-items-center rounded-full px-2.5 py-0.5 
 
 export default function ReelPage({ params }: PageProps<'/reels/[id]'>) {
   return (
-    <Suspense fallback={<p className="text-cream/50">Loading the reel…</p>}>
+    <Suspense fallback={<LoadingCards label="Loading the reel…" />}>
       <ReelView params={params} />
     </Suspense>
   );
@@ -75,6 +76,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   );
 
   return (
+    <Slide place={reel.id} depth={99}>
     <article className="space-y-6">
       <header className="space-y-2">
         <p className="text-sm text-cream/50">
@@ -167,6 +169,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         </ActionButton>
       )}
     </article>
+    </Slide>
   );
 }
 

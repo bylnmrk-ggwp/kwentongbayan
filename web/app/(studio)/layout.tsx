@@ -11,7 +11,8 @@ export default function StudioLayout({ children }: LayoutProps<'/'>) {
     <>
       <div className="lg:flex">
         <StudioNav />
-        <main className="min-w-0 flex-1 px-4 py-6 lg:px-8 lg:py-8">
+        {/* overflow-x-clip: a page sliding in (components/Slide.tsx) never makes the screen scroll sideways. */}
+        <main className="min-w-0 overflow-x-clip flex-1 px-4 py-6 lg:px-8 lg:py-8">
           <div className="mx-auto max-w-4xl">{children}</div>
         </main>
       </div>
