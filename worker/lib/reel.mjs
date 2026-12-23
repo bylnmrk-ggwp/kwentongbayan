@@ -221,6 +221,14 @@ const dramaSentences = reel => {
 };
 const sentencesFor = reel => (isDrama(reel) ? dramaSentences(reel) : lengthOf(reel).lines).join(' to ');
 const wordsFor = reel => lengthOf(reel).words[reel.language === 'english' ? 'english' : isScary(reel) ? 'scary' : isDrama(reel) ? 'drama' : 'tagalog'];
+// How a Tagalog story is told, except a Drama, which has its own rhythm (URI_RULES). On 2026-12-22 the owner asked for it
+// after 16 popular Pinoy animations were measured: about 6 words before a break, people talking to each other from the
+// start, moments with no words. Our two biggest hits had 6 to 7 words, the reels after them 11 to 15.
+const talkLine = reel => (languageOf(reel) === LANGUAGES.tagalog && uriOf(reel) !== 'drama'
+  ? `\nHow it is told: sentences of 4 to 8 words, one thing each; split a longer one in two. ${uriOf(reel) === 'paliwanag'
+    ? 'This is an explainer: let 1 or 2 short lines come from a made-up everyday person who asks or doubts what the viewer would, the first within the first 10 seconds; the facts stay with the narrator.'
+    : `People talk to each other, not only the narrator: ${isShort(reel) ? '3 to 6 short character lines' : 'at least 3 to 6 short character lines, and more as the reel gets longer'}, the first within the first 10 seconds, sounding like real people ("Hay nako.", "Ha? Seryoso ka?"). A true story has only the lines its sources show, even if that is none.`} Once or twice, after a shock or a joke, end the line with "…" so the voice rests and only a face reacts. Join sentences with "pero" and "tapos", not "ngunit" and "kalaunan".`
+  : '');
 const languageLine = reel => `Language: ${languageOf(reel).rule} This replaces the Taglish the skill asks for.`;
 const UNATTENDED = 'Do not ask questions: you are running unattended for the owner, who reviews the result on the website.';
 
@@ -332,7 +340,7 @@ export function scriptPrompt(reel, draftPath, source = null, past = [], earlier 
   return `You are the Kwentong Bayan worker. Read ${SKILL} and follow it for the Kwentong Bayan channel, but only its steps 2 and 3 (topic and script).
 
 ${topicLines(reel)}
-${languageLine(reel)}${voicesLine(reel)}${pastLines(past)}
+${languageLine(reel)}${voicesLine(reel)}${talkLine(reel)}${pastLines(past)}
 Owner's notes: ${reel.notes?.trim() || 'none'}
 ${sourceLines(source)}${episodeLines(reel, earlier)}${revise}
 Check the facts with a web search. Write 3 hooks, best first, and the script, where script[0] is the best hook.
@@ -417,7 +425,7 @@ const URI_RULES = {
 const inEpisodes = reel => !!(reel.series || reel.episode);
 const SPOKEN = reel => `\nSpoken Tagalog: ${uriOf(reel) === 'drama'
   ? 'storytelling Tagalog read like a letter on the radio, talking to the viewer as "Kabayan", in the same plain everyday words, never deep or formal (time words like "noon", "kinaumagahan", "makalipas ang isang taon"), contractions fine; sentences of 5 to 12 words, and a short beat of 2 to 4 words only where the story turns ("Gumuho ang mundo ko.")'
-  : 'everyday spoken Tagalog with contractions, talking to the viewer; sentences of 4 to 10 words; the hook is a surprising claim and then a question within the first 2 lines'}${
+  : 'everyday spoken Tagalog with contractions, talking to the viewer; sentences of 4 to 8 words; the hook is a surprising claim and then a question within the first 2 lines'}${
   inEpisodes(reel) ? '; the ending is the one the episode instructions above give.' : '; an ending that ties back to the hook.'}${
   uriOf(reel) === 'paliwanag' ? ' Use "daw" only where a fact is reported, never to hide a made-up one.' : ''}`;
 const uriRule = reel => (inEpisodes(reel) && uriOf(reel) === 'misteryo'

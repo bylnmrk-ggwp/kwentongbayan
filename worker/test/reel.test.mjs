@@ -681,6 +681,21 @@ test('a reel without a Uri gets the same prompts as before (no Uri line, the jud
   }
 });
 
+test('a Tagalog script is told in short sentences, with people talking; a Drama, English and an own script are not told so', () => {
+  const p = r => scriptPrompt({ ...URI_BASE, language: 'tagalog', ...r }, 'd.json');
+  for (const uri of [undefined, 'araw-araw', 'misteryo', 'nakakatakot']) {
+    assert.match(p({ uri }), /How it is told: sentences of 4 to 8 words/);
+    assert.match(p({ uri }), /3 to 6 short character lines, the first within the first 10 seconds/);
+    assert.match(p({ uri }), /A true story has only the lines its sources show/);
+  }
+  assert.match(p({ length: 'long' }), /more as the reel gets longer/);
+  assert.match(p({ uri: 'paliwanag' }), /1 or 2 short lines come from a made-up everyday person/);
+  assert.doesNotMatch(p({ uri: 'paliwanag' }), /3 to 6 short character lines/);
+  assert.doesNotMatch(p({ uri: 'drama' }), /How it is told/);
+  assert.doesNotMatch(p({ language: 'english' }), /How it is told/);
+  assert.doesNotMatch(ownScriptPrompt({ ...URI_BASE, language: 'tagalog', own_script: true, script: ['Isa.'] }, 'd.json'), /How it is told/);
+});
+
 test('each Uri puts its own line, and the spoken-Tagalog rules, in a Tagalog script prompt', () => {
   for (const uri of Object.keys(URI_LINE)) {
     const p = scriptPrompt({ ...URI_BASE, language: 'tagalog', uri }, 'd.json');
@@ -689,10 +704,10 @@ test('each Uri puts its own line, and the spoken-Tagalog rules, in a Tagalog scr
     if (uri === 'drama') {
       assert.match(p, /Spoken Tagalog: storytelling Tagalog read like a letter on the radio, talking to the viewer as "Kabayan"/);
       assert.match(p, /sentences of 5 to 12 words, and a short beat of 2 to 4 words only where the story turns/);
-      assert.doesNotMatch(p, /sentences of 4 to 10 words|surprising claim/, 'a Drama hooks with a question to the viewer');
+      assert.doesNotMatch(p, /sentences of 4 to 8 words|surprising claim|How it is told/, 'a Drama hooks with a question to the viewer');
     } else {
       assert.match(p, /Spoken Tagalog: everyday spoken Tagalog with contractions, talking to the viewer/);
-      assert.match(p, /sentences of 4 to 10 words/);
+      assert.match(p, /sentences of 4 to 8 words; the hook/);
       assert.match(p, /surprising claim and then a question within the first 2 lines/);
     }
     assert.match(p, /ending that ties back to the hook/);
