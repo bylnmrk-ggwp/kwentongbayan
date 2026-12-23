@@ -68,9 +68,10 @@ export function ReelBrowser({ current, folders, reels, placed, thumbs, found }: 
           )}
 
           {inside.length > 0 && (
-            <ul aria-label="Mga folder" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
+            <ul aria-label="Mga folder" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
               {inside.map(f => (
-                <li key={f.id} className="min-w-0">
+                // Renaming, styling or deleting it needs the whole row on a phone.
+                <li key={f.id} className="min-w-0 max-sm:has-[form,[role=alertdialog]]:col-span-2">
                   <FolderCard folder={f} reels={placed.filter(p => p === f.id).length} folders={folders.filter(x => x.parent === f.id).length} />
                 </li>
               ))}
@@ -132,21 +133,21 @@ function SearchResults({ found, here, options, folders, thumbs }: {
   );
 }
 
-// The reels as cards: one column on a phone, two on a wider screen. `showFolder` says which folder each is in, for
+// The reels as cards, two in a row: the picture above the words on a phone, beside them on a wider screen. `showFolder` says which folder each is in, for
 // search results that come from every folder.
 function ReelCards({ reels, options, folders = [], thumbs, label, showFolder = false }: {
   reels: ListedReel[]; options: { id: string; label: string }[]; folders?: Folder[]; thumbs: Map<string, string | undefined>;
   label: string; showFolder?: boolean;
 }) {
   return (
-    <ul aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <ul aria-label={label} className="grid grid-cols-2 gap-3">
       {reels.map(r => (
-        <li key={r.id} className="card min-w-0 space-y-3 p-3 transition hover:border-gold/60">
-          <Link href={`/reels/${r.id}`} className="flex gap-3">
+        <li key={r.id} className="card flex min-w-0 flex-col gap-3 p-3 transition hover:border-gold/60">
+          <Link href={`/reels/${r.id}`} className="flex flex-col gap-3 sm:flex-row">
             {thumbs.get(r.id)
               // eslint-disable-next-line @next/next/no-img-element -- a signed URL that expires; not worth optimizing
-              ? <img src={thumbs.get(r.id)} alt="" className="h-24 w-[3.375rem] shrink-0 rounded-md object-cover sm:h-28 sm:w-16" />
-              : <div className="flex h-24 w-[3.375rem] shrink-0 items-center justify-center rounded-md bg-night/80 sm:h-28 sm:w-16"><Moon aria-hidden="true" className="size-6 text-gold/60" /></div>}
+              ? <img src={thumbs.get(r.id)} alt="" className="aspect-[9/16] w-full rounded-md sm:aspect-auto sm:h-28 sm:w-16 sm:shrink-0 object-cover" />
+              : <div className="flex items-center justify-center bg-night/80 aspect-[9/16] w-full rounded-md sm:aspect-auto sm:h-28 sm:w-16 sm:shrink-0"><Moon aria-hidden="true" className="size-6 text-gold/60" /></div>}
             <div className="min-w-0 flex-1 space-y-1">
               <p className="line-clamp-3 font-semibold leading-snug wrap-anywhere">
                 {r.episode && !r.post && <span className="mr-1.5 text-gold">EP {r.episode}</span>}
@@ -175,8 +176,8 @@ function ReelCards({ reels, options, folders = [], thumbs, label, showFolder = f
             </div>
           </Link>
           {/* The question before deleting takes a line of its own under the picker, so this row wraps. */}
-          <div className="flex flex-wrap items-start justify-end gap-2">
-            {options.length > 0 && <div className="min-w-0 flex-1"><FolderPicker id={r.id} folder={r.folder} options={options} /></div>}
+          <div className="mt-auto flex flex-wrap items-start justify-end gap-2">
+            {options.length > 0 && <div className="min-w-0 flex-1"><FolderPicker id={r.id} folder={r.folder} options={options} compact /></div>}
             {canDelete(r.status) && <DeleteReel id={r.id} title={r.post?.titles[0] ?? r.title ?? r.topic} />}
           </div>
         </li>

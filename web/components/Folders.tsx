@@ -36,7 +36,7 @@ export function NewFolderButton({ parent }: { parent: string | null }) {
 }
 
 // One folder in the list: tap it to open it; its menu (the three dots) renames it, changes its colour and icon, or
-// deletes it, in place.
+// deletes it, in place. On a phone, two in a row, the name is under the icon and the menu in the corner.
 export function FolderCard({ folder, reels, folders }: { folder: Folder; reels: number; folders: number }) {
   const [mode, setMode] = useState<'view' | 'rename' | 'style' | 'delete'>('view');
   const inside = [reels && `${reels} reel`, folders && `${folders} folder`].filter(Boolean).join(' · ') || 'Walang laman';
@@ -45,11 +45,11 @@ export function FolderCard({ folder, reels, folders }: { folder: Folder; reels: 
   if (mode === 'style') return <StyleCard folder={folder} done={() => setMode('view')} />;
   if (mode === 'delete') return <DeleteCard folder={folder} done={() => setMode('view')} />;
   return (
-    <div className="card flex items-center gap-1 p-0 transition hover:border-gold/60">
-      <Link href={`/?folder=${folder.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3">
+    <div className="card relative flex h-full items-center gap-1 p-0 transition hover:border-gold/60">
+      <Link href={`/?folder=${folder.id}`} className="flex min-w-0 flex-1 flex-col gap-2 self-stretch p-3 sm:flex-row sm:items-center sm:gap-3 sm:pr-0">
         <FolderGlyph folder={folder} className="size-8" />
         <span className="min-w-0">
-          <span className="block truncate font-semibold">{folder.name}</span>
+          <span className="line-clamp-2 font-semibold leading-snug wrap-anywhere sm:line-clamp-1">{folder.name}</span>
           <span className="block text-xs text-cream/50">{inside}</span>
         </span>
       </Link>
@@ -71,7 +71,7 @@ function FolderMenu({ name, onRename, onStyle, onDelete }: { name: string; onRen
   }, [open]);
   const item = 'flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-white/10 focus:bg-white/10 focus:outline-none';
   return (
-    <div ref={box} className="relative shrink-0 pr-1">
+    <div ref={box} className="absolute right-0 top-1 shrink-0 pr-1 sm:relative sm:top-0">
       <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
         aria-label={`Mga opsyon para sa folder na ${name}`}
         className="grid h-11 w-11 place-items-center rounded-full text-cream/70 hover:bg-white/10 hover:text-gold">
@@ -197,7 +197,10 @@ function DeleteCard({ folder, done }: { folder: Folder; done: () => void }) {
 }
 
 // Moves one reel into a folder, or out of all of them. It shows the new folder at once and goes back if the move fails.
-export function FolderPicker({ id, folder, options }: { id: string; folder: string | null; options: { id: string; label: string }[] }) {
+// `compact`: on a narrow phone card the words "Ilipat sa:" are only for a screen reader.
+export function FolderPicker({ id, folder, options, compact = false }: {
+  id: string; folder: string | null; options: { id: string; label: string }[]; compact?: boolean;
+}) {
   const [shown, show] = useOptimistic(folder ?? '');
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
@@ -210,9 +213,9 @@ export function FolderPicker({ id, folder, options }: { id: string; folder: stri
   return (
     <div className="space-y-1">
       <label className="flex items-center gap-2 text-xs text-cream/60">
-        <span className="flex shrink-0 items-center gap-1.5"><FolderInput aria-hidden="true" className="icon" />Ilipat sa:</span>
+        <span className={`flex shrink-0 items-center gap-1.5 ${compact ? 'max-sm:sr-only' : ''}`}><FolderInput aria-hidden="true" className="icon" />Ilipat sa:</span>
         <select value={shown} onChange={e => move(e.target.value)} disabled={pending}
-          className="field min-w-0 flex-1 truncate py-1.5 text-sm touch:text-base">
+          className={`field min-w-0 flex-1 truncate py-1.5 text-sm touch:text-base ${compact ? 'max-sm:px-2' : ''}`}>
           <option value="">Walang folder (Lahat)</option>
           {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>

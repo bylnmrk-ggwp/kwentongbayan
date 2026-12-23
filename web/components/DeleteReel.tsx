@@ -25,9 +25,9 @@ export function DeleteReel({ id, title }: { id: string; title: string }) {
     <div role="alertdialog" aria-label={`Burahin ang reel na ${title}?`} className="w-full space-y-3 rounded-xl border border-banig/60 p-3">
       <p className="text-sm">Burahin ang reel na ito, pati ang video at thumbnail nito sa website? Hindi na ito maibabalik.</p>
       {error && <p role="alert" className="text-sm text-[#f0a49b]">{error}</p>}
-      <div className="flex gap-2">
-        <button type="button" onClick={remove} disabled={pending} className="btn-danger flex-1 px-3">{pending ? 'Binubura…' : 'Burahin'}</button>
-        <button type="button" autoFocus onClick={() => setAsking(false)} disabled={pending} className="btn-ghost flex-1 px-3">Huwag</button>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <button type="button" onClick={remove} disabled={pending} className="btn-danger px-3 sm:flex-1">{pending ? 'Binubura…' : 'Burahin'}</button>
+        <button type="button" autoFocus onClick={() => setAsking(false)} disabled={pending} className="btn-ghost px-3 sm:flex-1">Huwag</button>
       </div>
     </div>
   );
