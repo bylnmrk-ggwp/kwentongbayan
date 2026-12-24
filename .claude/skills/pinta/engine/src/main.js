@@ -56,6 +56,16 @@ composer.addPass(grade);
 
 // ---------- timeline ----------
 const capEl = document.getElementById('cap');
+// The caption's words. One too wide for the frame (a very long word) is drawn smaller until it fits, and one that would be
+// too small to read is broken over two lines instead. Other captions wrap at their spaces, as always.
+function setCap(text) {
+  if (capEl.textContent === text) return;
+  capEl.textContent = text;
+  capEl.style.fontSize = capEl.style.overflowWrap = '';
+  const px = parseFloat(getComputedStyle(capEl).fontSize);
+  for (let s = px - 2; capEl.scrollWidth > capEl.clientWidth && s >= px * .6; s -= 2) capEl.style.fontSize = `${s}px`;
+  if (capEl.scrollWidth > capEl.clientWidth) capEl.style.overflowWrap = 'anywhere';
+}
 const fadeEl = document.getElementById('fade');
 const hud = document.getElementById('hud');
 // a 2D layer over the picture and under the captions: a shot's update may return { ui(g, W, H, t) } (cleared every frame)
@@ -113,7 +123,7 @@ window.renderAt = async (t) => {
   // captions pop in, then hold
   const c = CAPTIONS.filter(c => t >= c[0]).pop();
   const on = c && (c[2] == null || t < c[2]);
-  capEl.textContent = on ? c[1] : '';
+  setCap(on ? c[1] : '');
   capEl.style.transform = on ? `scale(${pop(t - c[0])})` : '';
   let f = 0;
   for (const [a, b, c2, d] of FADES) if (t >= a && t < d) f = Math.max(f, t < b ? (t - a) / (b - a) : t < c2 ? 1 : (d - t) / (d - c2));

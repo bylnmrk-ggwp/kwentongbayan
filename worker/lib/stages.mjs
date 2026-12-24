@@ -1,7 +1,7 @@
 // The two jobs the worker does for a reel: write the script, then (once the owner approves it) make the video.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, fromRequest, renderPrompt, linkIn, lengthOf } from './reel.mjs';
+import { slugFor, validateDraft, validateOwnDraft, validatePost, scriptPrompt, ownScriptPrompt, ownLines, fromRequest, renderPrompt, linkIn, lengthOf, LONG_TEXT, inFile, scriptParts, needsDraft, castOf, earlierKept } from './reel.mjs';
 import { renderStep, later } from './progress.mjs';
 import { lastEvening, reportDue, reportPrompt, validateReport } from './report.mjs';
 import { compactPage, statsDue } from './stats.mjs';
@@ -98,9 +98,32 @@ async function heardFrom(url, reel, { listen, root, log }) {
   return heard;
 }
 
+// The reel as a prompt gets it: a text too long to sit in a prompt is put in a file under reels/_texts, and the prompt
+// points Claude to it (reel.mjs inFile), so nothing is cut however long the owner writes. The Read tool pages by lines,
+// so long lines are wrapped at spaces there. The reel itself, and what is saved, keep the whole text.
+const wrapped = text => text.split('\n').flatMap(l => l.match(/.{1,800}(?:\s|$)|.{1,800}/gsu) ?? ['']).join('\n');
+function longTexts(reel, deps, earlier = []) {
+  const told = { ...reel };
+  const put = (name, text) => {
+    const rel = `reels/_texts/${reel.id}/${name}`;
+    mkdirSync(dirname(join(deps.root, rel)), { recursive: true });
+    writeFileSync(join(deps.root, rel), text);
+    return rel;
+  };
+  for (const field of ['topic', 'notes', 'feedback', 'voice', 'kanta']) {
+    if (reel[field]?.length > LONG_TEXT) told[field] = inFile(reel[field], put(`${field}.txt`, wrapped(reel[field])));
+  }
+  const script = JSON.stringify(reel.script ?? [], null, 1);
+  if (script.length > LONG_TEXT) told.scriptFile = put('script.json', script);
+  const before = JSON.stringify(earlierKept(earlier), null, 1);
+  if (before.length > 4 * LONG_TEXT) told.earlierFile = put('earlier.json', before);
+  return told;
+}
+
 // Runs Claude on a draft prompt and reads the JSON it writes to `rel`. Claude's output is kept in `run.output` for the
 // failure message.
 async function draftFrom(prompt, rel, reel, deps, run) {
+  rmSync(join(deps.root, rel), { force: true });       // never mistake an old draft for this run's
   const res = await deps.claude(prompt, { stage: 'script', timeoutMs: scriptMs(reel) });
   run.output = res.output ?? '';
   if (res.code !== 0) throw new Error(`Claude exited with code ${res.code}`);
@@ -121,7 +144,6 @@ export async function runScriptStage(reel, deps) {
   try {
     if (!SLUG.test(slug)) throw new Error(`draft: unusable reel name "${slug}"`);
     const rel = `reels/_drafts/${slug}.json`;
-    rmSync(join(deps.root, rel), { force: true });     // never mistake an old draft for this run's
     await (reel.own_script ? readyOwnScript : writeScript)(reel, slug, rel, deps, run);
   } catch (e) {
     await save(deps, reel.id, { status: 'failed', slug, error: failure(e, run.output) });
@@ -136,7 +158,7 @@ async function writeScript(reel, slug, rel, deps, run, fields = {}) {
   const past = await deps.store.pastStories(reel.id, reel.series).catch(e => { deps.log?.('past stories:', e.message); return []; });
   // A later episode can't be written without the ones before it, so failing to read them fails the reel.
   const earlier = reel.series && reel.episode > 1 ? await deps.store.episodes(reel.series, reel.episode) : [];
-  const json = await draftFrom(scriptPrompt({ ...reel, slug }, rel, source, past, earlier), rel, reel, deps, run);
+  const json = await draftFrom(scriptPrompt(longTexts({ ...reel, slug }, deps, earlier), rel, source, past, earlier), rel, reel, deps, run);
   const draft = validateDraft(json, { auto: reel.engine === 'auto', length: reel.length });
   const { hooks, script, engine } = draft;
   const name = named(reel, draft, slug);
@@ -152,15 +174,24 @@ async function writeScript(reel, slug, rel, deps, run, fields = {}) {
 // aloud: the story is written from it like a topic (fromRequest) and is Claude's script from then on.
 async function readyOwnScript(reel, slug, rel, deps, run) {
   const own = ownLines(reel.script);
-  const json = await draftFrom(ownScriptPrompt({ ...reel, slug }, rel), rel, reel, deps, run);
+  // A long script goes to Claude in parts, each checked against its own lines, and the parts are joined again.
+  const told = longTexts({ ...reel, slug }, deps);
+  const [start, ...rest] = scriptParts(own), parts = rest.length + 1;
+  const json = await draftFrom(ownScriptPrompt(told, rel, { lines: start, parts }), rel, reel, deps, run);
   if (json?.request === true) {
     deps.log?.(`own script ${reel.id}: it only asks for a story to be written, so the story is written from it`);
-    rmSync(join(deps.root, rel), { force: true });
     const asked = fromRequest(reel);
     return writeScript(asked, slug, rel, deps, run, { own_script: false, length: asked.length });
   }
-  const draft = validateOwnDraft(json, own,
-    { auto: reel.engine === 'auto', voices: reel.language !== 'english', feedback: !!reel.feedback?.trim() });
+  const rules = { voices: reel.language !== 'english', feedback: !!reel.feedback?.trim() };
+  const draft = validateOwnDraft(json, start, { auto: reel.engine === 'auto', ...rules });
+  for (const [i, lines] of rest.entries()) {
+    const next = needsDraft(reel, lines)
+      ? await draftFrom(ownScriptPrompt(told, rel, { lines, part: i + 2, parts, cast: castOf(draft.script) }), rel, reel, deps, run) : {};
+    const done = validateOwnDraft(next, lines, rules);
+    for (const line of done.script) draft.script.push(line);
+    draft.changed ||= done.changed;
+  }
   if (draft.changed && !reel.feedback?.trim()) deps.log?.(`own script ${reel.id}: the draft changed the owner's words, so their lines are kept as they are`);
   const name = named(reel, draft, slug);
   await save(deps, reel.id, { status: 'approved', slug: name.slug, script: draft.script, hook_index: 0, error: null,
@@ -188,7 +219,7 @@ export async function runRenderStage(reel, deps) {
     try {
       // the prompt says how long the job has, so the check-and-fix rounds stop in time for the reel to ship
       const ms = renderMs(reel);
-      res = await claude(renderPrompt(reel, rel, { minutes: Math.floor(ms / 60_000) }), { stage: 'render', timeoutMs: ms });
+      res = await claude(renderPrompt(longTexts(reel, deps), rel, { minutes: Math.floor(ms / 60_000) }), { stage: 'render', timeoutMs: ms });
     } finally {
       clearInterval(watch);
     }

@@ -343,7 +343,15 @@ export const readSeconds = (lines: string[], language: Language, uri?: Uri | nul
 export function scriptLength(lines: string[], language: Language, uri?: Uri | null): Length {
   const seconds = spokenSeconds(lines, language, uri);
   const step = TYPED_MINUTES.step * 60;
-  return `${Math.max(TYPED_MINUTES.min * 60, Math.ceil(seconds / step) * step)}s`;
+  return `${Math.min(LONGEST_SECONDS, Math.max(TYPED_MINUTES.min * 60, Math.ceil(seconds / step) * step))}s`;
+}
+const LONGEST_SECONDS = 999_990;             // the most the database's length holds (about 277 hours)
+
+// The length a script Claude drafted is made at once the owner approves it. The owner may add as many words as they
+// like, so one that now runs well past the length picked gets the length its words need: the PC plans its time by it.
+export function approvedLength(reel: Pick<Reel, 'length' | 'language' | 'uri'>, lines: string[]): Length {
+  const seconds = spokenSeconds(lines, reel.language, reel.uri);
+  return seconds > lengthOf(reel.length).seconds[1] * 1.25 ? scriptLength(lines, reel.language, reel.uri) : reel.length;
 }
 
 // Where a failed reel starts again. Feedback is cleared when a rewrite succeeds, so feedback on a failed reel means
@@ -363,17 +371,58 @@ export function pcState(seenAt: string | null | undefined, now: number): { onlin
   return { online: ago < 60_000, ago };
 }
 
-// The same limits the worker puts on Claude's drafts (worker/lib/reel.mjs validateDraft). The owner's own script
-// (`own`) is as long as they wrote it, so only its lines' length is checked: its Haba comes from it (scriptLength).
+// The longest line the voice reads well in one go. A longer one is never refused or cut: splitLine makes it several.
 export const LINE_MAX = 500;
-export function cleanScript(lines: string[], length: Length = 'short', { own = false } = {}): string[] {
-  const out = lines.map(l => l.trim()).filter(Boolean);
-  const [min, max] = lengthOf(length).lines;
-  if (own ? !out.length : out.length < min || out.length > max) {
-    throw new Error(own ? 'The script has no lines.' : `A script needs ${min} to ${max} lines; this one has ${out.length}.`);
+// Where a long line may be split, best first: where a sentence ends, after a comma or a dash, between words.
+const SPLITS = [/(?<=[.?!…]["”’»)]*)\s+/, /(?<=[,;:—–]["”’»)]*)\s+/, /\s+/];
+function pack(text: string, room: number, [split, ...rest]: RegExp[]): string[] {
+  if (text.length <= room) return [text];
+  const out: string[] = [];
+  if (!split) {                               // one enormous word: by its letters, never through the middle of one
+    let part = '';
+    for (const c of text) {
+      if (part.length + c.length > room) { out.push(part); part = ''; }
+      part += c;
+    }
+    return [...out, part];
   }
-  const long = out.findIndex(l => l.length > LINE_MAX);
-  if (long >= 0) throw new Error(`Line ${long + 1} is too long (over ${LINE_MAX} characters).`);
+  let part = '';
+  for (const piece of text.split(split)) {
+    if (part && part.length + 1 + piece.length <= room) part += ` ${piece}`;
+    else {
+      if (part) out.push(part);
+      part = '';
+      if (piece.length <= room) part = piece;
+      else out.push(...pack(piece, room, rest));
+    }
+  }
+  if (part) out.push(part);
+  return out;
+}
+// A line as lines of about 500 characters or fewer, each with the line's voice tag: the same words in the same order.
+// (A tag with a very long acting note may make a line longer: the note is never read aloud.) The worker does the same
+// to lines Claude changed (worker/lib/reel.mjs splitLine).
+export function splitLine(line: string): string[] {
+  const tag = VOICE_TAG.exec(line)?.[0] ?? '';
+  return pack(line.slice(tag.length), Math.max(LINE_MAX - tag.length, LINE_MAX / 2), SPLITS).map(p => tag + p);
+}
+
+// The start of a long text on one line, for a heading or a card; the whole text stays in the database.
+export function brief(text: string, max = 160): string {
+  const start = text.slice(0, max * 4).replace(/\s+/g, ' ').trim();
+  const letters = Array.from(start);
+  return letters.length > max || text.length > max * 4 ? `${letters.slice(0, max - 1).join('').trimEnd()}…` : start;
+}
+
+// The script the owner approves. The least lines are the ones the worker asks of Claude's drafts
+// (worker/lib/reel.mjs validateDraft); there is no most, since the owner may write as much as they like. The owner's own
+// script (`own`) needs only one line.
+export function cleanScript(lines: string[], length: Length = 'short', { own = false } = {}): string[] {
+  const out = lines.map(l => l.trim()).filter(Boolean).flatMap(splitLine);
+  const [min] = lengthOf(length).lines;
+  if (own ? !out.length : out.length < min) {
+    throw new Error(own ? 'The script has no lines.' : `A script needs at least ${min} lines; this one has ${out.length}.`);
+  }
   return out;
 }
 

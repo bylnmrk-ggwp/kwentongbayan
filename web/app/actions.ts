@@ -5,8 +5,8 @@ import { refresh } from 'next/cache';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { LINK_EXPIRED, authErrorLine, cameFromEmailLink, passwordProblem } from '@/lib/auth';
-import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseRatio, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
-import { SCRIPT_MAX, parseOwnScript, scriptTopic } from '@/lib/script';
+import { ENGINES, FOLDER_NAME_MAX, canContinue, canDelete, approvedLength, cleanScript, folderName, newReel, parseKind, parseLanguage, parseLength, parseRatio, parseStyle, parseUri, queuedReel, retryStatus, type Engine, type QueueReel, type Status, type Suggestion } from '@/lib/reel';
+import { parseOwnScript, scriptTopic } from '@/lib/script';
 import { parseKanta } from '@/lib/kanta';
 import { parseIcon, parseKulay } from '@/lib/folderStyle';
 import { parseThumbLook } from '@/lib/thumbnail';
@@ -16,7 +16,6 @@ import { reelFiles } from '@/lib/pieces';
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> } | null;
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
-const tooLong = (label: string, max: number) => `${label} is too long (over ${max} characters).`;
 const LENGTH_PROBLEM = 'Pick how long the reel is: one from the list, or 0.5 minutes or more in half minutes.';
 
 export async function signIn(_: FormState, form: FormData): Promise<FormState> {
@@ -114,7 +113,8 @@ export async function signOutForNewLink() {
 
 // A new reel. With the owner's own script (the Script box), the PC makes the video from those lines as they are instead
 // of writing one: the topic may be left blank (the first line names it), and the script decides the length, so the
-// Haba picker is not sent.
+// Haba picker is not sent. No text here has a longest: the owner asked for none (2026-12-24). What one request can carry
+// is checked in the browser, before anything is sent (lib/send.ts).
 export async function createReel(_: FormState, form: FormData): Promise<FormState> {
   const topic = text(form, 'topic'), engine = text(form, 'engine'), language = text(form, 'language'), voice = text(form, 'voice'),
     notes = text(form, 'notes'), length = text(form, 'length'), kind = text(form, 'kind'), uri = text(form, 'uri'), script = String(form.get('script') ?? ''),
@@ -131,14 +131,12 @@ export async function createReel(_: FormState, form: FormData): Promise<FormStat
   const lang = parseLanguage(language), len = parseLength(length), how = parseKind(kind), story = uri ? parseUri(uri) : null,
     frame = parseRatio(ratio);
   const problem = !topic && !lines ? 'Write a topic first.'
-    : topic.length > 300 ? tooLong('The topic', 300)
     : !ENGINES.some(e => e.value === engine) ? 'Pick a style.'
     : !lang ? 'Pick the voiceover language.'
     : !len && !lines ? LENGTH_PROBLEM
     : !how ? 'Pick one story or episodes.'
     : uri && !story ? 'Pick the kind of story from the list.'
     : !frame ? 'Pick the frame: 9:16, 16:9 or 4:5.'
-    : voice.length > 100 ? tooLong('The voice name', 100)
     : null;
   if (problem) return { error: problem, values };
   const song = story === 'drama' ? parseKanta(kanta) : { kanta: null };
@@ -183,7 +181,7 @@ export async function makeSuggestion(reportId: string, index: number): Promise<F
   const s = (report?.suggestions as Suggestion[] | null)?.[index];
   const length = s && parseLength(s.length), kind = s && parseKind(s.kind);
   if (!s || !length || !kind) return { error: 'This suggestion is no longer there. Reload the page.' };
-  const { id, error } = await queueReel(supabase, { topic: s.topic.slice(0, 300), engine: 'auto', language: 'tagalog',
+  const { id, error } = await queueReel(supabase, { topic: s.topic, engine: 'auto', language: 'tagalog',
     voice: process.env.NEXT_PUBLIC_DEFAULT_VOICE ?? '', notes: `Mula sa report ng ${report!.for_date}: ${s.why}`, length, kind });
   if (error) return { error };
   await supabase.from('reports').update({ seen_at: new Date().toISOString() }).eq('id', reportId).is('seen_at', null);
@@ -209,7 +207,7 @@ export async function nextEpisode(id: string, notes: string, length: string, kan
   if ('error' in song) return { error: song.error };
   const episode = reel.episode + 1;
   const { data, error } = await supabase.from('reels').insert(newReel({
-    topic: String(reel.title ?? reel.topic).slice(0, 300), title: reel.title, engine: reel.engine, language: reel.language,
+    topic: String(reel.title ?? reel.topic), title: reel.title, engine: reel.engine, language: reel.language,
     voice: reel.voice, length: len, notes: note, series: reel.series, episode, folder: reel.folder,
     ...(reel.uri ? { uri: reel.uri } : {}),
     ...(song.kanta ? { kanta: song.kanta } : {}),
@@ -224,7 +222,7 @@ export async function nextEpisode(id: string, notes: string, length: string, kan
 // is as long as they wrote it, so the line counts of a length don't apply to it.
 export async function approveReel(id: string, script: string[], hookIndex: number, style: string): Promise<FormState> {
   const supabase = await createClient();
-  const { data: reel } = await supabase.from('reels').select('length,own_script').eq('id', id).maybeSingle();
+  const { data: reel } = await supabase.from('reels').select('length,language,uri,own_script').eq('id', id).maybeSingle();
   if (!reel) return { error: 'This reel no longer exists.' };
   let lines: string[];
   try {
@@ -235,7 +233,7 @@ export async function approveReel(id: string, script: string[], hookIndex: numbe
   const engine = parseStyle(String(style));
   if (!engine) return { error: 'Pick a style.' };
   const { data, error } = await supabase.from('reels')
-    .update({ status: 'approved', script: lines, hook_index: Number.isInteger(hookIndex) ? hookIndex : 0, engine, error: null })
+    .update({ status: 'approved', script: lines, ...(reel.own_script ? {} : { length: approvedLength(reel, lines) }), hook_index: Number.isInteger(hookIndex) ? hookIndex : 0, engine, error: null })
     .eq('id', id).eq('status', 'script_ready').select('id');
   if (error) return { error: error.message };
   if (!data.length) return { error: 'This script was already sent. Reload the page.' };
@@ -246,9 +244,6 @@ export async function approveReel(id: string, script: string[], hookIndex: numbe
 export async function requestChanges(id: string, feedback: string): Promise<FormState> {
   const note = String(feedback ?? '').trim();
   if (!note) return { error: 'Say what to change first.' };
-  // No word limit of its own (it was 2,000 characters until 2026-12-21; the owner asked for none): only the Script box's
-  // bound, about 25 pages, so a request always fits what one form can send.
-  if (note.length > SCRIPT_MAX) return { error: tooLong('The feedback', SCRIPT_MAX) };
   const supabase = await createClient();
   const { data, error } = await supabase.from('reels').update({ status: 'revise', feedback: note, error: null })
     .eq('id', id).eq('status', 'script_ready').select('id');

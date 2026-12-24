@@ -858,6 +858,45 @@ test('own script: a long one is never refused for its number of lines, whatever 
   assert.equal(store.rows[0].script.length, 300);
 });
 
+test('own script: a very long one goes to Claude in parts, joined with every word, and the video copies it from a file', async () => {
+  const many = Array.from({ length: 6000 }, (_, i) => (i % 100 === 50 ? `"Sino ka, numero ${i}?"` : `Ito ang linya ${i + 1} ng napakahabang kwento.`));
+  const store = memoryStore([ownRow({ script: many, length: '30s', notes: `UNA ${'gusto ko nito '.repeat(20_000)}HULI` })]);
+  const claude = fakeClaude(prompt => {
+    if (!prompt.includes('<owner_script>')) return writeRender()();
+    const lines = JSON.parse(prompt.split('<owner_script>')[1].split('</owner_script>')[0]);
+    writeDraftAt(OWN_SLUG, { title: 'Alamat ng Pinya', engine: 'bayan', script: lines.map(l => (l.startsWith('"') ? `[lola|scared] ${l}` : l)) })();
+  });
+  const deps = { store, claude, media: fakeMedia(), root };
+  assert.equal(await tick(deps), 'script');
+  const r = store.rows[0];
+  assert.equal(r.status, 'approved', r.error);
+  assert.ok(claude.prompts.length > 5);
+  assert.ok(claude.prompts.every(p => p.length < 60_000), 'no prompt is too long');
+  assert.match(claude.prompts[1], /part 2.*same voice for the same person:\n\[lola\|scared\]/s);
+  assert.doesNotMatch(claude.prompts[1], /"title": "<|"request"/);
+  assert.deepEqual(r.script, many.map(l => (l.startsWith('"') ? `[lola|scared] ${l.replaceAll('"', '')}` : l)));
+  const notes = readFileSync(join(root, 'reels', '_texts', ID, 'notes.txt'), 'utf8');
+  assert.equal(notes.replace(/\n/g, ''), r.notes, 'all of the notes');
+  assert.ok(notes.split('\n').every(l => l.length <= 801));
+  assert.equal(await tick(deps), 'render');
+  const video = claude.prompts.at(-1);
+  assert.ok(video.length < 60_000);
+  assert.match(video, /script\.json is the file reels\/_texts\/.*copy it with `cp`/);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'reels', '_texts', ID, 'script.json'), 'utf8')), r.script);
+  assert.equal(r.status, 'done', r.error);
+});
+
+test('a very long topic, song, feedback and last script reach Claude whole, in files', async () => {
+  const long = 'isang mahabang salaysay '.repeat(50_000);
+  const store = memoryStore([reelRow({ topic: long, feedback: long, script: Array(3000).fill('Lumang linya.'), status: 'revise' })]);
+  const claude = fakeClaude();
+  await runScriptStage(store.rows[0], { store, claude, root });
+  assert.ok(claude.prompts[0].length < 60_000);
+  for (const f of ['topic.txt', 'feedback.txt', 'script.json']) assert.ok(claude.prompts[0].includes(`reels/_texts/${ID}/${f}`), f);
+  assert.equal(readFileSync(join(root, 'reels', '_texts', ID, 'topic.txt'), 'utf8').replace(/\n/g, ''), long);
+  assert.equal(store.rows[0].topic, long, 'the reel keeps its own text');
+});
+
 test('own script: no draft, a Claude error or no lines at all fails the reel with the reason, and the lines stay', async () => {
   for (const [claude, script, reason] of [[fakeClaude(), OWN, /did not write/], [fakeClaude(writeDraftAt(OWN_SLUG, {}), { code: 1 }), OWN, /exited with code 1/],
     [fakeClaude(), [], /own script: the reel has no lines/], [fakeClaude(writeDraftAt(OWN_SLUG, { error: 'Hindi kwento.' })), OWN, /draft: Hindi kwento\./]]) {

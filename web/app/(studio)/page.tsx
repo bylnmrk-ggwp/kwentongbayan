@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { createClient } from '@/lib/supabase/server';
-import { WORKING, currentFolder, folderPath, type Folder } from '@/lib/reel';
+import { WORKING, brief, currentFolder, folderPath, type Folder } from '@/lib/reel';
 import { SEARCH_LIMIT, searchFilter, searchParam, searchValue } from '@/lib/search';
 import { PcStatus } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -49,6 +49,10 @@ async function Studio({ searchParams }: { searchParams: PageProps<'/'>['searchPa
     const { data } = await (current ? query.eq('folder', current.id) : query.is('folder', null));
     reels = (data ?? []) as ListedReel[];
   }
+  // A card shows two or three lines, so only the start of a long topic goes to the browser.
+  const short = (r: ListedReel): ListedReel => ({ ...r, topic: brief(r.topic), title: r.title && brief(r.title) });
+  reels = reels.map(short);
+  if (found) found = { ...found, reels: found.reels.map(short) };
   const shown = found?.reels ?? reels;
   const done = shown.filter(r => r.status === 'done');
   const { data: signed } = done.length

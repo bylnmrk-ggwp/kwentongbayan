@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react';
 import { nextEpisode } from '@/app/actions';
 import type { Length, Uri } from '@/lib/reel';
+import { sendProblem } from '@/lib/send';
 import { LengthField } from '@/components/LengthField';
 import { KantaField } from '@/components/KantaField';
 
@@ -16,7 +17,9 @@ export function NextEpisode({ id, episode, uri, kanta }: { id: string; episode: 
   const [pending, start] = useTransition();
   const next = episode + 1;
   const run = () => start(async () => {
-    setError('');
+    const problem = sendProblem([notes, song]);
+    setError(problem ?? '');
+    if (problem) return;
     const r = await nextEpisode(id, notes, length, uri === 'drama' ? song : '');
     if (r?.error) setError(r.error);
   });

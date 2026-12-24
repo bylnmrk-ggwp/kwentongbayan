@@ -410,6 +410,16 @@ class Spoken(unittest.TestCase):
             self.assertEqual(vt.pc_spoken(text), text)
 
 
+class LongNotes(unittest.TestCase):
+    def test_a_note_longer_than_the_voice_takes_ends_at_a_whole_phrase(self):
+        self.assertEqual(vt.fit_note('scared, whispering'), 'scared, whispering')
+        for note in ('very scared, whispering, ' * 40, 'takot ' * 100, 'x' * 500):
+            short = vt.fit_note(note)
+            self.assertTrue(0 < len(short) <= vt.NOTE_MAX)
+            self.assertTrue(note.startswith(short))
+        self.assertTrue(vt.fit_note('very scared, whispering, ' * 40).endswith(('scared', 'whispering')))
+
+
 class Takes(unittest.TestCase):
     def test_lines_in_one_voice_share_a_take_and_the_hook_stands_alone(self):
         n, lola = 'voxcpm:lalaki', 'voxcpm:lola'

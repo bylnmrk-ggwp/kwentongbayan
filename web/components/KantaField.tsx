@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ExternalLink, LoaderCircle, Music, Search } from 'lucide-react';
-import { DEFAULT_KANTA, KANTA_MAX, kantaLabel, kantaResults, kantaSearchUrl, youtubeUrl, type Song } from '@/lib/kanta';
+import { DEFAULT_KANTA, kantaLabel, kantaResults, kantaSearchUrl, youtubeUrl, type Song } from '@/lib/kanta';
 
 const FAILED = 'Hindi makapaghanap ngayon. I-type na lang ang pamagat at mang-aawit.';
 
@@ -100,7 +100,7 @@ export function KantaField({ id, name, defaultValue = '', onChange }: {
         <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 grid w-11 place-items-center text-cream/50">
           {status === 'loading' ? <LoaderCircle className="size-5 animate-spin text-gold" /> : <Search className="size-5" />}
         </span>
-        <input id={id} name={name} type="search" role="combobox" enterKeyHint="done" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={value} maxLength={KANTA_MAX} autoComplete="off"
+        <input id={id} name={name} type="search" role="combobox" enterKeyHint="done" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={value} autoComplete="off"
           className="field min-h-11 pl-11"
           placeholder={`Hanapin ang kanta (hal. ${DEFAULT_KANTA})`}
           aria-autocomplete="list" aria-expanded={showList} aria-controls={listId}

@@ -43,13 +43,13 @@ test('validatePost accepts a complete post kit', () => {
 
 test('validatePost names what is wrong', () => {
   assert.throws(() => validatePost(post({ titles: ['A', 'B'] })), { message: 'post: need 3 titles' });
-  assert.throws(() => validatePost(post({ titles: ['A', 'x'.repeat(71), 'C'] })), { message: 'post: title 2 is longer than 70 characters' });
+  assert.equal(validatePost(post({ titles: ['A', 'x'.repeat(300), 'C'] })).titles[1].length, 300, 'a long title never fails a finished video');
   assert.throws(() => validatePost(post({ caption: ' ' })), { message: 'post: caption is empty' });
   assert.throws(() => validatePost(post({ hashtags: ['#a', 'b', '#c'] })), { message: 'post: hashtag 2 must start with #' });
   assert.throws(() => validatePost(post({ hashtags: ['#a', '#b'] })), { message: 'post: need 3 to 5 hashtags, got 2' });
   assert.throws(() => validatePost(post({ cover_time: -1 })), { message: 'post: cover_time must be a number of seconds' });
-  assert.throws(() => validatePost(post({ thumbnail_text: 'one two three four five six seven' })),
-    { message: 'post: thumbnail_text must be 1 to 6 words' });
+  assert.throws(() => validatePost(post({ thumbnail_text: ' ' })), { message: 'post: thumbnail_text is empty' });
+  assert.equal(validatePost(post({ thumbnail_text: 'one two three four five six seven' })).thumbnail_text, 'one two three four five six seven');
 });
 
 test('scriptPrompt carries the topic, engine and draft path, and runs unattended', () => {
@@ -219,7 +219,7 @@ test('validateDraft takes the style Claude picked only for an "Ikaw na ang bahal
   assert.equal(validateDraft({ ...base, engine: 'zach-d-films' }).engine, undefined, "the owner's own style stands");
   assert.equal(validateDraft(base).title, undefined);
   assert.equal(validateDraft({ ...base, title: '  ' }).title, undefined);
-  assert.equal(validateDraft({ ...base, title: 'x'.repeat(200) }).title.length, 120);
+  assert.equal(validateDraft({ ...base, title: 'x'.repeat(200) }).title.length, 200, 'kept whole');
   assert.throws(() => validateDraft({ ...base, title: 42 }), { message: 'draft: "title" must be text' });
 });
 
@@ -437,7 +437,7 @@ test("an owner's script keeps acting notes: the draft's English for the same voi
   const plain = validateOwnDraft({ script: ['Kumatok.', '[lola|scared] Sino ’yan?', '"Ako po."', '[lolo|angry,  shouting ] Sino?',
     '[babae|' + 'x'.repeat(150) + '] Umuwi ka!'] }, own).script;
   assert.equal(plain[3], '[lolo|angry, shouting] Sino?');
-  assert.equal(plain[4], `[babae|${'x'.repeat(100)}] Umuwi ka!`, 'a note is cut to 100 characters');
+  assert.equal(plain[4], `[babae|${'x'.repeat(150)}] Umuwi ka!`, 'a long note is kept whole');
   assert.deepEqual(validateOwnDraft({ script: draft.map(l => l.replace('Kumatok', 'Tumawag')) }, own).script,
     ['Kumatok.', '[lola|takot, pabulong] Sino ’yan?', 'Ako po.', '[lolo] Sino?', '[babae|galit] Umuwi ka!'],
     "other words: the owner's lines and notes as they are");

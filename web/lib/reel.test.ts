@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, failedStep, LENGTH_CHIPS, lengthChip, RATIOS, parseRatio, frameClass, type Step } from './reel.ts';
+import { approvedLength, brief, splitLine, STATUS_LABEL, minutesLength, lengthMinutes, makingMinutes, WORKING, estimateSeconds, estimateSlowSeconds, wordCount, newReel, retryStatus, canDelete, cleanScript, pcState, LANGUAGES, parseLanguage, STEPS, renderProgress, ENGINES, headline, parseStyle, LENGTHS, parseLength, lengthOf, KINDS, parseKind, canContinue, folderName, currentFolder, folderPath, folderOptions, FOLDER_NAME_MAX, WORDS_PER_SECOND, PAUSE_SECONDS, readSeconds, scriptLength, queuedReel, URI, parseUri, statusLabel, isVoice, VOICES, durationText, pipeline, failedStep, LENGTH_CHIPS, lengthChip, RATIOS, parseRatio, frameClass, type Step } from './reel.ts';
 import { parseOwnScript } from './script.ts';
 
 test('estimateSeconds reads at 2.75 words a second in English and 2.35 in Tagalog (the worker tables), 2.3 at the slowest', () => {
@@ -66,9 +66,34 @@ test('a reel the PC is working on cannot be deleted', () => {
 test('cleanScript trims lines, drops empty ones and checks the length', () => {
   const lines = ['  Una.  ', '', 'Dalawa.', 'Tatlo.', ' ', 'Apat.', 'Lima.', 'Anim.'];
   assert.deepEqual(cleanScript(lines), ['Una.', 'Dalawa.', 'Tatlo.', 'Apat.', 'Lima.', 'Anim.']);
-  assert.throws(() => cleanScript(['a', 'b', 'c']), { message: 'A script needs 6 to 20 lines; this one has 3.' });
-  assert.throws(() => cleanScript(Array(21).fill('x')), { message: 'A script needs 6 to 20 lines; this one has 21.' });
-  assert.throws(() => cleanScript(['a', 'b', 'c', 'd', 'e', 'x'.repeat(501)]), { message: 'Line 6 is too long (over 500 characters).' });
+  assert.throws(() => cleanScript(['a', 'b', 'c']), { message: 'A script needs at least 6 lines; this one has 3.' });
+  assert.equal(cleanScript(Array(2000).fill('x')).length, 2000, 'as many lines as the owner writes');
+  const long = 'salita '.repeat(300).trim();
+  assert.equal(cleanScript(['a', 'b', 'c', 'd', 'e', long]).slice(5).join(' '), long, 'a long line is split, never refused or cut');
+});
+
+test('splitLine: every word stays, in order, with the voice tag on each part', () => {
+  const words = Array.from({ length: 900 }, (_, i) => `salita${i}${i % 40 === 39 ? ',' : ''}`).join(' ');
+  for (const tag of ['', '[lola] ', `[lola|${'takot '.repeat(100).trim()}] `]) {
+    const parts = splitLine(tag + words);
+    assert.ok(parts.length > 5 && parts.every(p => p.startsWith(tag) && p.length - tag.length <= 500));
+    assert.equal(parts.map(p => p.slice(tag.length)).join(' '), words);
+    assert.deepEqual(parts.flatMap(splitLine), parts, 'split once is enough');
+  }
+  assert.equal(splitLine('🔥'.repeat(600)).join(''), '🔥'.repeat(600), 'a letter is never cut in half');
+});
+
+test('approvedLength: a script grown well past its length gets the length its words need', () => {
+  const reel = { length: 'short', language: 'tagalog', uri: null } as const;
+  assert.equal(approvedLength(reel, Array(10).fill('isa dalawa tatlo apat lima anim pito walo')), 'short');
+  assert.equal(approvedLength(reel, Array(100).fill('isa dalawa tatlo apat lima anim pito walo')), '360s');
+  assert.equal(scriptLength(Array(3_000_000).fill('a'), 'tagalog'), '999990s', 'never more than the database holds');
+});
+
+test('brief: the start of a long text on one line; a short one as it is', () => {
+  assert.equal(brief('Alamat ng\nPinya'), 'Alamat ng Pinya');
+  const b = brief('salita '.repeat(100_000));
+  assert.ok(Array.from(b).length <= 160 && b.endsWith('…'));
 });
 
 test('pcState: a recent heartbeat is online, even one a little ahead of this clock', () => {
@@ -175,9 +200,9 @@ test('KINDS are one story (the default) or episodes, and parseKind accepts only 
 
 test('cleanScript checks the line count for the reel length', () => {
   const lines = (n: number) => Array.from({ length: n }, (_, i) => `Linya ${i + 1}.`);
-  assert.throws(() => cleanScript(lines(25)), /A script needs 6 to 20 lines; this one has 25/);
+  assert.equal(cleanScript(lines(25)).length, 25);
   assert.equal(cleanScript(lines(25), '60s').length, 25);
-  assert.throws(() => cleanScript(lines(10), 'long'), /A script needs 16 to 70 lines; this one has 10/);
+  assert.throws(() => cleanScript(lines(10), 'long'), /A script needs at least 16 lines; this one has 10/);
 });
 
 test('renderProgress: a longer reel takes longer at every step, so the bar moves slower and more time is left', () => {
@@ -312,13 +337,13 @@ test("an owner's script gets its length from its words plus a pause a line, roun
   assert.equal(lengthOf('210s').label, '~3.5 minuto');
 });
 
-test("an owner's script is never held to the line counts of a length, only to 500 characters a line", () => {
+test("an owner's script is never held to the line counts of a length, and a long line is split", () => {
   const lines = (n: number) => Array.from({ length: n }, (_, i) => `Linya ${i + 1}.`);
   assert.equal(cleanScript(lines(3), 'short', { own: true }).length, 3);
   assert.equal(cleanScript(lines(250), '60s', { own: true }).length, 250);
-  assert.throws(() => cleanScript(lines(3), 'short'), /6 to 20 lines/, "Claude's drafts still are");
+  assert.throws(() => cleanScript(lines(3), 'short'), /at least 6 lines/, "Claude's drafts still are");
   assert.throws(() => cleanScript(['', ' '], 'short', { own: true }), { message: 'The script has no lines.' });
-  assert.throws(() => cleanScript(['x'.repeat(501)], 'short', { own: true }), { message: 'Line 1 is too long (over 500 characters).' });
+  assert.deepEqual(cleanScript(['x'.repeat(501)], 'short', { own: true }), ['x'.repeat(500), 'x']);
 });
 
 test("an owner's script says on the website that the video is being made from it, not that a script is being written", () => {
@@ -391,7 +416,6 @@ test('typed minutes get their own seconds, lines and making time; the list keeps
   assert.deepEqual(lengthOf('300s'), { value: '300s', label: '~5 minuto', seconds: [270, 330], lines: [33, 132], scale: 8 });
   assert.equal(lengthOf('60s'), LENGTHS[1]);
   assert.equal(cleanScript(Array(100).fill('x'), '300s').length, 100);
-  assert.throws(() => cleanScript(Array(100).fill('x'), 'long'), /16 to 70 lines/);
   assert.equal(renderProgress(null, null, 0, '300s').minutesLeft, renderProgress(null, null, 0, 'short').minutesLeft * 8);
   assert.deepEqual(['short', 'long', '150s', '300s'].map(l => makingMinutes(l as never)), [20, 80, 80, 160]);
 });
@@ -400,7 +424,6 @@ test('a reel longer than 5 minutes gets lines, time and making time in proportio
   assert.deepEqual(lengthOf('600s'), { value: '600s', label: '~10 minuto', seconds: [540, 660], lines: [67, 264], scale: 16 });
   assert.deepEqual(lengthOf('3600s'), { value: '3600s', label: '~60 minuto', seconds: [3240, 3960], lines: [405, 1584], scale: 96 });
   assert.equal(cleanScript(Array(250).fill('x'), '600s').length, 250);
-  assert.throws(() => cleanScript(Array(250).fill('x'), '300s'), /33 to 132 lines/);
   assert.equal(makingMinutes('600s'), 320);
   assert.equal(renderProgress(null, null, 0, '3600s').minutesLeft, 20 * 96);
 });

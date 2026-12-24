@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Download, Music, PenLine, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { ENGINES, LANGUAGES, RATIOS, URI, WORKING, frameClass, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
+import { ENGINES, LANGUAGES, RATIOS, URI, WORKING, brief, frameClass, canContinue, canDelete, folderOptions, headline, lengthOf, readSeconds, retryStatus, type Folder, type Reel } from '@/lib/reel';
 import { deleteReel, retryReel } from '@/app/actions';
 import { PcStatus, readPcState } from '@/components/PcStatus';
 import { AutoRefresh } from '@/components/AutoRefresh';
@@ -16,6 +16,7 @@ import { FolderGlyph } from '@/components/FolderGlyph';
 import { ReelVideo, VideoDownload, VideoPlayer, type VideoSource } from '@/components/ReelVideo';
 import { PIECES_LIST, POST_KIT, THUMBNAIL, VIDEO, parsePieces, type Pieces } from '@/lib/pieces';
 import { APP_STEPS } from '@/lib/kanta';
+import { LongText } from '@/components/LongText';
 import Link from 'next/link';
 import { postedToday, postingPace, type ReelStat } from '@/lib/dashboard';
 import { shareCaption } from '@/lib/share';
@@ -56,6 +57,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
   const options = folderOptions(folderList);
   const inFolder = options.find(o => o.id === reel.folder);
   const own = !!reel.own_script && Array.isArray(reel.script);
+  const { prompt } = headline(reel);
   // An owner's script is as long as its words take to read, whatever length the PC plans its time by.
   const length = own ? `mga ${readSeconds(reel.script!, reel.language, reel.uri)} segundo` : lengthOf(reel.length).label;
   // Whether the PC is on, read once while it has work on this reel: said under the steps, and with it off they don't move.
@@ -87,8 +89,9 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
         </p>
         <h1 className="text-2xl font-bold text-gold wrap-anywhere sm:text-3xl">
           {reel.episode && <span className="mr-2 rounded-md border border-gold/60 px-2 py-0.5 align-middle text-base">EPISODE {reel.episode}</span>}
-          {headline(reel).title}
+          {brief(headline(reel).title)}
         </h1>
+        <LongText text={headline(reel).title} />
         {own && (
           <p className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-xs font-semibold text-gold">
             <PenLine aria-hidden="true" className="icon" /> Sariling script: gagamitin nang buo, walang babaguhin
@@ -102,12 +105,13 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
               : <Link key={e.id} href={`/reels/${e.id}`} className={`${pill} bg-white/10 hover:bg-white/20`}>{e.episode}</Link>))}
           </nav>
         )}
-        {headline(reel).prompt && !own && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{headline(reel).prompt}”</p>}
+        {prompt && !own && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{brief(prompt)}”</p>}
+        {prompt && !own && <LongText text={prompt} />}
         {reel.kanta && (
           <div className="space-y-1 text-sm text-cream/70">
             <p className="flex flex-wrap items-center gap-2">
               <Music aria-hidden="true" className="icon" />
-              <span>Kanta (idagdag sa app pagpo-post): <span className="text-cream wrap-anywhere">{reel.kanta}</span></span>
+              <span>Kanta (idagdag sa app pagpo-post): <span className="text-cream wrap-anywhere">{brief(reel.kanta)}</span></span>
               <CopyButton text={reel.kanta} />
             </p>
             <details>
@@ -148,7 +152,7 @@ async function ReelView({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {reel.script && reel.status !== 'script_ready' && (
-        <details className="card" open={own}>
+        <details className="card" open={own && reel.script.length <= 200}>
           <summary className="-my-2.5 cursor-pointer py-2.5 font-semibold">
             {own ? `Ang script mo (${reel.script.length} linya)` : 'The approved script'}
           </summary>

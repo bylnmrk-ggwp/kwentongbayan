@@ -535,6 +535,21 @@ def finish(samples, rate, gain):
     return out
 
 
+NOTE_MAX = 200          # letters of acting note the Tagalog voice server takes (voice/tagalog_voice_server.py)
+
+
+def fit_note(note):
+    """an acting note as long as the voice takes: a longer one ends at its last whole phrase or word, and says so"""
+    if len(note) <= NOTE_MAX:
+        return note
+    cut = note[:NOTE_MAX + 1]
+    at = max(cut.rfind(','), cut.rfind(';'))
+    at = at if at > NOTE_MAX // 2 else cut.rfind(' ')
+    short = note[:at if at > 0 else NOTE_MAX].rstrip(' ,;')
+    print(f'an acting note of {len(note)} letters is longer than the voice takes ({NOTE_MAX}): it acts "{short}"', file=sys.stderr, flush=True)
+    return short
+
+
 # --- the take ----------------------------------------------------------------------------------------------------
 
 def speak(voice, text, a, rate, note=''):
@@ -542,7 +557,7 @@ def speak(voice, text, a, rate, note=''):
         text = pc_spoken(text)
     body = {'model': a.model, 'voice': voice, 'input': text, 'response_format': 'wav', 'speed': a.speed}
     if note or a.instructions:
-        body['instructions'] = note or a.instructions
+        body['instructions'] = fit_note(note or a.instructions)
     samples, r = read_wav(call(server_for(voice), '/v1/audio/speech', body))
     if rate is not None and r != rate:
         sys.exit(f'"{voice}" came back at {r} Hz, the other voices at {rate} Hz')

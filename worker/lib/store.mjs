@@ -3,6 +3,7 @@
 // rights on this PC.
 import { readFileSync } from 'node:fs';
 import { readRange } from './pieces.mjs';
+import { brief } from './reel.mjs';
 
 // An error keeps the HTTP status and code it came with, so an upload refused for space can be told apart
 // (lib/room.mjs isOutOfSpace).
@@ -66,7 +67,7 @@ export function supabaseStore(db, { owner } = {}) {
     async studioReels() {
       const rows = must(await reels().select('topic,title,engine,length,episode,post,created_at').eq('owner', owner)
         .eq('status', 'done').order('created_at', { ascending: false }).limit(100), 'studioReels');
-      return rows.map(r => ({ story: r.title || r.topic, style: r.engine, length: r.length, episode: r.episode,
+      return rows.map(r => ({ story: brief(r.title || r.topic), style: r.engine, length: r.length, episode: r.episode,
         caption: r.post?.caption ?? null, made: r.created_at }));
     },
 

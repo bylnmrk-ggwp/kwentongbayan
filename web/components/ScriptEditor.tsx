@@ -1,7 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { approveReel, requestChanges } from '@/app/actions';
-import { SCRIPT_MAX } from '@/lib/script';
+import { sendProblem } from '@/lib/send';
 import { ENGINES, estimateSeconds, estimateSlowSeconds, lengthOf, parseStyle, wordCount, type Engine, type Language, type Length, type Uri } from '@/lib/reel';
 
 // The script waiting for approval: pick the hook, edit any line, keep or change the style, then approve it or send it
@@ -15,15 +15,17 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const seconds = estimateSeconds(lines, language, uri);
-  const { seconds: [lo, hi], lines: [minLines, maxLines] } = lengthOf(length);
+  const { seconds: [lo, hi], lines: [minLines] } = lengthOf(length);
   const off = estimateSlowSeconds(lines, language, uri) < lo - 2 || seconds > hi;   // right for the everyday pace or the slow one
 
   const pickHook = (i: number) => {
     setHook(i);
     setLines(ls => [hooks[i], ...ls.slice(1)]);
   };
-  const run = (call: () => ReturnType<typeof approveReel>) => start(async () => {
-    setError('');
+  const run = (texts: string[], call: () => ReturnType<typeof approveReel>) => start(async () => {
+    const problem = sendProblem(texts);
+    setError(problem ?? '');
+    if (problem) return;
     const r = await call();
     if (r?.error) setError(r.error);
   });
@@ -55,7 +57,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
               className="field resize-y [field-sizing:content]" />
           </div>
         ))}
-        <p className="text-xs text-cream/50">Clear a line to remove it. {minLines} to {maxLines} lines.</p>
+        <p className="text-xs text-cream/50">Clear a line to remove it. At least {minLines} lines; as long as you like.</p>
         <p className="text-xs text-cream/50">
           Boses ng tauhan: a line that starts with [lolo], [lola], [batang-lalaki], [batang-babae], [babae] or [ginoo] is
           said in that character&rsquo;s own voice (add -2 for a second one, like [lola-2]). Lines without one are the narrator.
@@ -67,17 +69,17 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
             {ENGINES.filter(e => e.value !== 'auto').map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
           </select>
         </div>
-        <button type="button" disabled={pending} onClick={() => run(() => approveReel(id, lines, hook, style))} className="btn-gold w-full sm:w-auto">
+        <button type="button" disabled={pending} onClick={() => run(lines, () => approveReel(id, lines, hook, style))} className="btn-gold w-full sm:w-auto">
           {pending ? 'Sending…' : 'Approve and make the video'}
         </button>
       </div>
 
       <div className="card space-y-3">
         <h2 className="text-lg font-bold text-gold">Or ask for a new version</h2>
-        <textarea value={feedback} onChange={e => setFeedback(e.target.value)} rows={2} maxLength={SCRIPT_MAX}
+        <textarea value={feedback} onChange={e => setFeedback(e.target.value)} rows={2}
           className="field field-sizing-content max-h-[60vh]"
           placeholder="Mas nakakatakot, mas maikli, dagdagan ng Tagalog…" aria-label="What to change" />
-        <button type="button" disabled={pending || !feedback.trim()} onClick={() => run(() => requestChanges(id, feedback))} className="btn-ghost w-full sm:w-auto">
+        <button type="button" disabled={pending || !feedback.trim()} onClick={() => run([feedback], () => requestChanges(id, feedback))} className="btn-ghost w-full sm:w-auto">
           Rewrite the script
         </button>
       </div>

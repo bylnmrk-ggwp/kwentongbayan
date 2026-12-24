@@ -1,7 +1,7 @@
 // node --test lib/script.test.ts   (Node strips the types itself)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCRIPT_MAX, parseOwnScript, scriptTopic } from './script.ts';
+import { parseOwnScript, scriptTopic } from './script.ts';
 
 // A script like the one the owner pasted in a reel's notes on 2026-12-16: a first line that says "script", section
 // markers with their times, quoted dialogue, and a marker glued to the end of a line.
@@ -122,22 +122,36 @@ test('a line over 500 characters is split where its sentences end, keeping every
   assert.equal(questions.join(' '), dialogue);
 });
 
-test('a sentence over 500 characters with nowhere to split it is refused, naming the line', () => {
-  assert.throws(() => parseOwnScript(`Unang linya.\n\n${'salita '.repeat(100)}`),
-    { message: /^Masyadong mahaba ang linya 3 ng script \(lampas 500 titik\)/ });
+test('a sentence over 500 characters is split at a comma or between words, never refused', () => {
+  const said = 'salita '.repeat(1000).trim();
+  const lines = parseOwnScript(`Unang linya.\n\n${said}`);
+  assert.equal(lines[0], 'Unang linya.');
+  assert.ok(lines.every(l => l.length <= 500));
+  assert.equal(lines.slice(1).join(' '), said);
+});
+
+test('a script of 4 million characters is taken whole, on one line or on many, and quickly', () => {
+  const sentence = 'Naglakad si Lola sa gitna ng gabi, dala ang lumang walis. ';
+  const text = sentence.repeat(Math.ceil(4_000_000 / sentence.length)).trim();
+  const start = Date.now();
+  assert.equal(parseOwnScript(text).join(' '), text);
+  assert.equal(parseOwnScript(text.replaceAll('. ', '.\n')).join(' '), text);
+  assert.ok(Date.now() - start < 20_000, `${Date.now() - start} ms`);
+});
+
+test('a long acting note is kept whole', () => {
+  const note = 'takot na takot '.repeat(40).trim();
+  assert.deepEqual(parseOwnScript(`[lola|${note}] Sino iyan?`), [`[lola|${note}] Sino iyan?`]);
 });
 
 test('a script with nothing to read aloud is refused in Tagalog', () => {
   for (const empty of ['', '   \n\n', 'script', 'Script:\n[0:00–0:08 | HOOK]\n(0:08-0:20)\nSCENE 1', '"…"\n---']) {
     assert.throws(() => parseOwnScript(empty), { message: /^Walang linyang mababasa sa script/ }, JSON.stringify(empty));
   }
-  assert.throws(() => parseOwnScript('a'.repeat(SCRIPT_MAX + 1)), { message: /^Masyadong mahaba ang script \(lampas 100,000 titik\)/ });
 });
 
-test("a reel with no topic is named after the script's first line, without its tag or quote marks, cut to 300", () => {
+test("a reel with no topic is named after the script's first line, without its tag or quote marks", () => {
   assert.equal(scriptTopic(['[lola] “Sino ’yan?” tanong ni Lola.', 'Iba pa.']), 'Sino ’yan? tanong ni Lola.');
   assert.equal(scriptTopic(['Alam mo ba?']), 'Alam mo ba?');
-  const long = scriptTopic([`${'Ñ'.repeat(299)}🔥🔥 dulo`]);
-  assert.equal(Array.from(long).length, 300);
-  assert.ok(long.endsWith('🔥'), 'a character is never cut in half');
+  assert.equal(scriptTopic([`${'Ñ'.repeat(450)} dulo`]), `${'Ñ'.repeat(450)} dulo`, 'the whole line');
 });

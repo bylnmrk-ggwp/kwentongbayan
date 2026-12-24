@@ -1,16 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_KANTA, KANTA_LINK, KANTA_MAX, kantaLabel, kantaResults, kantaSearchUrl, parseKanta, youtubeUrl, APP_STEPS } from './kanta.ts';
+import { DEFAULT_KANTA, KANTA_LINK, kantaLabel, kantaResults, kantaSearchUrl, parseKanta, youtubeUrl, APP_STEPS } from './kanta.ts';
 
 test('parseKanta trims and collapses spaces, and none is null', () => {
   assert.deepEqual(parseKanta('  Ako   ang bagyo — SHEAN '), { kanta: 'Ako ang bagyo — SHEAN' });
   for (const none of ['', '   ', null, undefined]) assert.deepEqual(parseKanta(none), { kanta: null });
 });
 
-test('parseKanta allows 150 letters, not 151', () => {
-  const long = parseKanta('a'.repeat(KANTA_MAX + 1));
-  assert.ok('error' in long && long.error.includes('150'));
-  assert.deepEqual(parseKanta('a'.repeat(KANTA_MAX)), { kanta: 'a'.repeat(KANTA_MAX) });
+test('parseKanta keeps a text of any length whole; only the search uses its start', () => {
+  const long = 'a'.repeat(100_000);
+  assert.deepEqual(parseKanta(long), { kanta: long });
+  assert.ok(kantaSearchUrl(long).length < 500 && youtubeUrl(long).length < 500);
 });
 
 test('parseKanta refuses a link', () => {
@@ -40,7 +40,6 @@ test('kantaResults maps rows to songs, without duplicates, bad rows or previews'
   assert.equal(kantaResults({ results: [row(undefined, 'SHEAN'), row('Awit', undefined)] }).length, 0);
   assert.equal(kantaResults({ results: Array.from({ length: 9 }, (_, i) => row(`Awit ${i}`, 'X')) }).length, 6);
   for (const none of [null, {}, { results: 'x' }]) assert.deepEqual(kantaResults(none), []);
-  assert.equal(kantaResults({ results: [row('x'.repeat(KANTA_MAX), 'B'), row('Awit', 'B')] }).length, 1, 'a label past KANTA_MAX is skipped');
   assert.equal(kantaResults({ results: [{ trackName: 'A', artistName: 'B' }] })[0].art, null);
   assert.equal('previewUrl' in kantaResults({ results: [row('A', 'B', { previewUrl: 'p.m4a' })] })[0], false);
   assert.equal(kantaResults({ results: [row('A', 'B', { artworkUrl100: 'big.jpg' })] })[0].art, 'big.jpg', 'the bigger cover when there is one');

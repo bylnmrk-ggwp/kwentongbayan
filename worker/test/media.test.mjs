@@ -111,6 +111,15 @@ test('a long accented title wraps and shrinks to stay inside the safe area', asy
   assert.ok(m.fontSize >= 48 && m.fontSize < 150, JSON.stringify(m));
 });
 
+test('a very long title, or one enormous word, still fits inside the band', async () => {
+  await still(src, 1, join(dir, 'cover.jpg'));
+  for (const text of ['Ang Alamat ng Bakunawa na Kumain ng Buwan '.repeat(8).trim(), 'x'.repeat(200)]) {
+    const m = await measureThumbnail(join(dir, 'cover.jpg'), text);
+    assert.ok(m.left >= 100 && m.right <= 980 && m.top >= 1000 && m.bottom <= 1500, JSON.stringify(m));
+    assert.ok(m.fontSize >= 24, JSON.stringify(m));
+  }
+});
+
 test('a short title stays big', async () => {
   await still(src, 1, join(dir, 'cover.jpg'));
   const m = await measureThumbnail(join(dir, 'cover.jpg'), 'Kapre');

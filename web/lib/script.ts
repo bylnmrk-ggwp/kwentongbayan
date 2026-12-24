@@ -9,10 +9,9 @@
 // - a first line that only says "Script", and markdown bold, headings and bullets.
 // Quote marks stay, so the PC can see which lines a character says; it takes them out itself before the voice and the
 // captions, where they would show as stray marks (worker/lib/reel.mjs validateOwnDraft). A line over 500 characters is
-// split where its sentences end. The PC makes the video from these lines without changing a word.
-import { LINE_MAX, VOICE_TAG, isVoice } from './reel.ts';
-
-export const SCRIPT_MAX = 100_000;          // characters: hours of reading, and well inside what one form can send
+// split where its sentences end, else at a comma or between words (lib/reel.ts splitLine): a script may be as long as the
+// owner wants, and none of it is refused or cut. The PC makes the video from these lines without changing a word.
+import { VOICE_TAG, isVoice, splitLine } from './reel.ts';
 
 // Words a script names its parts with, rather than words of the story.
 const PARTS = ['hook', 're-hook', 'intro', 'introduction', 'opening', 'set-up', 'build-up', 'rising action', 'curiosity',
@@ -94,7 +93,7 @@ function readLine(raw: string): { tag: string; text: string } {
     if ((m = SQUARE_START.exec(s))) {
       const [voice, ...acted] = m[1].split('|');
       const name = voice.trim().toLowerCase();
-      const note = acted.join(' ').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100).trim();
+      const note = acted.join(' ').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
       if (!tag && isVoice(name)) tag = note ? `[${name}|${note}] ` : `[${name}] `;
       s = s.slice(m[0].length);
     } else if ((m = ROUND_START.exec(s)) && (marks(m[1]) || !s.slice(m[0].length))) {
@@ -117,48 +116,24 @@ function readLine(raw: string): { tag: string; text: string } {
   return { tag, text: SPOKEN.test(s) ? s : '' };
 }
 
-// A line over 500 characters, split where its sentences end into as few lines as it takes, each with the line's tag.
-// The words and their order stay the same. `n` is the line's number in what the owner pasted.
-function fit(tag: string, text: string, n: number): string[] {
-  const room = LINE_MAX - tag.length;
-  if (text.length <= room) return [tag + text];
-  const out: string[] = [];
-  let part = '';
-  for (const sentence of text.split(/(?<=[.?!…]["”’»)]*)\s+/)) {
-    if (sentence.length > room) {
-      throw new Error(`Masyadong mahaba ang linya ${n} ng script (lampas ${LINE_MAX} titik) at walang tuldok, tandang pananong o `
-        + 'padamdam kung saan ito mahahati. Hatiin mo ito sa mas maiikling pangungusap.');
-    }
-    if (part && part.length + 1 + sentence.length > room) {
-      out.push(part);
-      part = sentence;
-    } else part = part ? `${part} ${sentence}` : sentence;
-  }
-  if (part) out.push(part);
-  return out.map(p => tag + p);
-}
-
 // The lines of the owner's script as the voice reads them. Throws, in Tagalog for the owner, when nothing in it can be
-// read aloud, or it can't be made into lines of 500 characters or fewer.
+// read aloud.
 export function parseOwnScript(text: string): string[] {
   const raw = String(text ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '');
-  if (raw.length > SCRIPT_MAX) {
-    throw new Error(`Masyadong mahaba ang script (lampas ${SCRIPT_MAX.toLocaleString('en-US')} titik). Hatiin ito sa ilang reel.`);
-  }
   const rows = raw.split(/\r\n|\r|\n/);
   const first = rows.findIndex(r => r.trim());
   if (first >= 0 && SCRIPT_LINE.test(rows[first].replace(/\*\*|__/g, '').replace(/^#{1,6}\s+/, '').trim())) rows[first] = '';
   const lines: string[] = [];
   let waiting = '';                         // a voice tag alone on its line, for the next line that is said
-  rows.forEach((row, i) => {
+  for (const row of rows) {
     const { tag, text: said } = readLine(row);
     if (!said) {
       if (tag) waiting = tag;
-      return;
+      continue;
     }
-    lines.push(...fit(tag || waiting, said, i + 1));
+    for (const line of splitLine((tag || waiting) + said)) lines.push(line);
     waiting = '';
-  });
+  }
   if (!lines.length) {
     throw new Error('Walang linyang mababasa sa script: puro marka (gaya ng [0:00–0:08 | HOOK]) o walang laman. '
       + 'Isulat ang mga sasabihin, isang linya bawat isa.');
@@ -166,9 +141,7 @@ export function parseOwnScript(text: string): string[] {
   return lines;
 }
 
-// The topic of a reel whose owner left it blank: the script's first spoken line, without its voice tag or quote marks,
-// cut to the 300 characters a topic holds.
+// The topic of a reel whose owner left it blank: the script's first spoken line, without its voice tag or quote marks.
 export function scriptTopic(lines: string[]): string {
-  const first = (lines[0] ?? '').replace(VOICE_TAG, '').replace(QUOTE_MARKS, '').replace(/\s+/g, ' ').trim();
-  return Array.from(first).slice(0, 300).join('').trim();
+  return (lines[0] ?? '').replace(VOICE_TAG, '').replace(QUOTE_MARKS, '').replace(/\s+/g, ' ').trim();
 }

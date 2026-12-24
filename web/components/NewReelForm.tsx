@@ -1,9 +1,10 @@
 'use client';
-import { useActionState, useMemo, useState } from 'react';
+import { memo, useActionState, useDeferredValue, useMemo, useState } from 'react';
 import { ChevronDown, Clapperboard, FileText, Lightbulb, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { createReel } from '@/app/actions';
+import { createReel, type FormState } from '@/app/actions';
 import { ENGINES, KINDS, LANGUAGES, RATIOS, URI, durationText, makingMinutes, parseLanguage, parseLength, parseUri, readSeconds, scriptLength, type Kind, type Length, type Uri } from '@/lib/reel';
-import { SCRIPT_MAX, parseOwnScript } from '@/lib/script';
+import { parseOwnScript } from '@/lib/script';
+import { sendProblem } from '@/lib/send';
 import { LengthField } from '@/components/LengthField';
 import { KantaField } from '@/components/KantaField';
 
@@ -16,6 +17,30 @@ function readScript(text: string): { lines: string[]; error?: undefined } | { er
     return { error: (e as Error).message };
   }
 }
+
+// Text too big for one request is stopped here, where it is still in its boxes (lib/send.ts).
+async function sendReel(before: FormState, form: FormData): Promise<FormState> {
+  const values = Object.fromEntries([...form].map(([name, value]) => [name, String(value)]));
+  const error = sendProblem(Object.values(values));
+  return error ? { error, values } : createReel(before, form);
+}
+
+// The lines as they will be read, listed only while it is open: a long script has thousands.
+const ReadAloud = memo(function ReadAloud({ lines }: { lines: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary className="-my-1 cursor-pointer py-1 text-sm text-cream/80 hover:text-gold touch:min-h-11 touch:py-3">
+        Tingnan ang babasahin
+      </summary>
+      {open && (
+        <ol className="mt-1 max-h-[60vh] list-decimal space-y-1 overflow-auto pl-10 text-sm text-cream/85 wrap-anywhere">
+          {lines.map((l, i) => <li key={i}>{l}</li>)}
+        </ol>
+      )}
+    </details>
+  );
+});
 
 // React resets a form to its defaults when its action ends. A select's default is set only when it mounts, so the
 // option picked becomes the default as it is picked, and a failed submit still shows it.
@@ -41,7 +66,7 @@ const KIND_CHIP: Record<Kind, string> = { single: 'Isang kwento', series: 'May e
 // values, the chips' and selects' defaults follow what was picked, and the script, Uri, language and length live here.
 export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice: string; startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen);
-  const [state, action, pending] = useActionState(createReel, null);
+  const [state, action, pending] = useActionState(sendReel, null);
   const v = state?.values;
   const [script, setScript] = useState(v?.script ?? '');
   const [language, setLanguage] = useState(v?.language ?? 'tagalog');
@@ -59,7 +84,8 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
       if (sentLength) setLength(sentLength);
     }
   }
-  const read = useMemo(() => readScript(script), [script]);
+  const typed = useDeferredValue(script);     // a very long script is read just after the typing, never in its way
+  const read = useMemo(() => readScript(typed), [typed]);
   const own = script.trim() !== '';
   const lang = parseLanguage(language) ?? 'tagalog';
   const chosen = URI.find(u => u.value === uri);
@@ -111,7 +137,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
           <div className="grid gap-x-4 @3xl:grid-cols-[minmax(0,1fr)_auto]">
             <div className="min-w-0">
               <label htmlFor="topic" className="label">Topic o prompt{own && ' (opsyonal)'}</label>
-              <input id="topic" name="topic" required={!own} maxLength={300} className="field" defaultValue={v?.topic}
+              <textarea id="topic" name="topic" rows={1} required={!own} className="field field-sizing-content max-h-[60vh]" defaultValue={v?.topic}
                 placeholder={own ? 'Pangalan ng kwento, hal. Ang Walis sa Gabi' : 'Gumawa ka ng nakakatakot na alamat na pang-1M views'}
                 aria-describedby={own ? 'topic-own-hint' : 'topic-hint topic-link-hint'} />
             </div>
@@ -221,7 +247,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
               <p id="script-hint" className="mb-2 text-xs text-cream/60">
                 Kung may sarili kang script, ilagay dito; gagamitin ito nang buo, walang babaguhin. Kung wala, si Claude ang susulat.
               </p>
-              <textarea id="script" name="script" rows={4} maxLength={SCRIPT_MAX} value={script} onChange={e => setScript(e.target.value)}
+              <textarea id="script" name="script" rows={4} value={script} onChange={e => setScript(e.target.value)}
                 className="field field-sizing-content max-h-[60vh]" aria-describedby="script-hint script-rules script-read"
                 placeholder={'Isang linya bawat sasabihin, hal.\nAlam mo ba kung bakit bawal magwalis sa gabi?\n[lola] "Huwag kang magwawalis, anak."'} />
               <p id="script-rules" className="mt-1.5 text-xs text-cream/60">
@@ -240,14 +266,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
                       Ang script mo ang magpapasya ng haba ng video. Mga {durationText(makingMinutes(scriptLength(read.lines, lang, story)))} itong
                       gagawin ng PC mo.
                     </p>
-                    <details>
-                      <summary className="-my-1 cursor-pointer py-1 text-sm text-cream/80 hover:text-gold touch:min-h-11 touch:py-3">
-                        Tingnan ang babasahin
-                      </summary>
-                      <ol className="mt-1 list-decimal space-y-1 pl-6 text-sm text-cream/85 wrap-anywhere">
-                        {read.lines.map((l, i) => <li key={i}>{l}</li>)}
-                      </ol>
-                    </details>
+                    <ReadAloud lines={read.lines} />
                   </div>
                 )}
               </div>
@@ -261,7 +280,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
               </div>
               <div>
                 <label htmlFor="voice" className="label">Boses <span className="font-normal text-cream/60">(opsyonal)</span></label>
-                <input id="voice" name="voice" maxLength={100} defaultValue={v?.voice ?? defaultVoice} className="field"
+                <input id="voice" name="voice" defaultValue={v?.voice ?? defaultVoice} className="field"
                   placeholder="Blangko: ang Tagalog na kuwentista (English: ang boses mo sa Voicebox)" />
               </div>
             </div>

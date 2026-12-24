@@ -77,7 +77,10 @@ function fit() {                          // largest size from 150 px down that 
   let size = MAX;
   for (; size > MIN; size -= 2) { box.style.fontSize = size + 'px'; if (fits()) break; }
   box.style.fontSize = size + 'px';
-  if (!fits()) box.style.overflowWrap = 'anywhere';   // one enormous word: break it rather than overflow
+  if (!fits()) {                          // a very long title: more lines, smaller, and one enormous word is broken
+    box.style.overflowWrap = 'anywhere'; LINES = Infinity;
+    for (; size > 14 && !fits(); size -= 2) box.style.fontSize = size - 2 + 'px';
+  }
   const r = span.getBoundingClientRect();
   window.__measure = { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
                        lines: lines(), fontSize: size, band: BAND, logo: look.logo === '1', kulay: look.kulay, font: look.font };
