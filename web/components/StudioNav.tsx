@@ -2,17 +2,18 @@
 import { Suspense, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LogIn, LogOut, Menu, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
 import { signOut } from '@/app/actions';
 import { Brand } from '@/components/Brand';
 import { NAV, OPEN_HOME, OPEN_NAV, isCurrent } from '@/lib/nav';
+import { useHash } from '@/lib/hash';
 
 // The studio's menu as a sidebar. On a computer (lg and up) it stays on the left. On a phone it waits behind the menu
 // button in a top bar and slides in as a native <dialog>: Escape, the X, a tap outside it or picking a page closes it,
 // and focus stays inside while it is open. Each keeps clear of a notch or the phone's own bars (the safe-area insets).
 // `open`: the sidebar of /mga-reel, for someone who may not be signed in.
 export function StudioNav({ open = false }: { open?: boolean }) {
-  const home = open ? OPEN_HOME : '/';
+  const home = open ? `${OPEN_HOME}#` : '/';
   const menu = useRef<HTMLDialogElement>(null);
   const close = () => menu.current?.close();
   return (
@@ -51,28 +52,25 @@ function OpenPage({ open, onPick }: { open: boolean; onPick?: () => void }) {
   return <Pages open={open} pathname={usePathname()} onPick={onPick} />;
 }
 
-const row = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-cream/60 transition hover:bg-white/10 hover:text-gold';
-
 function Pages({ open, pathname, onPick }: { open: boolean; pathname: string | null; onPick?: () => void }) {
+  const hash = useHash();
+  const openPage = OPEN_NAV.find(page => page.href === `${OPEN_HOME}#${hash}`) ?? OPEN_NAV[0];      // a reel (#id) counts as Mga reel
   return (
     <nav aria-label="Studio" className="flex flex-1 flex-col gap-1">
       {(open ? OPEN_NAV : NAV).map(page => {
-        const here = pathname !== null && isCurrent(page.href, pathname);
+        const here = open ? page === openPage : pathname !== null && isCurrent(page.href, pathname);
+        const To = open ? 'a' : Link;
         return (
-          <Link key={page.href} href={page.href} onClick={onPick} aria-current={here ? 'page' : undefined}
+          <To key={page.href} href={page.href} onClick={onPick} aria-current={here ? 'page' : undefined}
             className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] transition ${here ? 'bg-gold/15 font-semibold text-gold' : 'text-cream/75 hover:bg-white/10 hover:text-gold'}`}>
             <page.icon aria-hidden="true" className="size-5 shrink-0" />
             {page.label}
-          </Link>
+          </To>
         );
       })}
-      {open ? (
-        <div className="mt-auto border-t border-white/10 pt-3">
-          <Link href="/login" onClick={onPick} className={row}><LogIn aria-hidden="true" className="size-5 shrink-0" />Mag-login</Link>
-        </div>
-      ) : (
+      {!open && (
         <form action={signOut} className="mt-auto border-t border-white/10 pt-3">
-          <button type="submit" className={row}><LogOut aria-hidden="true" className="size-5 shrink-0" />Sign out</button>
+          <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-cream/60 transition hover:bg-white/10 hover:text-gold"><LogOut aria-hidden="true" className="size-5 shrink-0" />Sign out</button>
         </form>
       )}
     </nav>

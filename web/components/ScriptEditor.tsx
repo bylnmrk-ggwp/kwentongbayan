@@ -6,8 +6,8 @@ import { ENGINES, estimateSeconds, estimateSlowSeconds, lengthOf, parseStyle, wo
 
 // The script waiting for approval: pick the hook, edit any line, keep or change the style, then approve it or send it
 // back with notes.
-export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, language, uri }:
-  { id: string; hooks: string[]; script: string[]; hookIndex: number; engine: Engine; length: Length; language: Language; uri: Uri | null }) {
+export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, language, uri, approve = approveReel, change = requestChanges }:
+  { approve?: typeof approveReel; change?: typeof requestChanges; id: string; hooks: string[]; script: string[]; hookIndex: number; engine: Engine; length: Length; language: Language; uri: Uri | null }) {
   const [lines, setLines] = useState(script);
   const [hook, setHook] = useState(hookIndex);
   const [style, setStyle] = useState(engine === 'auto' ? 'stick-figure' : engine);
@@ -69,7 +69,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
             {ENGINES.filter(e => e.value !== 'auto').map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
           </select>
         </div>
-        <button type="button" disabled={pending} onClick={() => run(lines, () => approveReel(id, lines, hook, style))} className="btn-gold w-full sm:w-auto">
+        <button type="button" disabled={pending} onClick={() => run(lines, () => approve(id, lines, hook, style))} className="btn-gold w-full sm:w-auto">
           {pending ? 'Sending…' : 'Approve and make the video'}
         </button>
       </div>
@@ -79,7 +79,7 @@ export function ScriptEditor({ id, hooks, script, hookIndex, engine, length, lan
         <textarea value={feedback} onChange={e => setFeedback(e.target.value)} rows={2}
           className="field field-sizing-content max-h-[60vh]"
           placeholder="Mas nakakatakot, mas maikli, dagdagan ng Tagalog…" aria-label="What to change" />
-        <button type="button" disabled={pending || !feedback.trim()} onClick={() => run([feedback], () => requestChanges(id, feedback))} className="btn-ghost w-full sm:w-auto">
+        <button type="button" disabled={pending || !feedback.trim()} onClick={() => run([feedback], () => change(id, feedback))} className="btn-ghost w-full sm:w-auto">
           Rewrite the script
         </button>
       </div>

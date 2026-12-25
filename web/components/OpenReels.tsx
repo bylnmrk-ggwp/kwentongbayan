@@ -1,13 +1,16 @@
 'use client';
 import { useDeferredValue, useEffect, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, Check, Moon, Plus, Search } from 'lucide-react';
+import { ArrowLeft, Check, Moon, Search } from 'lucide-react';
 import { CopyButton } from '@/components/CopyButton';
+import { NewReelForm } from '@/components/NewReelForm';
+import { PcReelPage } from '@/components/PcReelPage';
+import { AWAY, PC_STUDIO, usePcStudio } from '@/components/PcStudio';
+import { ThinProgress } from '@/components/RenderProgress';
+import { useHash } from '@/lib/hash';
+import { OPEN_HOME, OPEN_NAV } from '@/lib/nav';
+import { statusLabel } from '@/lib/reel';
 
 export type OpenReel = { id: string; title: string; date: string; cover: string; caption: string; titles: string; comment: string };
-
-// The studio on the owner's PC (studio-pc/server.mjs), where a reel can be made without the sign-in. It answers only on
-// that PC, so this link does nothing for anyone else.
-const PC_STUDIO = 'http://127.0.0.1:47494';
 
 const day = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'UTC' });
 
@@ -24,41 +27,43 @@ const posted = {
     window.dispatchEvent(new Event('storage'));
   },
 };
-// The reel that is open is in the address (#id), so the phone's Back button closes it.
-const hash = {
-  watch(tell: () => void) {
-    window.addEventListener('hashchange', tell);
-    return () => window.removeEventListener('hashchange', tell);
-  },
-  now: () => location.hash.slice(1),
-};
-
 export function OpenReels({ reels }: { reels: OpenReel[] }) {
-  const open = useSyncExternalStore(hash.watch, hash.now, () => '');
+  const open = useHash();
   const done = new Set(useSyncExternalStore(posted.watch, posted.all, () => '').split(','));
   const [text, setText] = useState('');
   const [hide, setHide] = useState(false);
-  const [maker, setMaker] = useState(false);
+  const pc = usePcStudio();
   const q = useDeferredValue(text).trim().toLowerCase();
   const reel = reels.find(r => r.id === open);
   const isDone = (r: OpenReel) => done.has(posted.key(r.id));
   const shown = reels.filter(r => (!hide || !isDone(r)) && `${r.title} ${r.caption}`.toLowerCase().includes(q));
 
-  if (reel) return <OneReel key={reel.id} reel={reel} done={isDone(reel)} />;
+  const making = pc.reels.find(r => r.id === open);
+  // Reels made in the PC's studio, until the list itself has them.
+  const listed = new Set(reels.map(r => r.id));
+  const mine = pc.reels.filter(r => !listed.has((r.pc_file ?? '').replace(/\.mp4$/, '')) && `${r.title ?? ''} ${r.topic}`.toLowerCase().includes(q));
+
+  const page = open && OPEN_NAV.find(p => p.href === `${OPEN_HOME}#${open}`);
+  if (page) {
+    return (
+      <div className="card space-y-2">
+        <h1 className="text-xl font-bold text-gold">{page.label}</h1>
+        <p>Sarado muna ito habang sarado ang Supabase: doon nakatago ang laman ng page na ito.</p>
+        <p className="text-sm text-cream/60">Gumagana ang Mga reel at ang Bagong reel.</p>
+      </div>
+    );
+  }
+  if (reel) return <OneReel key={reel.id} reel={reel} done={isDone(reel)} video={pc.state === 'on'} />;
+  if (making) return <div className="space-y-6"><Back /><PcReelPage key={making.id} reel={making} pc={pc} /></div>;
   return (
     <div className="space-y-8">
-      <div className="space-y-3">
-        <button type="button" onClick={() => setMaker(!maker)} aria-expanded={maker} className="btn-gold w-full py-3 text-base sm:w-auto">
-          <Plus aria-hidden="true" className="icon" />Bagong reel
-        </button>
-        {maker && (
-          <div className="card space-y-3">
-            <p className="font-semibold">Ginagawa ang bagong reel sa studio ng PC mo.</p>
-            <p className="text-sm text-cream/70">Walang login doon. Sa PC mo lang ito bubukas, hindi sa cellphone. Kung hindi bumukas, i-double-click muna ang “Buksan ang Studio” sa folder na studio-pc.</p>
-            <a href={PC_STUDIO} target="_blank" rel="noreferrer" className="btn-gold">Buksan ang studio sa PC</a>
-          </div>
-        )}
-      </div>
+      {pc.state !== 'idle' && (
+        <p role="status" className={`flex items-center gap-2 text-sm ${pc.state === 'on' ? 'text-emerald-300' : 'text-[#f0a49b]'}`}>
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${pc.state === 'on' ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-banig'}`} />
+          {pc.state === 'on' ? 'PC online: reels will be made now' : AWAY}
+        </p>
+      )}
+      <NewReelForm defaultVoice="" make={pc.make} onOpen={pc.load} />
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-bold text-gold">Mga reel</h1>
@@ -69,8 +74,21 @@ export function OpenReels({ reels }: { reels: OpenReel[] }) {
           <Search aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 my-auto size-5 text-cream/50" />
           <input id="reel-search" type="search" value={text} onChange={e => setText(e.target.value)} autoComplete="off" placeholder="Hanapin ang reel…" className="field min-h-11 pl-11" />
         </div>
-        <p role="status" className="text-sm text-cream/60">{shown.length ? `${shown.length} reel` : 'Walang reel na tugma.'}</p>
+        <p role="status" className="text-sm text-cream/60">{shown.length + mine.length ? `${shown.length + mine.length} reel` : 'Walang reel na tugma.'}</p>
         <ul aria-label="Mga reel" className="grid grid-cols-2 gap-3">
+          {mine.map(r => (
+            <li key={r.id} className="card min-w-0 p-2.5 transition sm:p-3 hover:border-gold/60">
+              <a href={`#${r.id}`} className="flex flex-col gap-2 sm:flex-row sm:gap-3">
+                <div className="flex aspect-[4/5] w-full items-center justify-center rounded-md bg-night/80 sm:aspect-auto sm:h-28 sm:w-16 sm:shrink-0"><Moon aria-hidden="true" className="size-6 text-gold/60" /></div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="line-clamp-2 text-sm font-semibold leading-snug wrap-anywhere sm:line-clamp-3 sm:text-base">{r.episode && <span className="mr-1.5 text-gold">EP {r.episode}</span>}{r.title ?? r.topic}</p>
+                  <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${r.status === 'script_ready' ? 'bg-gold/20 text-gold' : r.status === 'failed' ? 'bg-banig/30 text-[#f0a49b]' : 'bg-white/10 text-cream/70'}`}>{statusLabel(r)}</span>
+                  {r.status === 'rendering' && <ThinProgress step={r.step} times={r.step_times} length={r.length} />}
+                  <p className="text-xs text-cream/55">{day.format(new Date(r.created_at))}</p>
+                </div>
+              </a>
+            </li>
+          ))}
           {shown.map(r => (
             <li key={r.id} className="card min-w-0 p-2.5 transition sm:p-3 hover:border-gold/60">
               <a href={`#${r.id}`} className="flex flex-col gap-2 sm:flex-row sm:gap-3">
@@ -91,12 +109,15 @@ export function OpenReels({ reels }: { reels: OpenReel[] }) {
   );
 }
 
-function OneReel({ reel, done }: { reel: OpenReel; done: boolean }) {
+const Back = () => <a href="#" className="inline-flex items-center gap-1.5 text-sm text-gold hover:underline touch:min-h-11"><ArrowLeft aria-hidden="true" className="icon" />Mga reel</a>;
+
+// `video`: this browser is on the owner's PC, with its studio open, so the video itself can play.
+function OneReel({ reel, done, video }: { reel: OpenReel; done: boolean; video: boolean }) {
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const parts = [['Caption', reel.caption], ['Mga pamagat', reel.titles], ['Unang comment', reel.comment]].filter(p => p[1]);
   return (
     <div className="space-y-6">
-      <a href="#" className="inline-flex items-center gap-1.5 text-sm text-gold hover:underline touch:min-h-11"><ArrowLeft aria-hidden="true" className="icon" />Mga reel</a>
+      <Back />
       <div className="space-y-1">
         <h1 className="text-2xl font-bold wrap-anywhere">{reel.title}</h1>
         <p className="text-sm text-cream/55">{day.format(new Date(reel.date))}</p>
@@ -104,7 +125,8 @@ function OneReel({ reel, done }: { reel: OpenReel; done: boolean }) {
       <div className="grid gap-5 sm:grid-cols-[14rem_1fr]">
         <div className="space-y-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- already a small webp file */}
-          {reel.cover && <img src={reel.cover} alt="Cover" className="mx-auto w-full max-w-60 rounded-xl" />}
+          {!video && reel.cover && <img src={reel.cover} alt="Cover" className="mx-auto w-full max-w-60 rounded-xl" />}
+          {video && <video controls playsInline preload="none" poster={reel.cover || undefined} src={`${PC_STUDIO}/${encodeURIComponent(reel.id)}.mp4`} className="mx-auto w-full max-w-60 rounded-xl bg-black" />}
           <button type="button" aria-pressed={done} onClick={() => posted.set(reel.id, !done)} className="btn-ghost w-full">
             {done && <Check aria-hidden="true" className="icon" />}{done ? 'Na-post na' : 'Markahan na na-post na'}
           </button>
@@ -116,7 +138,7 @@ function OneReel({ reel, done }: { reel: OpenReel; done: boolean }) {
               <p className="text-sm whitespace-pre-wrap text-cream/85 wrap-anywhere">{words}</p>
             </section>
           ))}
-          <p className="text-sm text-cream/55">Nasa PC mo ang video, sa folder na Kwentong Bayan Videos.</p>
+          {!video && <p className="text-sm text-cream/55">Nasa PC mo ang video, sa folder na Kwentong Bayan Videos.</p>}
         </div>
       </div>
     </div>

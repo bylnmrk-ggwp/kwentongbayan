@@ -12,9 +12,9 @@ test('the sign-in pages are for signed-out users, the email link opens for anyon
   assert.equal(routeAccess('/loginx'), 'signedIn', 'only the sign-in pages themselves');
 });
 
-test('the proxy sends a signed-out browser to /login and a signed-in one away from the sign-in pages', () => {
-  const signedOut = { '/': '/login', '/login': null, '/login/nakalimutan': null, '/auth/confirm': null, '/bagong-password': '/login',
-    '/account': '/login', '/reels/1': '/login' };
+test('the proxy sends a signed-out browser to the open page and a signed-in one away from the sign-in pages', () => {
+  const signedOut = { '/': '/mga-reel', '/login': null, '/login/nakalimutan': null, '/auth/confirm': null, '/bagong-password': '/mga-reel',
+    '/account': '/mga-reel', '/reels/1': '/mga-reel', '/code': '/mga-reel' };
   const signedIn = { '/': null, '/login': '/', '/login/nakalimutan': '/', '/auth/confirm': null, '/bagong-password': null,
     '/account': null, '/reels/1': null };
   for (const [path, to] of Object.entries(signedOut)) assert.equal(redirectFor(path, false), to, `${path} signed out`);

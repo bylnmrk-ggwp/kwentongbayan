@@ -9,7 +9,7 @@ import { KantaField } from '@/components/KantaField';
 // Starts the next episode of a story told in episodes, with optional notes on where the story should go. Its length
 // starts at 30-45 s whatever the last one ran: on the page, minute-long episodes lost most viewers.
 // A Drama keeps the last episode's song in the Kanta box unless the owner changes it.
-export function NextEpisode({ id, episode, uri, kanta }: { id: string; episode: number; uri: Uri | null; kanta: string | null }) {
+export function NextEpisode({ id, episode, uri, kanta, make = nextEpisode }: { make?: typeof nextEpisode; id: string; episode: number; uri: Uri | null; kanta: string | null }) {
   const [notes, setNotes] = useState('');
   const [song, setSong] = useState(kanta ?? '');
   const [length, setLength] = useState<Length | ''>('short');
@@ -20,7 +20,7 @@ export function NextEpisode({ id, episode, uri, kanta }: { id: string; episode: 
     const problem = sendProblem([notes, song]);
     setError(problem ?? '');
     if (problem) return;
-    const r = await nextEpisode(id, notes, length, uri === 'drama' ? song : '');
+    const r = await make(id, notes, length, uri === 'drama' ? song : '');
     if (r?.error) setError(r.error);
   });
   return (
