@@ -18,11 +18,13 @@ function readScript(text: string): { lines: string[]; error?: undefined } | { er
   }
 }
 
+type Make = typeof createReel;
+
 // Text too big for one request is stopped here, where it is still in its boxes (lib/send.ts).
-async function sendReel(before: FormState, form: FormData): Promise<FormState> {
+async function sendReel(make: Make, before: FormState, form: FormData): Promise<FormState> {
   const values = Object.fromEntries([...form].map(([name, value]) => [name, String(value)]));
   const error = sendProblem(Object.values(values));
-  return error ? { error, values } : createReel(before, form);
+  return error ? { error, values } : make(before, form);
 }
 
 // The lines as they will be read, listed only while it is open: a long script has thousands.
@@ -64,9 +66,12 @@ const KIND_CHIP: Record<Kind, string> = { single: 'Isang kwento', series: 'May e
 // so the length chips step aside for the estimate. The Uri chips are radios that a second tap clears: no Uri leaves
 // the kind to Claude, as before. Every field keeps what was sent after a failed submit: state.values holds the same
 // values, the chips' and selects' defaults follow what was picked, and the script, Uri, language and length live here.
-export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice: string; startOpen?: boolean }) {
+// `make` queues the reel: on the website, or on /mga-reel straight in the owner's PC; `onOpen` runs as the form opens.
+export function NewReelForm({ defaultVoice, startOpen = false, make = createReel, onOpen }: {
+  defaultVoice: string; startOpen?: boolean; make?: Make; onOpen?: () => void;
+}) {
   const [open, setOpen] = useState(startOpen);
-  const [state, action, pending] = useActionState(sendReel, null);
+  const [state, action, pending] = useActionState(sendReel.bind(null, make), null);
   const v = state?.values;
   const [script, setScript] = useState(v?.script ?? '');
   const [language, setLanguage] = useState(v?.language ?? 'tagalog');
@@ -91,7 +96,7 @@ export function NewReelForm({ defaultVoice, startOpen = false }: { defaultVoice:
   const chosen = URI.find(u => u.value === uri);
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="btn-gold w-full py-3 text-base">
+      <button type="button" onClick={() => { setOpen(true); onOpen?.(); }} className="btn-gold w-full py-3 text-base">
         <Plus aria-hidden="true" className="size-5 shrink-0" strokeWidth={2.5} />Bagong reel
       </button>
     );

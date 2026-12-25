@@ -32,7 +32,8 @@ export function cameFromEmailLink(amr: unknown, nowS: number): boolean {
 }
 
 // signedOut: the sign-in pages, which send a signed-in user to the studio. open: the email link, which signs the browser
-// in, so it must work either way. signedIn: everything else, which sends a signed-out user to /login.
+// in, so it must work either way. signedIn: everything else, which sends a signed-out user to the open page,
+// /mga-reel, not to a sign-in form (the owner's word, 2026-12-25). /login itself still opens by its address.
 export function routeAccess(pathname: string): 'signedOut' | 'open' | 'signedIn' {
   if (pathname === '/login' || pathname === '/login/nakalimutan') return 'signedOut';
   if (pathname === '/auth/confirm') return 'open';
@@ -40,10 +41,10 @@ export function routeAccess(pathname: string): 'signedOut' | 'open' | 'signedIn'
 }
 
 // Where proxy.ts sends this browser instead, or null to let it through.
-export function redirectFor(pathname: string, signedIn: boolean): '/' | '/login' | null {
+export function redirectFor(pathname: string, signedIn: boolean): '/' | '/mga-reel' | null {
   const access = routeAccess(pathname);
   if (access === 'signedOut' && signedIn) return '/';
-  if (access === 'signedIn' && !signedIn) return '/login';
+  if (access === 'signedIn' && !signedIn) return '/mga-reel';
   return null;
 }
 

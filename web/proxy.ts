@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { redirectFor } from '@/lib/auth';
 
-// Keeps the Supabase session fresh, sends anyone who isn't signed in to /login, and a signed-in browser away from the
+// Keeps the Supabase session fresh, sends anyone who isn't signed in to /mga-reel, and a signed-in browser away from the
 // sign-in pages (lib/auth.ts redirectFor).
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -35,6 +35,6 @@ export const config = {
   // Everything but Next's own files, the public brand images (link previews must load without signing in), and the
   // service worker and app manifest, which the browser fetches on its own, without the session (app/manifest.ts,
   // public/sw.js). And /mga-reel, a page of covers and captions the owner wanted open to anyone (app/mga-reel):
-  // made from files on the PC, with nothing from the database and nothing to change.
+  // made from files on the PC, with nothing from the database. Its new-reel form talks only to the visitor's own PC.
   matcher: ['/((?!_next/static|_next/image|logo\\.png|icon\\.png|apple-icon\\.png|opengraph-image|sw\\.js|mga-reel(?:/|$)|manifest\\.webmanifest).*)'],
 };

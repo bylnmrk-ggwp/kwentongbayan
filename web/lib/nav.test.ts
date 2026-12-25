@@ -19,6 +19,6 @@ test('the sidebar has Code but no Mga report button for now (the reports page is
 
 test('the open page has the same sidebar, with its own list as Mga reel', () => {
   assert.deepEqual(OPEN_NAV.map(page => page.label), NAV.map(page => page.label));
-  assert.deepEqual(OPEN_NAV.map(page => page.href), ['/mga-reel', '/dashboard', '/code', '/account']);
+  assert.deepEqual(OPEN_NAV.map(page => page.href), ['/mga-reel#', '/mga-reel#dashboard', '/mga-reel#code', '/mga-reel#account']);
   assert.equal(isCurrent('/mga-reel', '/mga-reel'), true);
 });
