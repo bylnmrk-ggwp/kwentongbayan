@@ -3,15 +3,17 @@ import { Download, ImageDown, Laptop } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormState } from '@/app/actions';
 import type { Reel } from '@/lib/reel';
+import { findPc, readLink, type PhoneLink } from '@/lib/phoneLink';
 
 // The studio on the owner's PC (studio-pc/server.mjs), where /mga-reel makes its reels without the sign-in or the
-// database. The browser itself talks to it, so it works only in a browser on that PC: anyone else's finds nothing there.
-export const PC_STUDIO = 'http://127.0.0.1:47494';
-export const videoUrl = (file: string) => `${PC_STUDIO}/${encodeURIComponent(file)}`;
+// database. The browser itself talks to it: on that PC directly, on the owner's phone through the PC's tunnel with the
+// key from its QR code (lib/phoneLink.ts). Anyone else's browser finds nothing.
+const PC_STUDIO = 'http://127.0.0.1:47494';
 export type PcReel = Reel & { pc_file?: string | null };
 type Rows = Partial<PcReel> & Pick<PcReel, 'id' | 'topic' | 'status' | 'created_at'>;
 
-export const AWAY = 'Hindi maabot ang studio sa PC mo. Buksan ang page na ito sa PC mismo, i-double-click ang “Buksan ang Studio” sa folder na studio-pc, at pindutin ang Allow kung magtanong ang browser.';
+const AWAY = 'Hindi maabot ang studio sa PC mo. Sa PC: i-double-click ang “Buksan ang Studio” sa folder na studio-pc, at pindutin ang Allow kung magtanong ang browser. Sa cellphone: sa studio ng PC, pindutin ang “Ikonekta ang cellphone” at i-scan ang QR code.';
+const PHONE_AWAY = 'Hindi maabot ang PC mo. Tiyaking bukas ito, may internet, at bukas ang studio.';
 const KNOWN = 'pc-studio';       // this browser has reached the studio before, so it may connect without being asked
 const WORKING = ['queued', 'scripting', 'revise', 'approved', 'rendering'];
 
@@ -23,28 +25,53 @@ const whole = (r: Rows): PcReel => ({ title: null, engine: 'auto', language: 'ta
 export function usePcStudio() {
   const [reels, setReels] = useState<PcReel[]>([]);
   const [state, setState] = useState<'idle' | 'on' | 'away'>('idle');
+  const [away, setAway] = useState(AWAY);
+  const [media, setMedia] = useState({ base: PC_STUDIO, ticket: '' });    // where the files are, and on a phone their ticket
   const busy = useRef(false);
+  const link = useRef<PhoneLink | null>(null), base = useRef('');         // on a phone: its key, and the PC's address now
+
+  // One call to the studio. On a phone, an address that no longer answers is looked up again, once; an order is sent
+  // again only when it can't have arrived: to an address that has changed.
+  const reach = useCallback(async (path: string, init: RequestInit = {}): Promise<Response> => {
+    const phone = link.current;
+    if (!phone) return fetch(PC_STUDIO + path, init);
+    const go = () => fetch(base.current + path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${phone.key}` } });
+    if (!base.current) base.current = await findPc(phone);
+    const before = base.current;
+    const r = await go().catch(() => null);
+    if (r && r.status < 500) return r;                // Cloudflare itself answers 5xx for a tunnel that is gone
+    base.current = await findPc(phone);
+    if (base.current === before && init.method === 'POST') { if (r) return r; throw new Error('away'); }
+    return go();
+  }, []);
 
   const load = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const r = await fetch(`${PC_STUDIO}/api`, { cache: 'no-store' });
+      const r = await reach('/api', { cache: 'no-store' });
+      const d = await r.json() as { reels: Rows[]; ticket?: string; error?: string };
+      if (r.status === 401 && d.error) { setAway(d.error); setState('away'); return; }
       if (!r.ok) throw new Error(String(r.status));
-      setReels(((await r.json()) as { reels: Rows[] }).reels.map(whole));
+      setReels(d.reels.map(whole));
+      // The ticket changes with every answer: the first one stays while the address does, so a playing video isn't cut.
+      const at = link.current ? base.current : PC_STUDIO;
+      setMedia(m => (m.base === at && (!d.ticket || Number(m.ticket.split('.')[0]) > Date.now() + 3600e3) ? m : { base: at, ticket: d.ticket ?? '' }));
       setState('on');
       try { localStorage.setItem(KNOWN, '1'); } catch { /* private window: it asks again next time */ }
     } catch {
+      setAway(link.current ? PHONE_AWAY : AWAY);
       setState('away');
     } finally {
       busy.current = false;
     }
-  }, []);
+  }, [reach]);
 
   // Only a browser that has connected before looks for the studio by itself: a visitor is never asked for permission.
   useEffect(() => {
-    let known = false;
-    try { known = localStorage.getItem(KNOWN) === '1'; } catch { /* no storage: wait for the button */ }
+    link.current = readLink();
+    let known = !!link.current;
+    try { known ||= localStorage.getItem(KNOWN) === '1'; } catch { /* no storage: wait for the button */ }
     if (!known) return;
     const first = setTimeout(load, 0);
     return () => clearTimeout(first);
@@ -59,13 +86,13 @@ export function usePcStudio() {
   // One order to the PC. `opened` is the reel it made, for a new reel or episode.
   const send = async (name: string, body: object): Promise<{ error?: string; opened?: string }> => {
     try {
-      const r = await fetch(`${PC_STUDIO}/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await reach(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const d = await r.json() as { error?: string; reel?: { id?: string } };
-      if (!r.ok) return { error: d.error ?? AWAY };
+      if (!r.ok) return { error: d.error ?? PHONE_AWAY };
       await load();
       return { opened: d.reel?.id };
     } catch {
-      return { error: AWAY };
+      return { error: link.current ? PHONE_AWAY : AWAY };
     }
   };
   const order = async (name: string, body: object): Promise<FormState> => {
@@ -81,7 +108,12 @@ export function usePcStudio() {
 
   // The same calls as the website's own (app/actions.ts), for the same forms.
   return {
-    reels, state, load,
+    reels, state, load, away,
+    // A file on the PC, by its address on the studio (each part already encoded).
+    url: (path: string, download = false) => {
+      const q = [media.ticket && `t=${media.ticket}`, download && 'download'].filter(Boolean).join('&');
+      return `${media.base}/${path}${q && `?${q}`}`;
+    },
     make: async (_: FormState, form: FormData): Promise<FormState> => {
       const values = Object.fromEntries([...form].map(([k, v]) => [k, String(v)]));
       const r = await start('new', values);
@@ -102,8 +134,8 @@ export function PcFiles({ file, thumb, pc }: { file: string; thumb: string | nul
   if (pc.state === 'on') {
     return (
       <div className="space-y-3">
-        <a href={`${videoUrl(file)}?download`} className="btn-gold w-full"><Download aria-hidden="true" className="icon" />Download video</a>
-        {thumb && <a href={`${PC_STUDIO}/${thumb}?download`} className="btn-gold w-full"><ImageDown aria-hidden="true" className="icon" />Download thumbnail</a>}
+        <a href={pc.url(encodeURIComponent(file), true)} className="btn-gold w-full"><Download aria-hidden="true" className="icon" />Download video</a>
+        {thumb && <a href={pc.url(thumb, true)} className="btn-gold w-full"><ImageDown aria-hidden="true" className="icon" />Download thumbnail</a>}
       </div>
     );
   }
@@ -112,7 +144,7 @@ export function PcFiles({ file, thumb, pc }: { file: string; thumb: string | nul
       <button type="button" disabled={asking} onClick={async () => { setAsking(true); await pc.load(); setAsking(false); }} className="btn-gold w-full">
         <Laptop aria-hidden="true" className="icon" />{asking ? 'Kinukuha…' : 'Kunin ang mga file sa PC'}
       </button>
-      {pc.state === 'away' && !asking && <p role="alert" className="text-sm text-[#f0a49b]">{AWAY}</p>}
+      {pc.state === 'away' && !asking && <p role="alert" className="text-sm text-[#f0a49b]">{pc.away}</p>}
     </div>
   );
 }

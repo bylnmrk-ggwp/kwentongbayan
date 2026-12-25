@@ -2,7 +2,7 @@
 import { ActionButton } from '@/components/ActionButton';
 import { CopyButton } from '@/components/CopyButton';
 import { NextEpisode } from '@/components/NextEpisode';
-import { PcFiles, PC_STUDIO, videoUrl, type Pc, type PcReel } from '@/components/PcStudio';
+import { PcFiles, type Pc, type PcReel } from '@/components/PcStudio';
 import { RenderProgress } from '@/components/RenderProgress';
 import { ScriptEditor } from '@/components/ScriptEditor';
 import { ENGINES, LANGUAGES, URI, canContinue, canDelete, frameClass, headline, lengthOf, retryStatus } from '@/lib/reel';
@@ -16,7 +16,7 @@ export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
   const latest = !pc.reels.some(r => r.series === reel.series && (r.episode ?? 0) > (reel.episode ?? 0));
   const steps = (
     <RenderProgress reel={reel} pcOnline={pc.state === 'on'}>
-      {pc.state === 'away' && <p className="text-sm text-[#f0a49b]">Hindi maabot ang studio sa PC mo. Baka naisara ito.</p>}
+      {pc.state === 'away' && <p className="text-sm text-[#f0a49b]">{pc.away}</p>}
     </RenderProgress>
   );
   const post = reel.post, tags = post?.hashtags.join(' ') ?? '';
@@ -45,7 +45,7 @@ export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
         <>
           {reel.pc_file && (
             <div className="max-w-xs space-y-3">
-            <video controls playsInline preload="none" poster={`${PC_STUDIO}/reels/${reel.slug}/thumbnail.jpg`} src={videoUrl(reel.pc_file)}
+            <video controls playsInline preload="none" poster={pc.url(`reels/${reel.slug}/thumbnail.jpg`)} src={pc.url(encodeURIComponent(reel.pc_file))}
               className={`${frameClass(reel.ratio)} w-full rounded-xl bg-black`} />
             <PcFiles file={reel.pc_file} thumb={reel.slug && `reels/${reel.slug}/thumbnail.jpg`} pc={pc} />
             </div>
