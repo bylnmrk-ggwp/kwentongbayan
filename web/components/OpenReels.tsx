@@ -5,7 +5,7 @@ import { CopyButton } from '@/components/CopyButton';
 import { FolderGlyph } from '@/components/FolderGlyph';
 import { NewReelForm } from '@/components/NewReelForm';
 import { PcReelPage } from '@/components/PcReelPage';
-import { PcFiles, usePcStudio, type Pc } from '@/components/PcStudio';
+import { PcFiles, ScanCode, usePcStudio, type Pc } from '@/components/PcStudio';
 import { ThinProgress } from '@/components/RenderProgress';
 import { useHash } from '@/lib/hash';
 import { OPEN_HOME, OPEN_NAV } from '@/lib/nav';
@@ -70,6 +70,7 @@ export function OpenReels({ reels, folders }: { reels: OpenReel[]; folders: Fold
           {pc.state === 'on' ? 'PC online: reels will be made now' : pc.away}
         </p>
       )}
+      <ScanCode pc={pc} />
       <NewReelForm defaultVoice="" make={pc.make} onOpen={pc.load} />
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -9,12 +9,19 @@ export function parseLink(raw: string | null | undefined): PhoneLink | null {
   return m && { key: m[1], gist: m[2] };
 }
 
+// Keeps the link a scanned QR code holds (the whole address, or only its key part), or null when it is another code.
+export function keepLink(scanned: string): PhoneLink | null {
+  const raw = scanned.trim().replace(/^https:\/\/[^#]*#susi=/, ''), link = parseLink(raw);
+  try { if (link) localStorage.setItem(KEPT, raw); } catch { /* private window: good until it closes */ }
+  return link;
+}
+
 // The link from the QR code, kept and taken out of the address (and the history), or the one kept before.
 export function readLink(): PhoneLink | null {
   const scanned = /^#susi=(.+)$/.exec(location.hash)?.[1];
   try {
     if (scanned) {
-      if (parseLink(scanned)) localStorage.setItem(KEPT, scanned);
+      keepLink(scanned);
       history.replaceState(null, '', location.pathname);
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     }
