@@ -11,7 +11,7 @@ export const NAV = [
 
 // The same sidebar on /mga-reel, the page of covers and captions open to anyone: the other pages need the sign-in.
 export const OPEN_HOME = '/mga-reel';
-export const OPEN_NAV = NAV.map(page => (page.href === '/' ? { ...page, href: OPEN_HOME, locked: false } : { ...page, locked: true }));
+export const OPEN_NAV = NAV.map(page => (page.href === '/' ? { ...page, href: OPEN_HOME } : page));
 
 // Whether the sidebar marks this page as the one open: its own path and the pages under it. "Mga reel" also covers
 // a reel's own page (/reels/…).
