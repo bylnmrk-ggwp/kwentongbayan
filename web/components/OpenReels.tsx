@@ -5,14 +5,14 @@ import { CopyButton } from '@/components/CopyButton';
 import { FolderGlyph } from '@/components/FolderGlyph';
 import { NewReelForm } from '@/components/NewReelForm';
 import { PcReelPage } from '@/components/PcReelPage';
-import { AWAY, GetVideo, usePcStudio, videoUrl, type Pc } from '@/components/PcStudio';
+import { AWAY, PcFiles, usePcStudio, videoUrl, type Pc } from '@/components/PcStudio';
 import { ThinProgress } from '@/components/RenderProgress';
 import { useHash } from '@/lib/hash';
 import { OPEN_HOME, OPEN_NAV } from '@/lib/nav';
 import { statusLabel, type Folder } from '@/lib/reel';
 
-// `file`: the video's name in the PC's folder, without .mp4.
-export type OpenReel = { id: string; file: string; folder: string | null; title: string; date: string; cover: string; caption: string; titles: string; comment: string };
+// `file`: the video's name in the PC's folder, without .mp4; `thumb`: its cover's address on the PC's studio.
+export type OpenReel = { id: string; file: string; thumb: string | null; folder: string | null; title: string; date: string; cover: string; caption: string; titles: string; comment: string };
 
 const day = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'UTC' });
 
@@ -162,7 +162,7 @@ function OneReel({ reel, done, pc, folder }: { pc: Pc; folder?: Folder; reel: Op
           {/* eslint-disable-next-line @next/next/no-img-element -- already a small webp file */}
           {!video && reel.cover && <img src={reel.cover} alt="Cover" className="mx-auto w-full max-w-60 rounded-xl" />}
           {video && <video controls playsInline preload="none" poster={reel.cover || undefined} src={videoUrl(`${reel.file}.mp4`)} className="mx-auto w-full max-w-60 rounded-xl bg-black" />}
-          <GetVideo file={`${reel.file}.mp4`} pc={pc} />
+          <PcFiles file={`${reel.file}.mp4`} thumb={reel.thumb} pc={pc} />
           <button type="button" aria-pressed={done} onClick={() => posted.set(reel.id, !done)} className="btn-ghost w-full">
             {done && <Check aria-hidden="true" className="icon" />}{done ? 'Na-post na' : 'Markahan na na-post na'}
           </button>

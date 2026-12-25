@@ -1,5 +1,5 @@
 'use client';
-import { Download, Laptop } from 'lucide-react';
+import { Download, ImageDown, Laptop } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormState } from '@/app/actions';
 import type { Reel } from '@/lib/reel';
@@ -96,16 +96,21 @@ export function usePcStudio() {
 }
 export type Pc = ReturnType<typeof usePcStudio>;
 
-// Saves a video from the PC's folder. Until this browser has reached the studio, the button reaches for it first.
-export function GetVideo({ file, pc }: { file: string; pc: Pc }) {
+// Saves a reel's video and its full-size thumbnail (`thumb`: its address on the studio) from the PC. Until this browser has reached the studio, the button reaches for it first.
+export function PcFiles({ file, thumb, pc }: { file: string; thumb: string | null; pc: Pc }) {
   const [asking, setAsking] = useState(false);
   if (pc.state === 'on') {
-    return <a href={`${videoUrl(file)}?download`} className="btn-gold w-full"><Download aria-hidden="true" className="icon" />I-download ang video</a>;
+    return (
+      <div className="space-y-3">
+        <a href={`${videoUrl(file)}?download`} className="btn-gold w-full"><Download aria-hidden="true" className="icon" />Download video</a>
+        {thumb && <a href={`${PC_STUDIO}/${thumb}?download`} className="btn-gold w-full"><ImageDown aria-hidden="true" className="icon" />Download thumbnail</a>}
+      </div>
+    );
   }
   return (
     <div className="space-y-2">
       <button type="button" disabled={asking} onClick={async () => { setAsking(true); await pc.load(); setAsking(false); }} className="btn-gold w-full">
-        <Laptop aria-hidden="true" className="icon" />{asking ? 'Kinukuha…' : 'Kunin ang video sa PC'}
+        <Laptop aria-hidden="true" className="icon" />{asking ? 'Kinukuha…' : 'Kunin ang mga file sa PC'}
       </button>
       {pc.state === 'away' && !asking && <p role="alert" className="text-sm text-[#f0a49b]">{AWAY}</p>}
     </div>
