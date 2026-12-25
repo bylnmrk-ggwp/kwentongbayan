@@ -1,4 +1,5 @@
 'use client';
+import { Download, Laptop } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormState } from '@/app/actions';
 import type { Reel } from '@/lib/reel';
@@ -6,6 +7,7 @@ import type { Reel } from '@/lib/reel';
 // The studio on the owner's PC (studio-pc/server.mjs), where /mga-reel makes its reels without the sign-in or the
 // database. The browser itself talks to it, so it works only in a browser on that PC: anyone else's finds nothing there.
 export const PC_STUDIO = 'http://127.0.0.1:47494';
+export const videoUrl = (file: string) => `${PC_STUDIO}/${encodeURIComponent(file)}`;
 export type PcReel = Reel & { pc_file?: string | null };
 type Rows = Partial<PcReel> & Pick<PcReel, 'id' | 'topic' | 'status' | 'created_at'>;
 
@@ -93,3 +95,19 @@ export function usePcStudio() {
   };
 }
 export type Pc = ReturnType<typeof usePcStudio>;
+
+// Saves a video from the PC's folder. Until this browser has reached the studio, the button reaches for it first.
+export function GetVideo({ file, pc }: { file: string; pc: Pc }) {
+  const [asking, setAsking] = useState(false);
+  if (pc.state === 'on') {
+    return <a href={`${videoUrl(file)}?download`} className="btn-gold w-full"><Download aria-hidden="true" className="icon" />I-download ang video</a>;
+  }
+  return (
+    <div className="space-y-2">
+      <button type="button" disabled={asking} onClick={async () => { setAsking(true); await pc.load(); setAsking(false); }} className="btn-gold w-full">
+        <Laptop aria-hidden="true" className="icon" />{asking ? 'Kinukuha…' : 'Kunin ang video sa PC'}
+      </button>
+      {pc.state === 'away' && !asking && <p role="alert" className="text-sm text-[#f0a49b]">{AWAY}</p>}
+    </div>
+  );
+}
