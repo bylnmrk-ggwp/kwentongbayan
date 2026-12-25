@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NAV, isCurrent } from './nav.ts';
+import { NAV, OPEN_NAV, isCurrent } from './nav.ts';
 
 test('the sidebar marks the page that is open, and a reel counts as Mga reel', () => {
   assert.equal(isCurrent('/', '/'), true);
@@ -15,4 +15,10 @@ test('the sidebar marks the page that is open, and a reel counts as Mga reel', (
 
 test('the sidebar has Code but no Mga report button for now (the reports page is still there, linked from the dashboard)', () => {
   assert.deepEqual(NAV.map(page => page.href), ['/', '/dashboard', '/code', '/account']);
+});
+
+test('the open page has the same sidebar, and says which pages need the sign-in', () => {
+  assert.deepEqual(OPEN_NAV.map(page => page.label), NAV.map(page => page.label));
+  assert.deepEqual(OPEN_NAV.filter(page => !page.locked).map(page => page.href), ['/mga-reel']);
+  assert.equal(isCurrent('/mga-reel', '/mga-reel'), true);
 });
