@@ -5,7 +5,7 @@ import { CopyButton } from '@/components/CopyButton';
 import { FolderGlyph } from '@/components/FolderGlyph';
 import { NewReelForm } from '@/components/NewReelForm';
 import { PcReelPage } from '@/components/PcReelPage';
-import { AWAY, PC_STUDIO, usePcStudio } from '@/components/PcStudio';
+import { AWAY, GetVideo, usePcStudio, videoUrl, type Pc } from '@/components/PcStudio';
 import { ThinProgress } from '@/components/RenderProgress';
 import { useHash } from '@/lib/hash';
 import { OPEN_HOME, OPEN_NAV } from '@/lib/nav';
@@ -60,7 +60,7 @@ export function OpenReels({ reels, folders }: { reels: OpenReel[]; folders: Fold
       </div>
     );
   }
-  if (reel) return <OneReel key={reel.id} reel={reel} done={isDone(reel)} video={pc.state === 'on'} folder={folders.find(f => f.id === reel.folder)} />;
+  if (reel) return <OneReel key={reel.id} reel={reel} done={isDone(reel)} pc={pc} folder={folders.find(f => f.id === reel.folder)} />;
   if (making) return <div className="space-y-6"><Back /><PcReelPage key={making.id} reel={making} pc={pc} /></div>;
   return (
     <div className="space-y-8">
@@ -145,8 +145,9 @@ const Back = ({ folder }: { folder?: Folder }) => (
   <a href={`#${folder ? folderHash(folder.id) : ''}`} className="inline-flex items-center gap-1.5 text-sm text-gold hover:underline touch:min-h-11"><ArrowLeft aria-hidden="true" className="icon" />{folder?.name ?? 'Mga reel'}</a>
 );
 
-// `video`: this browser is on the owner's PC, with its studio open, so the video itself can play.
-function OneReel({ reel, done, video, folder }: { folder?: Folder; reel: OpenReel; done: boolean; video: boolean }) {
+// With the PC's studio reached (this browser is on that PC), the video itself plays and can be saved.
+function OneReel({ reel, done, pc, folder }: { pc: Pc; folder?: Folder; reel: OpenReel; done: boolean }) {
+  const video = pc.state === 'on';
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const parts = [['Caption', reel.caption], ['Mga pamagat', reel.titles], ['Unang comment', reel.comment]].filter(p => p[1]);
   return (
@@ -160,7 +161,8 @@ function OneReel({ reel, done, video, folder }: { folder?: Folder; reel: OpenRee
         <div className="space-y-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- already a small webp file */}
           {!video && reel.cover && <img src={reel.cover} alt="Cover" className="mx-auto w-full max-w-60 rounded-xl" />}
-          {video && <video controls playsInline preload="none" poster={reel.cover || undefined} src={`${PC_STUDIO}/${encodeURIComponent(reel.file)}.mp4`} className="mx-auto w-full max-w-60 rounded-xl bg-black" />}
+          {video && <video controls playsInline preload="none" poster={reel.cover || undefined} src={videoUrl(`${reel.file}.mp4`)} className="mx-auto w-full max-w-60 rounded-xl bg-black" />}
+          <GetVideo file={`${reel.file}.mp4`} pc={pc} />
           <button type="button" aria-pressed={done} onClick={() => posted.set(reel.id, !done)} className="btn-ghost w-full">
             {done && <Check aria-hidden="true" className="icon" />}{done ? 'Na-post na' : 'Markahan na na-post na'}
           </button>
