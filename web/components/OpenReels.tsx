@@ -5,7 +5,7 @@ import { CopyButton } from '@/components/CopyButton';
 import { FolderGlyph } from '@/components/FolderGlyph';
 import { NewReelForm } from '@/components/NewReelForm';
 import { PcReelPage } from '@/components/PcReelPage';
-import { AWAY, PcFiles, usePcStudio, videoUrl, type Pc } from '@/components/PcStudio';
+import { PcFiles, usePcStudio, type Pc } from '@/components/PcStudio';
 import { ThinProgress } from '@/components/RenderProgress';
 import { useHash } from '@/lib/hash';
 import { OPEN_HOME, OPEN_NAV } from '@/lib/nav';
@@ -67,7 +67,7 @@ export function OpenReels({ reels, folders }: { reels: OpenReel[]; folders: Fold
       {pc.state !== 'idle' && (
         <p role="status" className={`flex items-center gap-2 text-sm ${pc.state === 'on' ? 'text-emerald-300' : 'text-[#f0a49b]'}`}>
           <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${pc.state === 'on' ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-banig'}`} />
-          {pc.state === 'on' ? 'PC online: reels will be made now' : AWAY}
+          {pc.state === 'on' ? 'PC online: reels will be made now' : pc.away}
         </p>
       )}
       <NewReelForm defaultVoice="" make={pc.make} onOpen={pc.load} />
@@ -161,7 +161,7 @@ function OneReel({ reel, done, pc, folder }: { pc: Pc; folder?: Folder; reel: Op
         <div className="space-y-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- already a small webp file */}
           {!video && reel.cover && <img src={reel.cover} alt="Cover" className="mx-auto w-full max-w-60 rounded-xl" />}
-          {video && <video controls playsInline preload="none" poster={reel.cover || undefined} src={videoUrl(`${reel.file}.mp4`)} className="mx-auto w-full max-w-60 rounded-xl bg-black" />}
+          {video && <video controls playsInline preload="none" poster={reel.cover || undefined} src={pc.url(encodeURIComponent(`${reel.file}.mp4`))} className="mx-auto w-full max-w-60 rounded-xl bg-black" />}
           <PcFiles file={`${reel.file}.mp4`} thumb={reel.thumb} pc={pc} />
           <button type="button" aria-pressed={done} onClick={() => posted.set(reel.id, !done)} className="btn-ghost w-full">
             {done && <Check aria-hidden="true" className="icon" />}{done ? 'Na-post na' : 'Markahan na na-post na'}
