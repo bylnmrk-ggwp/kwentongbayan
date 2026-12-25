@@ -2,7 +2,7 @@
 import { ActionButton } from '@/components/ActionButton';
 import { CopyButton } from '@/components/CopyButton';
 import { NextEpisode } from '@/components/NextEpisode';
-import { GetVideo, PC_STUDIO, videoUrl, type Pc, type PcReel } from '@/components/PcStudio';
+import { PcFiles, PC_STUDIO, videoUrl, type Pc, type PcReel } from '@/components/PcStudio';
 import { RenderProgress } from '@/components/RenderProgress';
 import { ScriptEditor } from '@/components/ScriptEditor';
 import { ENGINES, LANGUAGES, URI, canContinue, canDelete, frameClass, headline, lengthOf, retryStatus } from '@/lib/reel';
@@ -47,7 +47,7 @@ export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
             <div className="max-w-xs space-y-3">
             <video controls playsInline preload="none" poster={`${PC_STUDIO}/reels/${reel.slug}/thumbnail.jpg`} src={videoUrl(reel.pc_file)}
               className={`${frameClass(reel.ratio)} w-full rounded-xl bg-black`} />
-            <GetVideo file={reel.pc_file} pc={pc} />
+            <PcFiles file={reel.pc_file} thumb={reel.slug && `reels/${reel.slug}/thumbnail.jpg`} pc={pc} />
             </div>
           )}
           {kit.map(([name, words]) => (
