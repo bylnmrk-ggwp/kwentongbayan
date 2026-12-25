@@ -1,0 +1,44 @@
+[
+ {
+  "icon": "facebook",
+  "id": "85a78062-a2c6-4bfb-9a1c-97165ac1a7c8",
+  "kulay": null,
+  "name": "FB PROMOTION VIDEO",
+  "parent": null
+ },
+ {
+  "icon": "facebook",
+  "id": "7872118e-38b0-4e49-9236-5903508480c5",
+  "kulay": null,
+  "name": "HINDI PA NA POST SA FB",
+  "parent": null
+ },
+ {
+  "icon": null,
+  "id": "5635c019-3335-4dd9-bfd7-94c4b37c8dd7",
+  "kulay": "berde",
+  "name": "IBONG ADARNA EPISODE",
+  "parent": null
+ },
+ {
+  "icon": "youtube",
+  "id": "a662a691-2213-4897-89f9-e9bdc93f0cdd",
+  "kulay": "dilaw",
+  "name": "MetMet",
+  "parent": null
+ },
+ {
+  "icon": null,
+  "id": "5cc69f5c-44f2-4f85-9e87-78042cb08959",
+  "kulay": "kahel",
+  "name": "SubStack",
+  "parent": null
+ },
+ {
+  "icon": "tiktok",
+  "id": "6b3fb9b9-c34c-47f4-a368-404427f413da",
+  "kulay": null,
+  "name": "tiktok",
+  "parent": null
+ }
+]
