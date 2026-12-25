@@ -1,9 +1,10 @@
 'use client';
-import { Download, ImageDown, Laptop } from 'lucide-react';
+import { Download, ImageDown, Laptop, ScanQrCode } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormState } from '@/app/actions';
 import type { Reel } from '@/lib/reel';
-import { findPc, readLink, type PhoneLink } from '@/lib/phoneLink';
+import { readQr } from '@/lib/readQr';
+import { findPc, keepLink, readLink, type PhoneLink } from '@/lib/phoneLink';
 
 // The studio on the owner's PC (studio-pc/server.mjs), where /mga-reel makes its reels without the sign-in or the
 // database. The browser itself talks to it: on that PC directly, on the owner's phone through the PC's tunnel with the
@@ -12,7 +13,7 @@ const PC_STUDIO = 'http://127.0.0.1:47494';
 export type PcReel = Reel & { pc_file?: string | null };
 type Rows = Partial<PcReel> & Pick<PcReel, 'id' | 'topic' | 'status' | 'created_at'>;
 
-const AWAY = 'Hindi maabot ang studio sa PC mo. Sa PC: i-double-click ang “Buksan ang Studio” sa folder na studio-pc, at pindutin ang Allow kung magtanong ang browser. Sa cellphone: sa studio ng PC, pindutin ang “Ikonekta ang cellphone” at i-scan ang QR code.';
+const AWAY = 'Hindi maabot ang studio sa PC mo. Sa PC: i-double-click ang “Buksan ang Studio” sa folder na studio-pc, at pindutin ang Allow kung magtanong ang browser. Sa cellphone: ikonekta muna ang browser na ito gamit ang QR code.';
 const PHONE_AWAY = 'Hindi maabot ang PC mo. Tiyaking bukas ito, may internet, at bukas ang studio.';
 const KNOWN = 'pc-studio';       // this browser has reached the studio before, so it may connect without being asked
 const WORKING = ['queued', 'scripting', 'revise', 'approved', 'rendering'];
@@ -76,6 +77,23 @@ export function usePcStudio() {
     const first = setTimeout(load, 0);
     return () => clearTimeout(first);
   }, [load]);
+  // The link can also come to a page that is already open: only the part after # changes, and nothing loads again.
+  useEffect(() => {
+    const linked = () => {
+      if (!location.hash.startsWith('#susi=')) return;
+      link.current = readLink(); base.current = '';
+      load();
+    };
+    window.addEventListener('hashchange', linked);
+    return () => window.removeEventListener('hashchange', linked);
+  }, [load]);
+  const connect = async (scanned: string): Promise<boolean> => {
+    const found = keepLink(scanned);
+    if (!found) return false;
+    link.current = found; base.current = '';
+    await load();
+    return true;
+  };
   const every = reels.some(r => WORKING.includes(r.status)) ? 5_000 : 20_000;
   useEffect(() => {
     if (state === 'idle') return;
@@ -108,7 +126,7 @@ export function usePcStudio() {
 
   // The same calls as the website's own (app/actions.ts), for the same forms.
   return {
-    reels, state, load, away,
+    reels, state, load, away, connect,
     // A file on the PC, by its address on the studio (each part already encoded).
     url: (path: string, download = false) => {
       const q = [media.ticket && `t=${media.ticket}`, download && 'download'].filter(Boolean).join('&');
@@ -127,6 +145,34 @@ export function usePcStudio() {
   };
 }
 export type Pc = ReturnType<typeof usePcStudio>;
+
+// On a phone that has not reached the PC: a photo of the QR code, taken from this very browser, so the key can't end up
+// in another one (the camera app opens links in the phone's default browser).
+export function ScanCode({ pc }: { pc: Pc }) {
+  const [say, setSay] = useState('');
+  if (pc.state === 'on') return null;
+  const read = async (photo: File | undefined) => {
+    if (!photo) return;
+    setSay('Binabasa ang QR code…');
+    const text = await readQr(photo).catch(() => null);
+    setSay(!text ? 'Hindi nabasa ang QR code. Lapitan pa, at siguraduhing malinaw at buo ito sa larawan.'
+      : await pc.connect(text) ? '' : 'Ibang QR code iyan. Gamitin ang nasa studio ng PC mo.');
+  };
+  return (
+    <div className="card hidden space-y-3 touch:block">
+      <h2 className="text-lg font-bold text-gold">Ikonekta ang cellphone</h2>
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-cream/80">
+        <li>Sa studio ng PC mo, pindutin ang “Ikonekta ang cellphone”.</li>
+        <li>Pindutin ang button sa ibaba at kunan ng larawan ang QR code. Isang beses lang ito.</li>
+      </ol>
+      <label className="btn-gold w-full cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-white/60">
+        <ScanQrCode aria-hidden="true" className="icon" />I-scan ang QR code
+        <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={e => { read(e.target.files?.[0]); e.target.value = ''; }} />
+      </label>
+      {say && <p role="status" className="text-sm text-cream/80">{say}</p>}
+    </div>
+  );
+}
 
 // Saves a reel's video and its full-size thumbnail (`thumb`: its address on the studio) from the PC. Until this browser has reached the studio, the button reaches for it first.
 export function PcFiles({ file, thumb, pc }: { file: string; thumb: string | null; pc: Pc }) {

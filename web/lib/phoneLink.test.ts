@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
-import { parseLink, unseal } from './phoneLink.ts';
+import { keepLink, parseLink, unseal } from './phoneLink.ts';
 
 const key = randomBytes(32).toString('base64url');
 // As the PC seals it (studio-pc/phone.mjs seal).
@@ -14,6 +14,12 @@ test('the QR link is a key and a gist, and nothing else', () => {
   const gist = 'a1'.repeat(16);
   assert.deepEqual(parseLink(`${key}.${gist}`), { key, gist });
   for (const bad of ['', null, key, `${key}.`, `${key}.${gist}/../x`, `${key}.xyz`, `short.${gist}`]) assert.equal(parseLink(bad), null, String(bad));
+});
+
+test('a scanned code is the whole link; another code is refused', () => {
+  const gist = 'a1'.repeat(16);
+  assert.deepEqual(keepLink(`https://kwentongbayan.vercel.app/mga-reel#susi=${key}.${gist}`), { key, gist });
+  for (const bad of ['https://example.com', 'WIFI:S:x;;', '']) assert.equal(keepLink(bad), null, bad);
 });
 
 test('only the key opens the PC\'s address, and a changed one is refused', async () => {
