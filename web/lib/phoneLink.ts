@@ -31,6 +31,12 @@ export function readLink(): PhoneLink | null {
   }
 }
 
+// One scan is meant to last: asks the browser not to clear this site's storage by itself, as it may when space runs low
+// or the site goes unvisited. True when it agrees; the key works either way until something clears it.
+export async function keepForGood(storage: Pick<StorageManager, 'persist' | 'persisted'> | undefined = globalThis.navigator?.storage): Promise<boolean> {
+  try { return !!storage?.persist && (await storage.persisted() || await storage.persist()); } catch { return false; }
+}
+
 const bytes = (s: string) => Uint8Array.from(atob(s.trim().replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
 // Opens what the PC sealed: 12 bytes of nonce, then the AES-256-GCM text and its tag. Throws for a wrong key.
