@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormState } from '@/app/actions';
 import type { Reel } from '@/lib/reel';
 import { readQr } from '@/lib/readQr';
-import { findPc, keepLink, readLink, type PhoneLink } from '@/lib/phoneLink';
+import { findPc, keepForGood, keepLink, readLink, type PhoneLink } from '@/lib/phoneLink';
 
 // The studio on the owner's PC (studio-pc/server.mjs), where /mga-reel makes its reels without the sign-in or the
 // database. The browser itself talks to it: on that PC directly, on the owner's phone through the PC's tunnel with the
@@ -87,6 +87,8 @@ export function usePcStudio() {
     window.addEventListener('hashchange', linked);
     return () => window.removeEventListener('hashchange', linked);
   }, [load]);
+  // Asked on each visit once the phone has reached the PC: a browser that said no before may agree to a site it knows better.
+  useEffect(() => { if (state === 'on' && link.current) void keepForGood(); }, [state]);
   const connect = async (scanned: string): Promise<boolean> => {
     const found = keepLink(scanned);
     if (!found) return false;

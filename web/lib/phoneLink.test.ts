@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
-import { keepLink, parseLink, unseal } from './phoneLink.ts';
+import { keepForGood, keepLink, parseLink, unseal } from './phoneLink.ts';
 
 const key = randomBytes(32).toString('base64url');
 // As the PC seals it (studio-pc/phone.mjs seal).
@@ -28,4 +28,14 @@ test('only the key opens the PC\'s address, and a changed one is refused', async
   await assert.rejects(unseal(sealed, randomBytes(32).toString('base64url')));
   const bent = Buffer.from(sealed, 'base64url'); bent[14] ^= 1;
   await assert.rejects(unseal(bent.toString('base64url'), key));
+});
+
+test('the browser is asked once to keep the key for good, and a refusal or an old browser breaks nothing', async () => {
+  let asked = 0;
+  const browser = (kept: boolean, agrees: boolean) => ({ persisted: async () => kept, persist: async () => { asked++; return agrees; } });
+  assert.equal(await keepForGood(browser(false, true)), true);
+  assert.equal(await keepForGood(browser(true, false)), true);
+  assert.equal(asked, 1);
+  assert.equal(await keepForGood(browser(false, false)), false);
+  assert.equal(await keepForGood({ persisted: async () => { throw new Error('no'); }, persist: async () => true }), false);
 });
