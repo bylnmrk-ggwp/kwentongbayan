@@ -141,7 +141,7 @@ export function usePcStudio() {
     },
     approve: (id: string, script: string[], hook: number, engine: string) => order('approve', { id, script, hook, engine }),
     change: (id: string, feedback: string) => order('changes', { id, feedback }),
-    retry: (id: string) => order('retry', { id }),
+    retry: (id: string, choices: Record<string, string>) => order('retry', { id, ...choices }),
     cancel: (id: string) => order('cancel', { id }),
     next: (id: string, notes: string, length: string, kanta = '') => start('next', { id, notes, length, kanta }),
     remove: (id: string) => start('remove', { id }),
