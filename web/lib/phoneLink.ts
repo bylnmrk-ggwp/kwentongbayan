@@ -47,9 +47,9 @@ export async function unseal(sealed: string, key: string): Promise<string> {
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, aes, raw.slice(12)));
 }
 
-// Where the PC's studio is now. GitHub keeps a copy for minutes, so each ask has its own address.
-export async function findPc({ key, gist }: PhoneLink): Promise<string> {
-  const r = await fetch(`https://gist.githubusercontent.com/raw/${gist}/studio.txt?t=${Date.now()}`, { cache: 'no-store', referrerPolicy: 'no-referrer' });
+// Where the PC's studio is now: only from the owner's own gists. GitHub keeps a copy for minutes, so each ask has its own address.
+export async function findPc({ key, gist }: PhoneLink, signal?: AbortSignal): Promise<string> {
+  const r = await fetch(`https://gist.githubusercontent.com/bylnmrk-ggwp/${gist}/raw/studio.txt?t=${Date.now()}`, { cache: 'no-store', referrerPolicy: 'no-referrer', signal });
   if (!r.ok) throw new Error(String(r.status));
   const url = await unseal(await r.text(), key);
   if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) throw new Error('address');

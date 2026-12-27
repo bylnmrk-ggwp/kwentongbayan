@@ -31,26 +31,46 @@ export function usePcStudio() {
   const busy = useRef(false);
   const link = useRef<PhoneLink | null>(null), base = useRef('');         // on a phone: its key, and the PC's address now
 
-  // One call to the studio. On a phone, an address that no longer answers is looked up again, once; an order is sent
-  // again only when it can't have arrived: to an address that has changed.
-  const reach = useCallback(async (path: string, init: RequestInit = {}): Promise<Response> => {
+  const relayed = useRef(false);                                          // this device can't look the PC up: the site does
+  const misses = useRef(0);
+
+  // One call to the studio, by the road that works. On a phone: straight to the PC, or through this site when the phone's
+  // network can't look the PC up (app/mga-reel/pc). Only the list is asked twice; an order goes once, by the road the
+  // list has just taken, so it can never arrive double.
+  const straight = useCallback(async (phone: PhoneLink, path: string, init: RequestInit, signal?: AbortSignal) => {
+    if (!base.current) base.current = await findPc(phone, signal);
+    return fetch(base.current + path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${phone.key}` }, signal });
+  }, []);
+  const bySite = useCallback(async (phone: PhoneLink, path: string, init: RequestInit) => {
+    const r = await fetch(`/mga-reel/pc${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${phone.key}`, 'X-Gist': phone.gist } });
+    base.current = r.headers.get('X-Pc') ?? base.current;
+    return r;
+  }, []);
+  const list = useCallback(async (): Promise<Response> => {
+    const phone = link.current, init: RequestInit = { cache: 'no-store' };
+    if (!phone) return fetch(PC_STUDIO + '/api', init);
+    if (!relayed.current) {
+      const r = await straight(phone, '/api', init, AbortSignal.timeout(6_000)).catch(() => null);
+      if (r && r.status < 500) return r;                // Cloudflare itself answers 5xx for a tunnel that is gone
+      base.current = '';
+    }
+    const r = await bySite(phone, '/api', init);
+    relayed.current = r.status < 500;
+    return r;
+  }, [straight, bySite]);
+  const give = useCallback(async (path: string, init: RequestInit): Promise<Response> => {
     const phone = link.current;
     if (!phone) return fetch(PC_STUDIO + path, init);
-    const go = () => fetch(base.current + path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${phone.key}` } });
-    if (!base.current) base.current = await findPc(phone);
-    const before = base.current;
-    const r = await go().catch(() => null);
-    if (r && r.status < 500) return r;                // Cloudflare itself answers 5xx for a tunnel that is gone
-    base.current = await findPc(phone);
-    if (base.current === before && init.method === 'POST') { if (r) return r; throw new Error('away'); }
-    return go();
-  }, []);
+    const now = await list();
+    if (!now.ok) return now;
+    return relayed.current ? bySite(phone, path, init) : straight(phone, path, init);
+  }, [list, straight, bySite]);
 
   const load = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const r = await reach('/api', { cache: 'no-store' });
+      const r = await list();
       const d = await r.json() as { reels: Rows[]; ticket?: string; error?: string };
       if (r.status === 401 && d.error) { setAway(d.error); setState('away'); return; }
       if (!r.ok) throw new Error(String(r.status));
@@ -58,15 +78,18 @@ export function usePcStudio() {
       // The ticket changes with every answer: the first one stays while the address does, so a playing video isn't cut.
       const at = link.current ? base.current : PC_STUDIO;
       setMedia(m => (m.base === at && (!d.ticket || Number(m.ticket.split('.')[0]) > Date.now() + 3600e3) ? m : { base: at, ticket: d.ticket ?? '' }));
+      misses.current = 0;
       setState('on');
       try { localStorage.setItem(KNOWN, '1'); } catch { /* private window: it asks again next time */ }
     } catch {
+      // One missed answer from a phone is the network, not the PC: what was there stays until the second.
+      const once = !!link.current && ++misses.current < 2;
       setAway(link.current ? PHONE_AWAY : AWAY);
-      setState('away');
+      setState(s => (once && s === 'on' ? s : 'away'));
     } finally {
       busy.current = false;
     }
-  }, [reach]);
+  }, [list]);
 
   // Only a browser that has connected before looks for the studio by itself: a visitor is never asked for permission.
   useEffect(() => {
@@ -106,7 +129,7 @@ export function usePcStudio() {
   // One order to the PC. `opened` is the reel it made, for a new reel or episode.
   const send = async (name: string, body: object): Promise<{ error?: string; opened?: string }> => {
     try {
-      const r = await reach(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await give(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const d = await r.json() as { error?: string; reel?: { id?: string } };
       if (!r.ok) return { error: d.error ?? PHONE_AWAY };
       await load();
