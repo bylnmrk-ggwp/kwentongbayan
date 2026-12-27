@@ -157,7 +157,7 @@ export function ScanCode({ pc }: { pc: Pc }) {
     if (!photo) return;
     setSay('Binabasa ang QR code…');
     const text = await readQr(photo).catch(() => null);
-    setSay(!text ? 'Hindi nabasa ang QR code. Lapitan pa, at siguraduhing malinaw at buo ito sa larawan.'
+    setSay(!text ? 'Hindi nabasa ang QR code. Punuin ng QR ang larawan, hintaying luminaw bago kunan, at iwasan ang silaw ng screen. Puwede ring itapat dito ang mismong camera ng cellphone at pindutin ang link.'
       : await pc.connect(text) ? '' : 'Ibang QR code iyan. Gamitin ang nasa studio ng PC mo.');
   };
   return (
