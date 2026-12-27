@@ -16,7 +16,7 @@ type Rows = Partial<PcReel> & Pick<PcReel, 'id' | 'topic' | 'status' | 'created_
 const AWAY = 'Hindi maabot ang studio sa PC mo. Sa PC: i-double-click ang “Buksan ang Studio” sa folder na studio-pc, at pindutin ang Allow kung magtanong ang browser. Sa cellphone: ikonekta muna ang browser na ito gamit ang QR code.';
 const PHONE_AWAY = 'Hindi maabot ang PC mo. Tiyaking bukas ito, may internet, at bukas ang studio.';
 const KNOWN = 'pc-studio';       // this browser has reached the studio before, so it may connect without being asked
-const WORKING = ['queued', 'scripting', 'revise', 'approved', 'rendering'];
+export const WORKING = ['queued', 'scripting', 'revise', 'approved', 'rendering'];
 
 // Columns the PC's list leaves out until they are used.
 const whole = (r: Rows): PcReel => ({ title: null, engine: 'auto', language: 'tagalog', voice: '', notes: '', hooks: null, hook_index: null, script: null,
@@ -142,6 +142,7 @@ export function usePcStudio() {
     approve: (id: string, script: string[], hook: number, engine: string) => order('approve', { id, script, hook, engine }),
     change: (id: string, feedback: string) => order('changes', { id, feedback }),
     retry: (id: string) => order('retry', { id }),
+    cancel: (id: string) => order('cancel', { id }),
     next: (id: string, notes: string, length: string, kanta = '') => start('next', { id, notes, length, kanta }),
     remove: (id: string) => start('remove', { id }),
   };

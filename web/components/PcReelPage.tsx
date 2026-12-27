@@ -2,7 +2,7 @@
 import { ActionButton } from '@/components/ActionButton';
 import { CopyButton } from '@/components/CopyButton';
 import { NextEpisode } from '@/components/NextEpisode';
-import { PcFiles, type Pc, type PcReel } from '@/components/PcStudio';
+import { PcFiles, WORKING, type Pc, type PcReel } from '@/components/PcStudio';
 import { RenderProgress } from '@/components/RenderProgress';
 import { ScriptEditor } from '@/components/ScriptEditor';
 import { ENGINES, LANGUAGES, URI, canContinue, canDelete, frameClass, headline, lengthOf, retryStatus } from '@/lib/reel';
@@ -17,6 +17,9 @@ export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
   const steps = (
     <RenderProgress reel={reel} pcOnline={pc.state === 'on'}>
       {pc.state === 'away' && <p className="text-sm text-[#f0a49b]">{pc.away}</p>}
+      {pc.state === 'on' && WORKING.includes(reel.status) && reel.step !== 'upload' && (
+        <ActionButton action={() => pc.cancel(reel.id)} className="btn-danger" confirm="Ihinto ang paggawa nito? Kapag inulit, magsisimula ito sa umpisa.">Ihinto</ActionButton>
+      )}
     </RenderProgress>
   );
   const post = reel.post, tags = post?.hashtags.join(' ') ?? '';
