@@ -5,7 +5,8 @@ import { NextEpisode } from '@/components/NextEpisode';
 import { PcFiles, WORKING, type Pc, type PcReel } from '@/components/PcStudio';
 import { RenderProgress } from '@/components/RenderProgress';
 import { ScriptEditor } from '@/components/ScriptEditor';
-import { ENGINES, LANGUAGES, URI, canContinue, canDelete, frameClass, headline, lengthOf, retryStatus } from '@/lib/reel';
+import { TryAgain } from '@/components/TryAgain';
+import { ENGINES, LANGUAGES, URI, canContinue, canDelete, frameClass, headline, lengthOf } from '@/lib/reel';
 
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
 
@@ -67,7 +68,7 @@ export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
         <div className="card space-y-3 border-banig/60">
           <h2 className="text-lg font-bold text-[#f0a49b]">What went wrong</h2>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80 wrap-anywhere">{reel.error}</pre>
-          <ActionButton action={() => pc.retry(reel.id)} className="btn-gold">{retryStatus(reel) === 'approved' ? 'Try the video again' : 'Try the script again'}</ActionButton>
+          <TryAgain reel={reel} pc={pc} />
         </div>
       )}
       {reel.script && reel.status !== 'script_ready' && (
