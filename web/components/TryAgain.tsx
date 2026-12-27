@@ -7,9 +7,10 @@ import { ENGINES, RATIOS, URI, retryStatus, type Length } from '@/lib/reel';
 // Makes a stopped or failed reel again, with the choices of a new one: its style, length, kind and frame. A new style
 // or frame keeps the script and goes straight to the video; a new length or kind, or words on what to change, has the
 // script written again first, for the owner to approve (studio-pc/server.mjs `retry` decides the same way).
-export function TryAgain({ reel, pc }: { reel: PcReel; pc: Pc }) {
+// `startOpen` shows the choices at once: for a reel the owner has just stopped.
+export function TryAgain({ reel, pc, startOpen = false }: { reel: PcReel; pc: Pc; startOpen?: boolean }) {
   const was = reel.length ?? 'short';
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [engine, setEngine] = useState<string>(reel.engine);
   const [length, setLength] = useState<Length | ''>(was);
   const [uri, setUri] = useState<string>(reel.uri ?? '');

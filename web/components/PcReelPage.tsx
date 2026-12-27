@@ -15,9 +15,11 @@ const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 
 export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
   const { title, prompt } = headline(reel);
   const latest = !pc.reels.some(r => r.series === reel.series && (r.episode ?? 0) > (reel.episode ?? 0));
+  // The owner's own stop (studio-pc/server.mjs STOPPED), not a fault: what to change comes first, before the steps.
+  const stopped = reel.status === 'failed' && !!reel.error?.startsWith('Inihinto mo ito');
   const steps = (
     <RenderProgress reel={reel} pcOnline={pc.state === 'on'} action={pc.state === 'on' && WORKING.includes(reel.status) && reel.step !== 'upload' && (
-        <ActionButton action={() => pc.cancel(reel.id)} className="btn-danger" confirm="Ihinto ang paggawa nito? Kapag inulit, magsisimula ito sa umpisa.">Ihinto</ActionButton>
+        <ActionButton action={() => pc.cancel(reel.id)} className="btn-danger" confirm="Ihinto ang paggawa nito? Pagkahinto, puwede mong baguhin ang haba, istilo at iba pa.">Ihinto</ActionButton>
       )}>
       {pc.state === 'away' && <p className="text-sm text-[#f0a49b]">{pc.away}</p>}
     </RenderProgress>
@@ -39,6 +41,12 @@ export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
         {prompt && !reel.own_script && <p className="text-sm text-cream/60 wrap-anywhere">Prompt mo: “{prompt}”</p>}
       </header>
 
+      {stopped && (
+        <section aria-labelledby="babaguhin" className="card space-y-3 border-gold/40">
+          <h2 id="babaguhin" className="text-lg font-bold text-gold">Nakahinto na. Ano ang gusto mong baguhin?</h2>
+          <TryAgain reel={reel} pc={pc} startOpen />
+        </section>
+      )}
       {reel.status !== 'done' && reel.status !== 'script_ready' && steps}
       {reel.status === 'script_ready' && reel.hooks && reel.script && (
         <ScriptEditor key={reel.script.join('\n')} id={reel.id} hooks={reel.hooks} script={reel.script} hookIndex={reel.hook_index ?? 0} engine={reel.engine}
@@ -63,7 +71,7 @@ export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
       )}
       {reel.episode && canContinue(reel) && latest && <NextEpisode id={reel.id} episode={reel.episode} uri={reel.uri} kanta={reel.kanta} make={pc.next} />}
       {(reel.status === 'done' || reel.status === 'script_ready') && steps}
-      {reel.status === 'failed' && (
+      {reel.status === 'failed' && !stopped && (
         <div className="card space-y-3 border-banig/60">
           <h2 className="text-lg font-bold text-[#f0a49b]">What went wrong</h2>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-night/80 p-3 text-xs text-cream/80 wrap-anywhere">{reel.error}</pre>
