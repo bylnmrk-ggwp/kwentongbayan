@@ -47,8 +47,8 @@ const time = (row: PipelineRow) =>
     : row.ago !== null ? (row.ago === 0 ? 'kasisimula' : `${row.ago} min na`) : null;
 
 // The reel page: every step of making the reel, numbered, from the script to the upload. `children` goes under the
-// steps (whether the PC is on, while it works). With the PC off (pcOnline false) nothing moves: the reel only waits.
-export function RenderProgress({ reel, pcOnline, children }: { reel: Reel; pcOnline?: boolean; children?: ReactNode }) {
+// steps (whether the PC is on, while it works), and `action` above them, where a phone shows it without scrolling. With the PC off (pcOnline false) nothing moves: the reel only waits.
+export function RenderProgress({ reel, pcOnline, action, children }: { reel: Reel; pcOnline?: boolean; action?: ReactNode; children?: ReactNode }) {
   const p = pipeline(reel, now());
   const off = pcOnline === false;
   return (
@@ -70,6 +70,7 @@ export function RenderProgress({ reel, pcOnline, children }: { reel: Reel; pcOnl
         </p>
         {!off && p.minutesLeft !== null && <p className="text-sm text-cream/70">mga {p.minutesLeft} minuto pa</p>}
       </div>
+      {action}
       <ol className="space-y-1">
         {p.rows.map(row => (
           <li key={row.n} className={`flex items-start gap-3 rounded-xl px-2.5 py-2 ${
