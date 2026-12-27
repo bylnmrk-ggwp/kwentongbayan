@@ -16,11 +16,10 @@ export function PcReelPage({ reel, pc }: { reel: PcReel; pc: Pc }) {
   const { title, prompt } = headline(reel);
   const latest = !pc.reels.some(r => r.series === reel.series && (r.episode ?? 0) > (reel.episode ?? 0));
   const steps = (
-    <RenderProgress reel={reel} pcOnline={pc.state === 'on'}>
-      {pc.state === 'away' && <p className="text-sm text-[#f0a49b]">{pc.away}</p>}
-      {pc.state === 'on' && WORKING.includes(reel.status) && reel.step !== 'upload' && (
+    <RenderProgress reel={reel} pcOnline={pc.state === 'on'} action={pc.state === 'on' && WORKING.includes(reel.status) && reel.step !== 'upload' && (
         <ActionButton action={() => pc.cancel(reel.id)} className="btn-danger" confirm="Ihinto ang paggawa nito? Kapag inulit, magsisimula ito sa umpisa.">Ihinto</ActionButton>
-      )}
+      )}>
+      {pc.state === 'away' && <p className="text-sm text-[#f0a49b]">{pc.away}</p>}
     </RenderProgress>
   );
   const post = reel.post, tags = post?.hashtags.join(' ') ?? '';
